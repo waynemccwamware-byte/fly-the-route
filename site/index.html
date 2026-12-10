@@ -192,7 +192,10 @@
   .allas{ display:inline-flex; align-items:center; gap:6px; margin-left:auto; cursor:pointer; }
   .allas input{ accent-color:#f5a623; }
   .pm{ display:inline-block; width:10px; height:4px; margin-right:5px; vertical-align:2px; }
-  .btns{ display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 0; }
+  .btns{ display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 0; align-items:center; }
+  .btn.fly{ font-weight:600; font-size:14px; padding:10px 20px; color:#1a1200; background:var(--amber); border-color:var(--amber); }
+  .btn.fly:hover{ color:#1a1200; background:#ffbd45; }
+  #b3d{ padding:8px 12px; font-size:12.5px; }
   .prof-wrap{ position:relative; margin-top:10px; }
   .prof-wrap h3, .sec h3{ font-size:13.5px; font-weight:600; margin:0 0 2px; }
   .prof-wrap .sub, .sec .sub{ font-size:12px; color:var(--text-muted); margin:0 0 6px; }
@@ -222,7 +225,7 @@
 <div class="rig">
   <div class="title-row">
     <h1>Fly the Route — Airspace in 3-D</h1>
-    <span class="ver mono">v0.3 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.31 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -252,7 +255,7 @@
       <div class="step-body">
         <h2>Route and airspace</h2>
         <div style="margin-top:4px"><div id="map" class="map"></div><div id="map3d" class="map3d" hidden></div></div>
-        <div class="btns"><button class="btn primary" id="b3d" type="button">3-D view</button><button class="btn" id="bfly" type="button">Fly the route</button></div>
+        <div class="btns"><button class="btn primary fly" id="bfly" type="button">▶ Fly the route</button><button class="btn" id="b3d" type="button">3-D view</button></div>
         <div class="legend"><span><i class="lg-b"></i>Class B</span><span><i class="lg-c"></i>Class C</span><span><i class="lg-d"></i>Class D</span><span><i class="lg-r"></i>Prohibited / Restricted</span><span><i class="lg-rt"></i>Route</span><label class="allas"><input type="checkbox" id="allAs"> All airspace nearby</label></div>
 
         <div class="prof-wrap">
