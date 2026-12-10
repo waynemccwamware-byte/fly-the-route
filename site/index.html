@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.74 (10-Dec-2026, Wayne): the 2-D map fits the route only once it has a real size (a fit on a hidden map zoomed all the way in). -->
 <!-- v0.73 (10-Dec-2026, Wayne): terrain held below each runway (and a 40 m apron around it) so it no longer pokes through at KSNA; runway numbers painted past the piano keys. -->
 <!-- v0.72 (10-Dec-2026, Wayne): 2-D map buttons as in Mexican Airstrips: Fit the whole route, Expand to the window (Esc to return), Peek under the drawing; the first fit waits for the map's real size so neither end is cut off. -->
 <!-- v0.71 (10-Dec-2026, Wayne): Fly the route button pulses an amber ring whenever a route is shown (first load, Show route, Load sample route) until it is tapped. -->
@@ -503,7 +504,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.73 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.74 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -758,7 +759,11 @@
   }
   // v0.72: the whole route in view, after Leaflet has the map's real size (the first fit sometimes ran before layout and cut off an end)
   function fitRoute(){ if (!map || !G) return; const b = L.latLngBounds(G.path.S.map(p => [p.lat, p.lon]));
-    const go = () => { map.invalidateSize(); map.fitBounds(b, { padding: [36, 36] }); }; go(); setTimeout(go, 120); }
+    // v0.74: a hidden or not-yet-laid-out map has no size, and fitting it zooms to the maximum (Wayne's grey 300 ft map after
+    // Load sample route); wait until it has one, or until the 2-D map is shown again
+    let n = 0; const go = () => { map.invalidateSize(); const z = map.getSize(); if (z.x < 50 || z.y < 50){ fitPending = true; if (n++ < 20) setTimeout(go, 100); return; }
+      fitPending = false; map.fitBounds(b, { padding: [36, 36] }); }; go(); setTimeout(() => { if (!fitPending) go(); }, 150); }
+  let fitPending = false;
   let mapBig = false, bigBtn = null, peekBtn = null, peekOn = false;
   const ICON_BIG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
   const ICON_SMALL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
@@ -920,7 +925,7 @@
   }
   $('b3d').addEventListener('click', () => { if (!G) return; const on = $('map3d').hidden;
     if (on){ $('map').hidden = true; $('map3d').hidden = false; $('b3d').textContent = '2-D map'; open3d(); }
-    else { Route3D.close(); $('map3d').hidden = true; $('map').hidden = false; $('b3d').textContent = '3-D view'; map && map.invalidateSize(); } });
+    else { Route3D.close(); $('map3d').hidden = true; $('map').hidden = false; $('b3d').textContent = '3-D view'; map && map.invalidateSize(); if (fitPending) fitRoute(); } });
   $('bfly').addEventListener('click', () => { $('bfly').classList.remove('nudge'); if (!G) return; if ($('map3d').hidden){ $('map').hidden = true; $('map3d').hidden = false; $('b3d').textContent = '2-D map'; open3d(); }
     Route3D.flyPanel(); fitFly(); });
   // v0.55 (Wayne): when flying starts, scroll so the 3-D view and the full profile fit the window; if they can't both fit,
