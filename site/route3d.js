@@ -364,8 +364,9 @@
       if (activeT){ activeT.forEach(m => { world.remove(m); m.geometry.dispose(); m.material.dispose(); }); activeT = null; }
       if (leg >= 0){ const pts = []; Sm.forEach((p, i) => { if (p.leg === leg && (i % 3 === 0)) pts.push(new THREE.Vector3(p.x, p.alt + 6, p.z)); });
         if (pts.length > 1){ const cv = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0), n = Math.min(1500, pts.length * 2);
-          const core = new THREE.Mesh(new THREE.TubeGeometry(cv, n, 26, 6, false), nearFade(new THREE.MeshBasicMaterial({ color: RTE_CSS.active, transparent: true, opacity: .8, depthWrite: false })));
-          const edge = new THREE.Mesh(new THREE.TubeGeometry(cv, n, 40, 6, false), nearFade(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .45, side: THREE.BackSide, depthWrite: false })));
+          const rk = REC.on ? 1 / 3 : 1;   // v0.62 (Wayne): a third as thick in videos
+          const core = new THREE.Mesh(new THREE.TubeGeometry(cv, n, 26 * rk, 6, false), nearFade(new THREE.MeshBasicMaterial({ color: RTE_CSS.active, transparent: true, opacity: .8, depthWrite: false })));
+          const edge = new THREE.Mesh(new THREE.TubeGeometry(cv, n, 40 * rk, 6, false), nearFade(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .45, side: THREE.BackSide, depthWrite: false })));
           core.renderOrder = 9; edge.renderOrder = 8; world.add(edge, core); activeT = [core, edge]; } }
     }
     let activeT = null;
@@ -616,10 +617,10 @@
     // v1.41 (Wayne): a stylized HSI in the lower half of the Pilot view's display: compass card turning with magnetic heading
     // (WMM-2025 at the airstrip, from the page), the course pointer on the chosen runway's final course, and a deviation bar
     // off the extended centerline (full scale 1 NM, narrowing to 0.3 NM over the last 2 NM, like GPS approach scaling). Advisory only.
-    const FP = { ac: 'low', rate: 0, autoSpot: true, rec: 'off', vLen: 'hl', vShape: 'wide', vOver: 'clean' };   // rate 0 = Auto (v0.3)
-    try { Object.assign(FP, JSON.parse(localStorage.getItem('ftrFly3') || '{}')); } catch (e){}
+    const FP = { ac: 'low', rate: 0, autoSpot: true, rec: 'off', vLen: 'hl', vShape: 'wide', vOver: 'hud' };   // rate 0 = Auto (v0.3)
+    try { const sv = JSON.parse(localStorage.getItem('ftrFly3') || '{}'); Object.assign(FP, sv); if ((sv.v || 0) < 2) FP.vOver = 'hud'; } catch (e){}   // v0.62 (Wayne): With overlays is the default, for situational awareness
     FP.rate = 0; FP.rec = 'off';   // v0.53 (Wayne): playback starts on Auto every time; v0.61: recording is chosen each time
-    const saveFP = () => { try { localStorage.setItem('ftrFly3', JSON.stringify({ ac: FP.ac, autoSpot: FP.autoSpot, vLen: FP.vLen, vShape: FP.vShape, vOver: FP.vOver })); } catch (e){} };
+    const saveFP = () => { try { localStorage.setItem('ftrFly3', JSON.stringify({ v: 2, ac: FP.ac, autoSpot: FP.autoSpot, vLen: FP.vLen, vShape: FP.vShape, vOver: FP.vOver })); } catch (e){} };
     const F = { look: { yaw: 0, pitch: 0 }, on: false, play: false, t: 0, cam: 'chase', model: null, prev: null, prevH: null, drag: false, flap: 0, miniT: 0 };
     const panel = document.createElement('div'); panel.className = 'v3-fp'; panel.hidden = true; box.appendChild(panel);
     const bar = document.createElement('div'); bar.className = 'v3-fbar'; bar.hidden = true; bar.setAttribute('data-ggp-fab-avoid', ''); box.appendChild(bar);
@@ -719,17 +720,23 @@
       return (D.cross ? D.cross.ins : []).some(I => !isHome(I.a) && sv >= I.s0 && sv <= I.s1) ? 16 : 64;   // inside: 16× (Wayne: the emphasis is nearing / inside)
     }
     const tAtS = sv => { let lo = 0, hi = Sm.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].s <= sv) lo = m; else hi = m; } return Sm[lo].t; };
-    // trims (Wayne): after the takeoff (400 ft AGL) the video fades out and back in en route; before the last 1 NM of final, again
-    const TRIMS = (() => { const ev = [];
-      (D.cross ? D.cross.ins : []).forEach(I => { if (!isHome(I.a)) ev.push([I.s0 - 2 * NM, I.s1 + NM]); });
-      SKIMS.forEach(k => { if (!isHome(k.a)) ev.push([k.s0 - NM, k.s1 + NM]); }); CLOSE.forEach(o => ev.push([o.s - NM, o.s + .3 * NM]));
-      // v0.61: tighter (Wayne): the takeoff is cut at ~150 ft AGL and the landing shows the last 0.5 NM
-      const lift = Sm.find(p => p.s > 0 && (p.alt - p.gnd) * FT >= 150), sD = path.sThr - .5 * NM, sA = lift ? lift.s : s400; let first = ev.length ? Math.min(...ev.map(e => e[0])) : null, last = ev.length ? Math.max(...ev.map(e => e[1])) : null;
-      let sB = Math.max(HOME.depEnd, sA) + .5 * NM; if (first != null) sB = Math.min(sB, first - 2 * NM);
-      let sC = last != null ? last : (sB + sD) / 2; const J = [];
-      if (sB - sA > NM) J.push({ s0: sA, s1: sB }); if (sD - Math.max(sC, sB) > NM) J.push({ s0: Math.max(sC, sB), s1: sD }); return J; })();
+    // v0.62 (Wayne): trims. The video starts late in the takeoff roll (~50 kt) and ends early in the rollout (below ~35 kt); the takeoff
+    // is cut at ~100 ft AGL and the landing shows the last 0.3 NM. Highlights also cuts every stretch with nothing near or inside
+    // airspace (fade out, jump, fade in); Full flight keeps the en route stretches.
+    const V50 = 50 * KT, V35 = 35 * KT;
+    const vidStart = (Sm.find(p => p.v >= V50) || Sm[0]).s;
+    const vidEnd = (Sm.find(p => p.s > path.sThr + 100 && p.v <= V35) || Sm[Sm.length - 1]).s;
+    const trimsFor = len => {
+      const lift = Sm.find(p => p.s > 0 && (p.alt - p.gnd) * FT >= 100), sLift = lift ? lift.s : s400, sLand = path.sThr - .3 * NM;
+      const keep = [[vidStart, sLift], [sLand, vidEnd]];
+      if (len === 'hl'){ (D.cross ? D.cross.ins : []).forEach(I => { if (!isHome(I.a)) keep.push([I.s0 - 2 * NM, I.s1 + NM]); });
+        SKIMS.forEach(k => { if (!isHome(k.a)) keep.push([k.s0 - NM, k.s1 + NM]); }); CLOSE.forEach(o => keep.push([o.s - NM, o.s + .3 * NM]));
+        if (keep.length === 2){ const m = (sLift + sLand) / 2; keep.push([m - 1.5 * NM, m + 1.5 * NM]); } }   // nothing near: a short en route shot
+      else keep.push([Math.max(HOME.depEnd, sLift) + .3 * NM, sLand - 2 * NM]);   // Full: the whole en route, at Auto speeds
+      keep.sort((a, b) => a[0] - b[0]); const M = []; keep.forEach(k => { if (k[1] <= k[0]) return; const l = M[M.length - 1]; if (l && k[0] <= l[1] + .5 * NM) l[1] = Math.max(l[1], k[1]); else M.push(k.slice()); });
+      const J = []; for (let i = 1; i < M.length; i++) J.push({ s0: M[i - 1][1], s1: M[i][0] }); return J; };
     const vidRate = (sv, len) => sv < s400 || sv >= sLast400 ? 3 : len === 'hl' ? hlRate(sv) : autoRate(sv);   // takeoff and landing at 3× in video
-    const vidT = len => { let T = 0; for (let i = 1; i < Sm.length; i++){ const sv = Sm[i].s; if (TRIMS.some(j => sv > j.s0 && sv < j.s1)) continue; T += (Sm[i].t - Sm[i-1].t) / vidRate(sv, len); } return T + 2 * TRIMS.length * .6 + 2.5; };
+    const vidT = len => { const J = trimsFor(len); let T = 0; for (let i = 1; i < Sm.length; i++){ const sv = Sm[i].s; if (sv < vidStart || sv > vidEnd || J.some(j => sv > j.s0 && sv < j.s1)) continue; T += (Sm[i].t - Sm[i-1].t) / vidRate(sv, len); } return T + 2 * J.length * .6 + 2.5; };
     function bannerFor(sv){
       const ob = CLOSE.find(o => sv >= o.s - NM && sv < o.s + .2 * NM);
       if (ob) return { e: { kind: 'OBS' }, obs: true, txt: `${ob.type[0] + ob.type.slice(1).toLowerCase()} ${fmt(ob.amsl)}' MSL, ${ob.clr < 0 ? 'ABOVE the path by ' + fmt(-ob.clr) + ' ft' : fmt(r10(ob.clr)) + ' ft below the path'}${sv < ob.s ? ', in ' + ((ob.s - sv) / NM).toFixed(1) + ' NM' : ''}` };
@@ -752,7 +759,7 @@
         <div class="v3-fp-row"><span>Video</span>${b('rec', 'off', 'No video')}${b('rec', 'on', 'Record a video')}</div>
         ${FP.rec === 'on' ? `<div class="v3-fp-row"><span>Length</span>${b('vLen', 'hl', 'Highlights')}${b('vLen', 'full', 'Full flight')}</div>
         <div class="v3-fp-row"><span>Shape</span>${b('vShape', 'wide', '16:9 YouTube')}${b('vShape', 'tall', '9:16 Shorts')}</div>
-        <div class="v3-fp-row"><span>Overlays</span>${b('vOver', 'clean', 'Clean map')}${b('vOver', 'hud', 'With overlays')}</div>
+        <div class="v3-fp-row"><span>Overlays</span>${b('vOver', 'hud', 'With overlays')}${b('vOver', 'clean', 'Clean map')}</div>
         <p class="v3-fp-note">The camera chooses its own angles, Spotlight comes on near airspace, and the takeoff and landing are trimmed with fades. ${FP.vLen === 'hl' ? 'Highlights' : 'The full flight'} plays in about <b>${fmtT(vidT(FP.vLen))}</b> and records as it goes; at the end you get a ${FP.vShape === 'tall' ? '1080×1920' : '1920×1080'} video to download. Keep this tab in front while it records.</p>` : ''}
         <p class="v3-fp-adv"><b>Advisory only.</b> A picture of the planned path through the FAA's published airspace, not navigation or ATC guidance.</p>
         <div class="v3-fp-act"><button type="button" data-x="cancel">Cancel</button><button type="button" class="go" data-x="fly">${FP.rec === 'on' ? 'Fly and record' : 'Fly'}</button></div></div>`;
@@ -900,24 +907,24 @@
       const cv = document.createElement('canvas'); cv.width = RW; cv.height = RH; const cx = cv.getContext('2d');
       const stream = cv.captureStream(30); let dst = null;
       sndInit(); if (SND.ctx){ try { dst = SND.ctx.createMediaStreamDestination(); SND.master.connect(dst); dst.stream.getAudioTracks().forEach(t => stream.addTrack(t)); } catch (e){ dst = null; } }
-      let mr; try { mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12e6 }); } catch (e){ recMsg.innerHTML = '<b>Couldn\'t start the recording.</b> <button type="button" data-x="ok">OK</button>'; recMsg.hidden = false; return; }
+      let mr; try { mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8e6 }); } catch (e){ recMsg.innerHTML = '<b>Couldn\'t start the recording.</b> <button type="button" data-x="ok">OK</button>'; recMsg.hidden = false; return; }
       const chunks = []; mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
       const madeBig = !big3; if (madeBig) setBig3(box, true);
       Object.assign(REC, { on: true, RW, RH, cv, cx, mr, chunks, mime, dst, madeBig, ext: /mp4/.test(mime) ? 'mp4' : 'webm', t0: performance.now(), pausedMs: 0, pauseAt: 0, endT: 0,
-        fade: { dir: 'in', t0: performance.now(), ms: 900 }, black: 1, jumps: TRIMS.map(j => Object.assign({ done: false }, j)), pr: renderer.getPixelRatio() });
+        fade: { dir: 'in', t0: performance.now(), ms: 900 }, black: 1, jumps: trimsFor(FP.vLen).map(j => Object.assign({ done: false }, j)), pr: renderer.getPixelRatio() });
       renderer.setPixelRatio(1); sizeView();
       mr.onstop = () => { const blob = new Blob(chunks, { type: mime.split(';')[0] }), url = URL.createObjectURL(blob), d = new Date();
         const ids = path.marks.length ? path.marks[0].id + ' to ' + path.marks[path.marks.length - 1].id : 'route';
         const name = `Fly the Route ${ids} ${String(d.getDate()).padStart(2, '0')}-${MON[d.getMonth()]}-${d.getFullYear()}${tall ? ' Shorts' : ''}.${REC.ext}`;
         recMsg.innerHTML = `<b>Video ready</b> · ${REC.ext.toUpperCase()}, ${(blob.size / 1048576).toFixed(0)} MB <a class="go" href="${url}" download="${name}">Download video</a> <button type="button" data-x="ok">Close</button>`; recMsg.hidden = false; };
-      F.cam = 'dir'; setCam('dir'); F.play = true;
+      F.t = tAtS(vidStart); F.snap = true; colLeg = -2; F.cam = 'dir'; setCam('dir'); F.play = true;
       try { mr.start(1000); } catch (e){ REC.on = false; }
     }
     function recStop(){
       if (!REC.on) return; REC.on = false;
       try { if (REC.mr.state !== 'inactive') REC.mr.stop(); } catch (e){}
       if (REC.dst){ try { SND.master.disconnect(REC.dst); } catch (e){} }
-      renderer.setPixelRatio(REC.pr || Math.min(2, window.devicePixelRatio || 1)); sizeView();
+      renderer.setPixelRatio(REC.pr || Math.min(2, window.devicePixelRatio || 1)); sizeView(); colLeg = -2;
       if (REC.madeBig && big3) setBig3(box, false);
     }
     recMsg.addEventListener('click', e => { const t = e.target.closest('[data-x]'); if (t){ e.stopPropagation(); recMsg.hidden = true; } });
@@ -949,12 +956,12 @@
       if (!REC.on) return; const mr = REC.mr;
       if (!REC.endT){ const want = F.play || REC.fade ? 'recording' : 'paused';
         if (mr.state === 'recording' && want === 'paused'){ mr.pause(); REC.pauseAt = now; } else if (mr.state === 'paused' && want === 'recording'){ mr.resume(); REC.pausedMs += now - REC.pauseAt; } }
-      if (!REC.fade && !REC.endT && F.play){ const J = REC.jumps.find(j => !j.done && st.s >= j.s0 && st.s < j.s1); if (J){ J.done = true; REC.fade = { dir: 'out', t0: now, ms: 600, J }; } }
-      if (!REC.endT && F.t >= path.T){ REC.endT = now; REC.fade = { dir: 'out', t0: now, ms: 1200 }; }
+      if (!REC.fade && !REC.endT && F.play){ const J = REC.jumps.find(j => !j.done && st.s >= j.s0 && st.s < j.s1); if (J){ J.done = true; REC.fade = { dir: 'out', t0: now, ms: 450, J }; } }
+      if (!REC.endT && (F.t >= path.T || st.s >= vidEnd)){ REC.endT = now; REC.fade = { dir: 'out', t0: now, ms: 1000 }; }
       if (REC.fade){ const f = Math.min(1, (now - REC.fade.t0) / REC.fade.ms); REC.black = REC.fade.dir === 'out' ? f : 1 - f;
-        if (f >= 1){ if (REC.fade.J){ F.t = tAtS(REC.fade.J.s1); F.snap = true; F.dirOff = null; REC.fade = { dir: 'in', t0: now, ms: 600 }; }
+        if (f >= 1){ if (REC.fade.J){ F.t = tAtS(REC.fade.J.s1); F.snap = true; F.dirOff = null; REC.fade = { dir: 'in', t0: now, ms: 450 }; }
           else if (REC.fade.dir === 'in') REC.fade = null; } }
-      if (REC.endT && now - REC.endT > 1500) recStop();
+      if (REC.endT && now - REC.endT > 1200){ recStop(); F.play = false; }
     }
 
     function flyStart(){
