@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.61 (10-Dec-2026, Wayne): Auto-Spot (Spotlight by itself when nearing, close to or inside airspace; off 1 NM after; no pause; your own toggle wins); Record a video in the Fly panel: Highlights or Full flight, 16:9 or 9:16 Shorts, Clean map or With overlays; automatic camera; takeoff and landing trimmed with fades; MP4 where the browser can, else WebM. -->
 <!-- v0.60 (10-Dec-2026, Wayne): the departure and arrival airports' own airspace never pulses, alerts or slows playback (it could still pulse just before entering it or near its ceiling); a 3-D rebuild ends any flight cleanly. -->
 <!-- v0.59 (10-Dec-2026, Wayne): the pulsing edge tubes follow the airspace polygon exactly (one tube segment per edge; corners were being cut). -->
 <!-- v0.58 (10-Dec-2026, Wayne: "didn't pulse"): a pulsing airspace's floor and ceiling outlines are drawn as ~60 m tubes (amber nearing, red inside), also during Spotlight. -->
@@ -171,6 +172,11 @@
   .v3-fbar{ position:absolute; left:8px; right:8px; bottom:8px; z-index:3; display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; padding:6px; border-radius:10px; background:rgba(10,12,16,.6); }
   .v3-fbar .v3-grp{ gap:4px; }
   .v3-fbar .v3-end{ flex-wrap:nowrap; }
+  /* v0.61: video recording message */
+  .v3-recmsg{ position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:6; padding:14px 16px; border-radius:10px; background:rgba(22,28,36,.97); border:1px solid var(--bezel-hi); color:#fff; font:500 14px/1.5 'IBM Plex Sans', sans-serif; display:flex; gap:10px; align-items:center; flex-wrap:wrap; max-width:calc(100% - 40px); }
+  .v3-recmsg[hidden]{ display:none; }
+  .v3-recmsg a.go, .v3-recmsg button{ min-height:36px; padding:0 12px; border-radius:8px; border:1px solid #d4a017; background:#ffb000; color:#1a1200; font:600 13px 'IBM Plex Sans', sans-serif; display:inline-flex; align-items:center; text-decoration:none; cursor:pointer; }
+  .v3-recmsg button{ background:rgba(16,20,26,.85); color:#33d1ff; border-color:#3a4454; }
   /* v0.55: the aircraft flagged while Spotlight is zoomed out */
   .v3-acmark{ position:absolute; left:0; top:0; z-index:2; pointer-events:none; display:flex; align-items:center; gap:3px; margin:-15px 0 0 -15px; }
   .v3-acmark[hidden]{ display:none; }
@@ -257,7 +263,7 @@
 <div class="rig">
   <div class="title-row">
     <h1>Fly the Route — Airspace in 3-D</h1>
-    <span class="ver mono">v0.60 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.61 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 

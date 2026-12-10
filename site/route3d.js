@@ -405,7 +405,14 @@
     view('route');
 
     const hud = box.querySelector('.v3-hud'), north = box.querySelector('.v3-north'), ctl = box.querySelector('.v3-ctl');
-    const ro = new ResizeObserver(() => { const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); });
+    const REC = { on: false };   // v0.61: video recording state
+    // v0.61: while recording, the drawing buffer is the video's size (1920×1080 or 1080×1920), shown letterboxed in the view
+    const sizeView = () => { const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return; const el = renderer.domElement;
+      if (REC.on){ renderer.setSize(REC.RW, REC.RH, false); camera.aspect = REC.RW / REC.RH; const k = Math.min(w / REC.RW, h / REC.RH);
+        Object.assign(el.style, { position: 'absolute', width: Math.round(REC.RW * k) + 'px', height: Math.round(REC.RH * k) + 'px', left: Math.round((w - REC.RW * k) / 2) + 'px', top: Math.round((h - REC.RH * k) / 2) + 'px' }); }
+      else { Object.assign(el.style, { position: '', width: '', height: '', left: '', top: '' }); renderer.setSize(w, h, false); camera.aspect = w / h; }
+      camera.updateProjectionMatrix(); };
+    const ro = new ResizeObserver(sizeView);
     ro.observe(box);
 
     // =================== Fly the route ===================
@@ -609,10 +616,10 @@
     // v1.41 (Wayne): a stylized HSI in the lower half of the Pilot view's display: compass card turning with magnetic heading
     // (WMM-2025 at the airstrip, from the page), the course pointer on the chosen runway's final course, and a deviation bar
     // off the extended centerline (full scale 1 NM, narrowing to 0.3 NM over the last 2 NM, like GPS approach scaling). Advisory only.
-    const FP = { ac: 'low', rate: 0 };   // rate 0 = Auto (v0.3)
+    const FP = { ac: 'low', rate: 0, autoSpot: true, rec: 'off', vLen: 'hl', vShape: 'wide', vOver: 'clean' };   // rate 0 = Auto (v0.3)
     try { Object.assign(FP, JSON.parse(localStorage.getItem('ftrFly3') || '{}')); } catch (e){}
-    FP.rate = 0;   // v0.53 (Wayne): playback starts on Auto every time; a chosen speed lasts for that flight only (the aircraft is still remembered)
-    const saveFP = () => { try { localStorage.setItem('ftrFly3', JSON.stringify({ ac: FP.ac })); } catch (e){} };
+    FP.rate = 0; FP.rec = 'off';   // v0.53 (Wayne): playback starts on Auto every time; v0.61: recording is chosen each time
+    const saveFP = () => { try { localStorage.setItem('ftrFly3', JSON.stringify({ ac: FP.ac, autoSpot: FP.autoSpot, vLen: FP.vLen, vShape: FP.vShape, vOver: FP.vOver })); } catch (e){} };
     const F = { look: { yaw: 0, pitch: 0 }, on: false, play: false, t: 0, cam: 'chase', model: null, prev: null, prevH: null, drag: false, flap: 0, miniT: 0 };
     const panel = document.createElement('div'); panel.className = 'v3-fp'; panel.hidden = true; box.appendChild(panel);
     const bar = document.createElement('div'); bar.className = 'v3-fbar'; bar.hidden = true; bar.setAttribute('data-ggp-fab-avoid', ''); box.appendChild(bar);
@@ -648,7 +655,7 @@
       const gy = Y(hAt(st.x, st.z)) + 1, A = dropG.attributes.position.array; A[0] = st.x; A[1] = st.y; A[2] = st.z; A[3] = st.x; A[4] = gy; A[5] = st.z;
       dropG.attributes.position.needsUpdate = true; drop.computeLineDistances();
       const r = renderer.domElement.getBoundingClientRect(), b0 = box.getBoundingClientRect();
-      pv.set(st.x, st.y, st.z).project(camera); if (pv.z > 1){ acMark.hidden = true; return; }
+      pv.set(st.x, st.y, st.z).project(camera); F.acNdc = pv.z > 1 ? null : { x: pv.x, y: pv.y }; if (pv.z > 1){ acMark.hidden = true; return; }
       const sx = (pv.x + 1) / 2 * r.width + r.left - b0.left, sy = (1 - pv.y) / 2 * r.height + r.top - b0.top;
       acMark.style.transform = `translate(${(sx + 22).toFixed(1)}px, ${(sy - 10).toFixed(1)}px)`;
       const t = fmt(r10(st.altFt)) + "'"; if (acAlt.textContent !== t) acAlt.textContent = t;
@@ -702,6 +709,25 @@
     }
     // play time at Auto, for the panel's note
     const autoT = (() => { let T = 0; for (let i = 1; i < Sm.length; i++) T += (Sm[i].t - Sm[i-1].t) / autoRate(Sm[i].s); return T; })();
+    // v0.61 (Wayne): video. Highlights: 2× for the takeoff and the last 400 ft, 8× nearing airspace / close calls, 16× inside, 6× on the final, else 64×
+    function hlRate(sv){
+      if (sv < s400 || sv >= sLast400) return 2;
+      if (sv >= path.sFF - 2 * NM) return 6;
+      const near = ENTRIES.some(e => sv >= e.s0 - 1.5 * NM && sv <= e.s0 + .5 * NM && e.s0 > s400 && !isHome(e.a)) || CLOSE.some(o => sv >= o.s - .8 * NM && sv <= o.s + .3 * NM)
+        || SKIMS.some(k => sv >= k.s0 - .8 * NM && sv <= k.s1 + .3 * NM && !isHome(k.a));
+      if (near) return 8;
+      return (D.cross ? D.cross.ins : []).some(I => !isHome(I.a) && sv >= I.s0 && sv <= I.s1) ? 16 : 64;   // inside: 16× (Wayne: the emphasis is nearing / inside)
+    }
+    const tAtS = sv => { let lo = 0, hi = Sm.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].s <= sv) lo = m; else hi = m; } return Sm[lo].t; };
+    // trims (Wayne): after the takeoff (400 ft AGL) the video fades out and back in en route; before the last 1 NM of final, again
+    const TRIMS = (() => { const ev = [];
+      (D.cross ? D.cross.ins : []).forEach(I => { if (!isHome(I.a)) ev.push([I.s0 - 2 * NM, I.s1 + NM]); });
+      SKIMS.forEach(k => { if (!isHome(k.a)) ev.push([k.s0 - NM, k.s1 + NM]); }); CLOSE.forEach(o => ev.push([o.s - NM, o.s + .3 * NM]));
+      const sD = path.sThr - NM, sA = s400; let first = ev.length ? Math.min(...ev.map(e => e[0])) : null, last = ev.length ? Math.max(...ev.map(e => e[1])) : null;
+      let sB = Math.max(HOME.depEnd, sA) + .5 * NM; if (first != null) sB = Math.min(sB, first - 2 * NM);
+      let sC = last != null ? last : (sB + sD) / 2; const J = [];
+      if (sB - sA > NM) J.push({ s0: sA, s1: sB }); if (sD - Math.max(sC, sB) > NM) J.push({ s0: Math.max(sC, sB), s1: sD }); return J; })();
+    const vidT = len => { let T = 0; for (let i = 1; i < Sm.length; i++){ const sv = Sm[i].s; if (TRIMS.some(j => sv > j.s0 && sv < j.s1)) continue; T += (Sm[i].t - Sm[i-1].t) / (len === 'hl' ? hlRate(sv) : autoRate(sv)); } return T + 2 * TRIMS.length * .6 + 2.5; };
     function bannerFor(sv){
       const ob = CLOSE.find(o => sv >= o.s - NM && sv < o.s + .2 * NM);
       if (ob) return { e: { kind: 'OBS' }, obs: true, txt: `${ob.type[0] + ob.type.slice(1).toLowerCase()} ${fmt(ob.amsl)}' MSL, ${ob.clr < 0 ? 'ABOVE the path by ' + fmt(-ob.clr) + ' ft' : fmt(r10(ob.clr)) + ' ft below the path'}${sv < ob.s ? ', in ' + ((ob.s - sv) / NM).toFixed(1) + ' NM' : ''}` };
@@ -721,8 +747,13 @@
         <div class="v3-fp-row"><span>Aircraft</span>${b('ac', 'low', 'Low wing')}${b('ac', 'high', 'High wing')}</div>
         <div class="v3-fp-row"><span>Playback</span>${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
         <p class="v3-fp-note">${fmt(path.len / NM)} NM at ${D.gs} kt groundspeed (calm wind): about ${fmtT(path.T)} of flying; ${FP.rate ? `at ${FP.rate}× it plays in ${fmtT(path.T / FP.rate)}` : `on Auto it plays in about ${fmtT(autoT)} (1× for takeoff and the last 400 ft, 4× near airspace and the final, 16× en route)`}. Standard-rate turns at each fix; climbs and descents at the profile's rates.</p>
+        <div class="v3-fp-row"><span>Video</span>${b('rec', 'off', 'No video')}${b('rec', 'on', 'Record a video')}</div>
+        ${FP.rec === 'on' ? `<div class="v3-fp-row"><span>Length</span>${b('vLen', 'hl', 'Highlights')}${b('vLen', 'full', 'Full flight')}</div>
+        <div class="v3-fp-row"><span>Shape</span>${b('vShape', 'wide', '16:9 YouTube')}${b('vShape', 'tall', '9:16 Shorts')}</div>
+        <div class="v3-fp-row"><span>Overlays</span>${b('vOver', 'clean', 'Clean map')}${b('vOver', 'hud', 'With overlays')}</div>
+        <p class="v3-fp-note">The camera chooses its own angles, Spotlight comes on near airspace, and the takeoff and landing are trimmed with fades. ${FP.vLen === 'hl' ? 'Highlights' : 'The full flight'} plays in about <b>${fmtT(vidT(FP.vLen))}</b> and records as it goes; at the end you get a ${FP.vShape === 'tall' ? '1080×1920' : '1920×1080'} video to download. Keep this tab in front while it records.</p>` : ''}
         <p class="v3-fp-adv"><b>Advisory only.</b> A picture of the planned path through the FAA's published airspace, not navigation or ATC guidance.</p>
-        <div class="v3-fp-act"><button type="button" data-x="cancel">Cancel</button><button type="button" class="go" data-x="fly">Fly</button></div></div>`;
+        <div class="v3-fp-act"><button type="button" data-x="cancel">Cancel</button><button type="button" class="go" data-x="fly">${FP.rec === 'on' ? 'Fly and record' : 'Fly'}</button></div></div>`;
     }
     panel.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; e.stopPropagation();
       if (t.dataset.k){ FP[t.dataset.k] = t.dataset.k === 'rate' ? +t.dataset.v : t.dataset.v; saveFP(); panel.innerHTML = panelHtml(); return; }
@@ -736,11 +767,11 @@
       return `<button type="button" class="pp" data-pp="1">❚❚</button><span class="v3-ft"></span><input type="range" min="0" max="1000" value="0" aria-label="Position along the route">
         <div class="v3-grp">${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
         <div class="v3-grp">${b('cam', 'chase', 'Chase')}${b('cam', 'orbit', 'Orbit')}${b('cam', 'pilot', 'Pilot')}</div>
-        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><span class="v3-grp v3-end"><button type="button" class="spotb" data-spot="1" title="Spotlight the airspace you're in or nearing, zoomed out so you can rotate around it (or press A)" aria-pressed="false">Spotlight</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-end="1">Exit</button></span>`;
+        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><span class="v3-grp v3-end"><button type="button" data-autospot="1" aria-pressed="${FP.autoSpot}" title="Turn Spotlight on by itself when nearing, passing close to or inside airspace">Auto-Spot</button><button type="button" class="spotb" data-spot="1" title="Spotlight the airspace you're in or nearing, zoomed out so you can rotate around it (or press A)" aria-pressed="false">Spotlight</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-end="1">Exit</button></span>`;
     }
     function syncBar(){
       const pp = bar.querySelector('.pp'); if (!pp) return; pp.textContent = F.play ? '❚❚' : '▶';
-      bar.querySelector('.v3-ft').textContent = fmtT(F.t) + ' / ' + fmtT(path.T) + (FP.rate ? '' : ' · ' + Math.round(F.rate || 1) + '×');
+      bar.querySelector('.v3-ft').textContent = fmtT(F.t) + ' / ' + fmtT(path.T) + (FP.rate ? '' : ' · ' + Math.round(F.rate || 1) + '×') + (REC.on ? ' · ● REC ' + fmtT((performance.now() - REC.t0 - REC.pausedMs) / 1000) : '');
       const r = bar.querySelector('input[type=range]'); if (!F.drag) r.value = Math.round(F.t / path.T * 1000);
       bar.querySelectorAll('[data-rate]').forEach(q => q.setAttribute('aria-pressed', String(+q.dataset.rate === FP.rate)));
       bar.querySelectorAll('[data-cam]').forEach(q => q.setAttribute('aria-pressed', String(q.dataset.cam === F.cam)));
@@ -754,7 +785,8 @@
       else if (q.dataset.snd){ SND.on = !SND.on; try { localStorage.setItem('ftrFlySnd', SND.on ? 'on' : 'off'); } catch (e2){} sndInit(); }
       else if (q.dataset.end){ flyEnd(); return; }
       else if (q.dataset.prof){ stripOn = !stripOn; try { localStorage.setItem('ftrStrip', stripOn ? 'on' : 'off'); } catch (e2){} strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn); q.setAttribute('aria-pressed', String(stripOn)); }
-      else if (q.dataset.spot){ setSpot(!SPOT); return; }
+      else if (q.dataset.spot){ F.spotManual = true; setSpot(!SPOT); return; }
+      else if (q.dataset.autospot){ FP.autoSpot = !FP.autoSpot; saveFP(); q.setAttribute('aria-pressed', String(FP.autoSpot)); if (!FP.autoSpot && SPOT && F.spotAuto) setSpot(false); return; }
       syncBar(); });
     bar.addEventListener('input', e => { if (e.target.type !== 'range') return; F.drag = true; F.t = e.target.value / 1000 * path.T; F.snap = true; });
     bar.addEventListener('change', e => { if (e.target.type === 'range') F.drag = false; });
@@ -779,15 +811,15 @@
     const SPOTL = new Map(); let spotOn = new Set();
     function spotLabels(set){ spotOn = set; set.forEach(a => { if (SPOTL.has(a) || !a._label) return;
       const L = label(a.name + ' ' + a.band, CSS[a.kind] || '#fff', a._label[0], a._label[2] + 60, a._label[1], .018); L.spotFor = a; L.s.visible = false; SPOTL.set(a, L); }); }   // v0.56: smaller label (Wayne)
-    function setSpot(on){
+    function setSpot(on, auto){
       if (!F.on || on === SPOT) return; SPOT = on;
       const sb = bar.querySelector('[data-spot]'); if (sb){ sb.classList.toggle('on', on); sb.setAttribute('aria-pressed', String(on)); }
       if (on){
         F.spotV = F.cam; if (F.cam === 'pilot' && F.model){ const U = F.model.userData; U.ext.visible = true; U.cock.visible = false; U.blades.visible = true; }
         camera.fov = 50; camera.near = 1; camera.updateProjectionMatrix();
         controls.enabled = true; controls.autoRotate = false; controls.enablePan = false; F.cam = 'spot'; spotFrame(false);
-        F.spotPlay = F.play; F.play = false;   // v0.54 (Wayne): Spotlight pauses; turning it off resumes if it was playing
-      } else { const back = F.spotV || 'chase'; F.spotV = null; F.spotForce = null; setCam(back); if (F.spotPlay && F.t < path.T) F.play = true; F.spotPlay = false; }
+        F.spotAuto = !!auto; if (!auto){ F.spotPlay = F.play; F.play = false; }   // v0.54 (Wayne): Spotlight pauses (v0.61: not when it came on by itself)
+      } else { const back = F.spotV || 'chase', wasAuto = F.spotAuto; F.spotV = null; F.spotForce = null; F.spotAuto = false; setCam(back); if (!wasAuto && F.spotPlay && F.t < path.T) F.play = true; F.spotPlay = false; }
       syncBar();
     }
     function setCam(c){
@@ -795,15 +827,25 @@
       F.cam = c; const s = state();
       camera.fov = c === 'pilot' ? 62 : 50; camera.near = c === 'pilot' ? .05 : 1; camera.updateProjectionMatrix();
       if (F.model){ const U = F.model.userData; U.ext.visible = c !== 'pilot'; U.cock.visible = c === 'pilot'; U.blades.visible = c !== 'pilot'; U.disc.material.opacity = c === 'pilot' ? .07 : .16; }
-      controls.enabled = c !== 'pilot'; controls.minDistance = 12; controls.enablePan = false;
+      controls.enabled = c !== 'pilot' && c !== 'dir'; controls.minDistance = 12; controls.enablePan = false; F.dirOff = null;
       controls.autoRotate = c === 'orbit'; controls.autoRotateSpeed = 3;
       F.look = { yaw: 0, pitch: 0 };
       const hz = [Math.sin(s.h), -Math.cos(s.h)];
       controls.target.set(s.x, s.y, s.z);
       if (c === 'orbit') camera.position.set(s.x + Math.cos(s.h) * 70, s.y + 28, s.z + Math.sin(s.h) * 70);
       else if (c === 'chase') camera.position.set(s.x - hz[0] * 42, s.y + 11, s.z - hz[1] * 42);
-      if (c !== 'pilot') controls.update();
+      else if (c === 'dir') camera.position.set(s.x - hz[0] * 70, s.y + 18, s.z - hz[1] * 70);
+      if (c !== 'pilot' && c !== 'dir') controls.update();
       F.prev = null; F.prevH = null; F.snap = true;
+    }
+    // v0.61 (Wayne): the video's camera "director": close behind for the takeoff and landing, low beside close obstacles,
+    // otherwise a high, slowly sweeping side view; Spotlight (by itself) near airspace. Moves are eased, not cut.
+    function dirOffset(st, now){
+      const back = V3(-Math.sin(st.h), 0, Math.cos(st.h)), side = V3(Math.cos(st.h), 0, Math.sin(st.h));
+      if (st.s < s400 + .6 * NM || st.s > path.sFF - .4 * NM) return back.multiplyScalar(70).add(V3(0, 18, 0));
+      if (CLOSE.some(o => st.s >= o.s - NM && st.s <= o.s + .3 * NM)) return side.multiplyScalar(-450).add(back.multiplyScalar(250)).add(V3(0, 30, 0));
+      const az = Math.sin(now / 1000 * .07) * .7;
+      return side.multiplyScalar(Math.cos(az)).add(back.multiplyScalar(.8 + .6 * Math.sin(az))).normalize().multiplyScalar(2200).add(V3(0, 1100, 0));
     }
 
     // engine sound (Mexican Airstrips v1.36): power follows the phase of flight
@@ -843,16 +885,88 @@
     }
     const sndOff = () => { if (SND.ctx){ SND.g = 0; SND.master.gain.setTargetAtTime(0, SND.ctx.currentTime, .12); } };
 
+    // v0.61 (Wayne): record the flight as a video: the 3-D view (and, if chosen, the readouts, mini map, profile strip and labels)
+    // drawn into a 1920×1080 or 1080×1920 canvas, with the engine sound, through the browser's MediaRecorder (MP4 where the browser
+    // can, otherwise WebM). The file is offered for download at the end.
+    const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const recMsg = document.createElement('div'); recMsg.className = 'v3-recmsg'; recMsg.hidden = true; box.appendChild(recMsg);
+    function recStart(){
+      const tall = FP.vShape === 'tall', RW = tall ? 1080 : 1920, RH = tall ? 1920 : 1080;
+      const types = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+      const mime = window.MediaRecorder && types.find(t => MediaRecorder.isTypeSupported(t));
+      if (!mime){ recMsg.innerHTML = '<b>This browser can\'t record video.</b> <button type="button" data-x="ok">OK</button>'; recMsg.hidden = false; return; }
+      const cv = document.createElement('canvas'); cv.width = RW; cv.height = RH; const cx = cv.getContext('2d');
+      const stream = cv.captureStream(30); let dst = null;
+      sndInit(); if (SND.ctx){ try { dst = SND.ctx.createMediaStreamDestination(); SND.master.connect(dst); dst.stream.getAudioTracks().forEach(t => stream.addTrack(t)); } catch (e){ dst = null; } }
+      let mr; try { mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12e6 }); } catch (e){ recMsg.innerHTML = '<b>Couldn\'t start the recording.</b> <button type="button" data-x="ok">OK</button>'; recMsg.hidden = false; return; }
+      const chunks = []; mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+      const madeBig = !big3; if (madeBig) setBig3(box, true);
+      Object.assign(REC, { on: true, RW, RH, cv, cx, mr, chunks, mime, dst, madeBig, ext: /mp4/.test(mime) ? 'mp4' : 'webm', t0: performance.now(), pausedMs: 0, pauseAt: 0, endT: 0,
+        fade: { dir: 'in', t0: performance.now(), ms: 900 }, black: 1, jumps: TRIMS.map(j => Object.assign({ done: false }, j)), pr: renderer.getPixelRatio() });
+      renderer.setPixelRatio(1); sizeView();
+      mr.onstop = () => { const blob = new Blob(chunks, { type: mime.split(';')[0] }), url = URL.createObjectURL(blob), d = new Date();
+        const ids = path.marks.length ? path.marks[0].id + ' to ' + path.marks[path.marks.length - 1].id : 'route';
+        const name = `Fly the Route ${ids} ${String(d.getDate()).padStart(2, '0')}-${MON[d.getMonth()]}-${d.getFullYear()}${tall ? ' Shorts' : ''}.${REC.ext}`;
+        recMsg.innerHTML = `<b>Video ready</b> · ${REC.ext.toUpperCase()}, ${(blob.size / 1048576).toFixed(0)} MB <a class="go" href="${url}" download="${name}">Download video</a> <button type="button" data-x="ok">Close</button>`; recMsg.hidden = false; };
+      F.cam = 'dir'; setCam('dir'); F.play = true;
+      try { mr.start(1000); } catch (e){ REC.on = false; }
+    }
+    function recStop(){
+      if (!REC.on) return; REC.on = false;
+      try { if (REC.mr.state !== 'inactive') REC.mr.stop(); } catch (e){}
+      if (REC.dst){ try { SND.master.disconnect(REC.dst); } catch (e){} }
+      renderer.setPixelRatio(REC.pr || Math.min(2, window.devicePixelRatio || 1)); sizeView();
+      if (REC.madeBig && big3) setBig3(box, false);
+    }
+    recMsg.addEventListener('click', e => { const t = e.target.closest('[data-x]'); if (t){ e.stopPropagation(); recMsg.hidden = true; } });
+    // each frame while recording: copy the 3-D view, then the overlays (if chosen), then the fade
+    function recFrame(now){
+      const { cx, RW, RH } = REC; cx.drawImage(renderer.domElement, 0, 0, RW, RH);
+      if (FP.vOver === 'hud'){
+        const k = Math.min(RW, RH) / 1080, pad = 24 * k;
+        cx.fillStyle = 'rgba(244,180,60,.94)'; cx.fillRect(0, 0, RW, 40 * k); cx.fillStyle = '#1a1200'; cx.font = `600 ${20 * k}px "IBM Plex Sans", sans-serif`; cx.textBaseline = 'middle'; cx.textAlign = 'left';
+        cx.fillText('Advisory only · FAA airspace as published in ADDS · not for navigation', pad, 20 * k);
+        const lines = fhudT.innerText.split('\n').filter(Boolean); cx.font = `600 ${22 * k}px "IBM Plex Mono", monospace`;
+        const bw = Math.max(320 * k, ...lines.map(t => cx.measureText(t).width)) + 2 * pad * .7, lh = 31 * k, bx = RW - pad - bw, by = 40 * k + pad;
+        const mh = mini.width ? bw * mini.height / mini.width : 0;
+        cx.fillStyle = 'rgba(10,12,16,.78)'; cx.fillRect(bx, by, bw, lines.length * lh + 18 * k + mh + (mh ? 10 * k : 0));
+        cx.fillStyle = '#fff'; lines.forEach((t, i) => cx.fillText(t, bx + pad * .7, by + 9 * k + lh * (i + .5)));
+        if (mh) cx.drawImage(mini, bx + 8 * k, by + lines.length * lh + 18 * k, bw - 16 * k, mh - 10 * k);
+        if (!strip.hidden && strip.width){ const sh = (tall => tall ? 230 : 170)(RH > RW) * k; cx.drawImage(strip, pad, RH - pad - sh, RW - 2 * pad, sh); }
+        if (SPOT && !spotTag.hidden && spotTag.textContent){ cx.font = `600 ${22 * k}px "IBM Plex Sans", sans-serif`; const t = spotTag.textContent, w = cx.measureText(t).width + 30 * k;
+          cx.fillStyle = '#fff'; cx.fillRect((RW - w) / 2, 52 * k, w, 40 * k); cx.fillStyle = '#10141a'; cx.textAlign = 'center'; cx.fillText(t, RW / 2, 72 * k); cx.textAlign = 'left'; }
+        if (SPOT && F.acNdc){ const ax = (F.acNdc.x + 1) / 2 * RW + 34 * k, ay = (1 - F.acNdc.y) / 2 * RH - 14 * k, t = acAlt.textContent; cx.font = `600 ${22 * k}px "IBM Plex Mono", monospace`;
+          const w = cx.measureText(t).width + 14 * k; cx.fillStyle = 'rgba(10,12,16,.85)'; cx.fillRect(ax, ay - 15 * k, w, 30 * k); cx.fillStyle = '#ffd200'; cx.fillText(t, ax + 7 * k, ay); }
+        cx.fillStyle = 'rgba(255,255,255,.75)'; cx.font = `600 ${18 * k}px "IBM Plex Sans", sans-serif`; cx.textAlign = 'right';
+        cx.fillText('GeezerGeek Pilot · Fly the Route', RW - pad, RH - pad - (strip.hidden ? 0 : ((RH > RW ? 230 : 170) * k + 10 * k))); cx.textAlign = 'left';
+      }
+      if (REC.black > 0){ cx.fillStyle = `rgba(0,0,0,${Math.min(1, REC.black).toFixed(3)})`; cx.fillRect(0, 0, RW, RH); }
+    }
+    // the recording's timeline: pause with the flight, the trims (fade out, jump, fade in), the end (fade out, stop)
+    function recStep(st, now){
+      if (!REC.on) return; const mr = REC.mr;
+      if (!REC.endT){ const want = F.play || REC.fade ? 'recording' : 'paused';
+        if (mr.state === 'recording' && want === 'paused'){ mr.pause(); REC.pauseAt = now; } else if (mr.state === 'paused' && want === 'recording'){ mr.resume(); REC.pausedMs += now - REC.pauseAt; } }
+      if (!REC.fade && !REC.endT && F.play){ const J = REC.jumps.find(j => !j.done && st.s >= j.s0 && st.s < j.s1); if (J){ J.done = true; REC.fade = { dir: 'out', t0: now, ms: 600, J }; } }
+      if (!REC.endT && F.t >= path.T){ REC.endT = now; REC.fade = { dir: 'out', t0: now, ms: 1200 }; }
+      if (REC.fade){ const f = Math.min(1, (now - REC.fade.t0) / REC.fade.ms); REC.black = REC.fade.dir === 'out' ? f : 1 - f;
+        if (f >= 1){ if (REC.fade.J){ F.t = tAtS(REC.fade.J.s1); F.snap = true; F.dirOff = null; REC.fade = { dir: 'in', t0: now, ms: 600 }; }
+          else if (REC.fade.dir === 'in') REC.fade = null; } }
+      if (REC.endT && now - REC.endT > 1500) recStop();
+    }
+
     function flyStart(){
       F.t = 0; F.play = true; F.on = true; F.rate = 0; FP.rate = 0; SND.g = 0; sndInit(); SPOT = false; F.spotV = null; F.spotForce = null;
       if (F.model){ scene.remove(F.model); }
       F.model = aircraft(FP.ac); scene.add(F.model);
       ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml();
       strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn);
-      box.classList.add('flying'); setCam(F.cam || 'chase'); syncBar(); F.last = performance.now(); window.dispatchEvent(new Event('resize'));
+      F.spotAuto = false; F.spotManual = false;
+      box.classList.add('flying'); setCam(F.cam === 'dir' ? 'chase' : F.cam || 'chase'); syncBar(); F.last = performance.now(); window.dispatchEvent(new Event('resize'));
+      if (FP.rec === 'on') recStart();
     }
     function flyEnd(){
-      if (!F.on) return; F.on = false; F.play = false; box.classList.remove('flying'); sndOff();
+      if (!F.on) return; if (REC.on) recStop(); F.on = false; F.play = false; box.classList.remove('flying'); sndOff();
       if (F.model){ scene.remove(F.model); F.model.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); F.model = null; }
       bar.hidden = true; fhud.hidden = true; alertEl.hidden = true; strip.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1); SPOT = false; F.spotForce = null; markAc({}); applyAirspace(0, null);
       window.dispatchEvent(new CustomEvent('ftr-fly', { detail: { on: false } }));
@@ -901,7 +1015,7 @@
     const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(0, 0, 0, 'YXZ'), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
     function flyStep(now){
       const dt = Math.min(.1, (now - F.last) / 1000); F.last = now;
-      { const tgt = FP.rate || autoRate(state().s); if (F.snap || !F.rate) F.rate = tgt; else F.rate += (tgt - F.rate) * (1 - Math.exp(-dt / .45)); }
+      { const sv = state().s, tgt = FP.rate || (REC.on && FP.vLen === 'hl' ? hlRate(sv) : autoRate(sv)); if (F.snap || !F.rate) F.rate = tgt; else F.rate += (tgt - F.rate) * (1 - Math.exp(-dt / .45)); }
       if (F.play && F.spotForce){ F.spotForce = null; F.spotT = 0; }
       if (F.play && !F.drag){ F.t += dt * F.rate; if (F.t >= path.T){ F.t = path.T; F.play = false; } }
       const s = state(), m = F.model; colorRoute(s.leg);
@@ -918,7 +1032,18 @@
         if (F.cam === 'pilot') drawPfd(U, s);
         sndStep(s, dt); }
       tmpE.set(s.pitch, -s.h, -s.bank, 'YXZ'); tmpQ.setFromEuler(tmpE);
-      if (F.cam !== 'pilot'){
+      // v0.61 (Wayne): Auto Spotlight: on by itself when nearing (2 NM), passing close to (1 NM) or inside airspace other than the two
+      // airports' own; off again 1 NM after; doesn't pause. Your own Spotlight on / off wins until that airspace is behind you.
+      if (FP.autoSpot || REC.on){ const want = (D.cross ? D.cross.ins : []).some(I => !isHome(I.a) && s.s >= I.s0 - 2 * NM && s.s <= I.s1 + NM) || SKIMS.some(k => !isHome(k.a) && s.s >= k.s0 - NM && s.s <= k.s1 + NM);
+        if (!want) F.spotManual = false;
+        if (!F.spotManual && !F.spotForce){ if (want && !SPOT) setSpot(true, true); else if (!want && SPOT && F.spotAuto) setSpot(false); } }
+      if (F.cam === 'dir'){
+        const p = V3(s.x, s.y, s.z), want = dirOffset(s, now);
+        if (!F.dirOff || F.snap) F.dirOff = want.clone(); else F.dirOff.lerp(want, 1 - Math.exp(-dt / 1.6));
+        camera.position.copy(p).add(F.dirOff); const gy = Y(hAt(camera.position.x, camera.position.z)) + 30; if (camera.position.y < gy) camera.position.y = gy;
+        controls.target.copy(p); camera.lookAt(p); F.prev = p; F.snap = false;
+        m.scale.setScalar(Math.max(1, Math.min(60, camera.position.distanceTo(p) / 220)));
+      } else if (F.cam !== 'pilot'){
         const p = V3(s.x, s.y, s.z);
         if (F.snap && F.cam === 'spot'){ spotFrame(true); F.snap = false; }   // v0.53: a jump (dragged on the profile) re-frames the spotlight
         if (F.prev && !F.snap){ const dv = p.clone().sub(F.prev); camera.position.add(dv); controls.target.add(dv); }
@@ -942,7 +1067,7 @@
       { const bn = SPOT ? null : bannerFor(s.s); alertEl.hidden = !bn;   // v0.53: the Spotlight tag replaces the banner, which sat over the aircraft
         if (bn){ const t = bn.txt + (FP.rate ? '' : bn.leave ? '' : ' · slowed to 4×');
           if (alertEl.textContent !== t) alertEl.textContent = t; alertEl.style.borderColor = bn.obs ? '#ff5a4a' : (CSS[bn.e.kind] || '#4a8ae8'); alertEl.classList.toggle('leave', !!bn.leave); } }
-      F.sNow = s.s; markAc(s);
+      F.sNow = s.s; markAc(s); recStep(s, now);
       if (SPOT && F.cam === 'spot' && now - (F.spotT || 0) > 500){ F.spotT = now; const k = spotKeyOf(targetsAt(s.s).spot); if (k && k !== F.spotKey) spotFrame(true); }
       { const bh = bar.offsetHeight + 14; if (F.bh !== bh){ F.bh = bh; strip.style.bottom = bh + 'px'; } alertEl.style.bottom = (bh + (strip.hidden ? 0 : strip.offsetHeight + 8)) + 'px'; }
       if (now - F.miniT > 90){ F.miniT = now; drawMini(s); if (!strip.hidden) drawStrip(s); }
@@ -1012,7 +1137,7 @@
       el.addEventListener('pointerup', e => { if (!t0 || !F.on) return; const moved = Math.hypot(e.clientX - t0.x, e.clientY - t0.y), dt = performance.now() - t0.t; t0 = null;
         if (moved < 8 && dt < 350){ if (!F.play && F.t >= path.T) F.t = 0; F.play = !F.play; sndInit(); syncBar(); } }); }
     my.keyA = (e, up) => { if (!F.on || (e.key !== 'a' && e.key !== 'A') || e.ctrlKey || e.metaKey || e.altKey) return; const t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      if (up || e.repeat) return; setSpot(!SPOT); };
+      if (up || e.repeat) return; F.spotManual = true; setSpot(!SPOT); };
     my.space = (e, up) => { if (!F.on || !panel.hidden || e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey) return false;
       const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'range')) return false;
       e.preventDefault(); if (up || e.repeat) return true;
@@ -1041,7 +1166,7 @@
       if (F.on) applyAirspace(now || performance.now(), F.sNow);
       hud.textContent = `eye ${fmt(camera.position.y / EX * FT)}' MSL`;
       { const dir = new THREE.Vector3(); camera.getWorldDirection(dir); north.style.transform = `rotate(${(-Math.atan2(dir.x, -dir.z)) * 180 / Math.PI}deg)`; }
-      renderer.render(scene, camera); raf = requestAnimationFrame(loop); };
+      renderer.render(scene, camera); if (REC.on) recFrame(now || performance.now()); raf = requestAnimationFrame(loop); };
     loop();
     my.dispose = () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); try { SND.ctx && SND.ctx.close(); } catch (e){}
       scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); renderer.dispose(); };
