@@ -112,6 +112,9 @@
       pieces.push({ seg, floor: Math.max(0, Math.floor(lo - 1000)), b: { s: so - dLat, n: n + dLat, w: w - dLon, e: e + dLon } });
     }
     const thrA = S[0], thrB = S.find(p => p.s >= path.sThr) || S[S.length - 1];
+    // near the airports (before 400 ft AGL on departure, inside 1 NM of the landing threshold) nearly everything is close to the
+    // path: keep only what's within 0.3 NM and within 200 ft of it, and don't count those as en-route close calls (term)
+    const s400 = (S.find(p => p.s > path.sLO && p.altFt - S[0].altFt >= 400) || S[0]).s;
     let done = 0;
     await pool(pieces, 4, async pc => {
       const fs = await addsAll('Digital_Obstacle_File', Object.assign({ where: `AMSL >= ${pc.floor}`, outFields: 'OAS_Number,Verified,Type_Code,Quantity,AGL,AMSL,Lighting,Lat_DD,Long_DD,City,State' }, env(pc.b)));
@@ -121,7 +124,8 @@
         const lat = Math.sqrt(bd), nearRwy = Math.hypot(thrA.x - xz[0], thrA.z - xz[1]) < 3 * NM || Math.hypot(thrB.x - xz[0], thrB.z - xz[1]) < 3 * NM;
         if (lat > (nearRwy ? .5 : 1) * NM) return;
         const clr = best.altFt - (+q.AMSL); if (clr > 1000) return;
-        out.set(id, { id, ll, xz, s: best.s, latNM: lat / NM, agl: +q.AGL, amsl: +q.AMSL, clr, type: String(q.Type_Code || 'OBSTACLE').trim(), lit: q.Lighting, verified: q.Verified, near: nearRwy });
+        const term = best.s <= s400 || best.s >= path.sThr - NM; if (term && (lat > .3 * NM || clr > 200)) return;
+        out.set(id, { id, ll, xz, s: best.s, latNM: lat / NM, agl: +q.AGL, amsl: +q.AMSL, clr, type: String(q.Type_Code || 'OBSTACLE').trim(), lit: q.Lighting, verified: q.Verified, near: nearRwy, term });
       });
     }, () => { done++; onProg && onProg(done, pieces.length); });
     return [...out.values()].sort((a, b) => a.s - b.s);

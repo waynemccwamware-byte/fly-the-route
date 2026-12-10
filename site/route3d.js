@@ -253,9 +253,9 @@
       stripeTex = new THREE.CanvasTexture(c); stripeTex.wrapS = stripeTex.wrapT = THREE.RepeatWrapping; stripeTex.repeat.set(1, 4); return stripeTex; };
     const OBS = D.obs || [], obsPosts = [];
     OBS.forEach(o => { const g = hAt(o.xz[0], o.xz[1]), top = o.amsl / FT, hgt = Math.max(15, top - g);
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshBasicMaterial({ map: stripes(), color: o.clr < 500 ? 0xffffff : 0xb9bec6 }));
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshBasicMaterial({ map: stripes(), color: o.clr < 500 && !o.term ? 0xffffff : 0xb9bec6 }));
       m.position.set(o.xz[0], g + hgt / 2, o.xz[1]); m.scale.set(1, hgt, 1); m.userData = { w: 1 }; world.add(m); obsPosts.push(m);
-      if (o.clr < 500) label(`${o.type.toLowerCase()} ${fmt(o.amsl)}'`, '#ff8a75', o.xz[0], top + 40, o.xz[1], .024, 25000); });
+      if (o.clr < 500 && !o.term) label(`${o.type.toLowerCase()} ${fmt(o.amsl)}'`, '#ff8a75', o.xz[0], top + 40, o.xz[1], .024, 25000); });
 
     // ---------- views ----------
     let mid = [0, 0];

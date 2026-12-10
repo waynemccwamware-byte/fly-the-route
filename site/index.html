@@ -391,8 +391,8 @@
     catch (e){ if (tok === obsTok) $('obsList').innerHTML = `<p class="sub" style="color:var(--alert)">Couldn't load the FAA obstacles: ${esc(e && e.message || e)}</p>`; }
   }
   function drawObs(){
-    const O = G.obs, close = O.filter(o => o.clr < 500);
-    const head = `${O.length} obstacle${O.length === 1 ? '' : 's'} within 1 NM of the path (0.5 NM near the runways) reach within 1,000 ft of the planned altitude; ${close.length ? `<b style="color:#ff8a75">${close.length} within 500 ft</b>` : 'none within 500 ft'}.`;
+    const O = G.obs, close = O.filter(o => o.clr < 500 && !o.term), nT = O.filter(o => o.term).length;
+    const head = `${O.length} obstacle${O.length === 1 ? '' : 's'} within 1 NM of the path (0.5 NM near the runways) reach within 1,000 ft of the planned altitude; ${close.length ? `<b style="color:#ff8a75">${close.length} en route within 500 ft</b>` : 'none en route within 500 ft'}.${nT ? ` ${nT} near the runways (within 0.3 NM and 200 ft of the takeoff or landing path) are drawn but not counted.` : ''}`;
     $('obsList').innerHTML = `<p class="sub">${head}</p>` + (close.length ? `<table class="asp"><thead><tr><th></th><th>Obstacle</th><th>Top (ft MSL)</th><th>Height (ft AGL)</th><th>Along the route</th><th>Below the path</th></tr></thead><tbody>${close.map(o =>
       `<tr><td><i class="obs-k"></i></td><td>${esc(o.type)}${o.verified === 'U' ? ' <span style="color:var(--text-muted)">(unverified)</span>' : ''}</td><td class="num">${fmt(o.amsl)}</td><td class="num">${fmt(o.agl)}</td><td class="num">${(o.s / NM).toFixed(1)} NM · ${o.latNM.toFixed(1)} NM off</td><td class="num" style="color:${o.clr < 0 ? '#ff5a4a' : '#ff8a75'}">${o.clr < 0 ? 'above by ' + fmt(-o.clr) : fmt(o.clr)} ft</td></tr>`).join('')}</tbody></table>` : '');
   }
@@ -439,7 +439,7 @@
     });
     ensureHatch();
     const S = G.path.S, line = S.filter((p, i) => i % 4 === 0).map(p => [p.lat, p.lon]);
-    (G.obs || []).forEach(o => L.marker(o.ll, { icon: L.divIcon({ className: '', html: `<div class="obs-ico${o.clr < 500 ? ' close' : ''}"></div>`, iconSize: [12, 11], iconAnchor: [6, 11] }), keyboard: false })
+    (G.obs || []).forEach(o => L.marker(o.ll, { icon: L.divIcon({ className: '', html: `<div class="obs-ico${o.clr < 500 && !o.term ? ' close' : ''}"></div>`, iconSize: [12, 11], iconAnchor: [6, 11] }), keyboard: false })
       .addTo(layers).bindTooltip(`<b>${esc(o.type)}</b> ${fmt(o.amsl)}' MSL (${fmt(o.agl)}' AGL)<br>${o.clr < 0 ? 'above the path by ' + fmt(-o.clr) : fmt(o.clr) + ' ft below the path'}`, { direction: 'top', offset: [0, -10] }));
     // the planned route in ForeFlight's colour for legs ahead (cyan), with a dark edge
     L.polyline(line, { color: '#0b0f14', weight: 6, opacity: .85, interactive: false }).addTo(layers);
@@ -483,8 +483,8 @@
     c.beginPath(); c.moveTo(X(0), Yf(0)); S.forEach((p, i) => { if (i % 3 === 0) c.lineTo(X(p.s), Yf(p.gnd * FT)); }); c.lineTo(X(path.len), Yf(0)); c.closePath();
     c.fillStyle = '#5a4630'; c.fill(); c.strokeStyle = '#8c6c45'; c.lineWidth = 1; c.stroke();
     // v0.4: obstacles as spikes from the ground under them to their top
-    (G.obs || []).forEach(o => { const x = X(o.s), g = o.amsl - o.agl; c.strokeStyle = o.clr < 500 ? '#ff5a4a' : 'rgba(220,225,232,.55)'; c.lineWidth = o.clr < 500 ? 2 : 1.2;
-      c.beginPath(); c.moveTo(x, Yf(Math.max(0, g))); c.lineTo(x, Yf(o.amsl)); c.stroke(); c.fillStyle = c.strokeStyle; c.beginPath(); c.arc(x, Yf(o.amsl), o.clr < 500 ? 2.6 : 1.8, 0, 7); c.fill(); });
+    (G.obs || []).forEach(o => { const x = X(o.s), g = o.amsl - o.agl; const cl = o.clr < 500 && !o.term; c.strokeStyle = cl ? '#ff5a4a' : 'rgba(220,225,232,.55)'; c.lineWidth = cl ? 2 : 1.2;
+      c.beginPath(); c.moveTo(x, Yf(Math.max(0, g))); c.lineTo(x, Yf(o.amsl)); c.stroke(); c.fillStyle = c.strokeStyle; c.beginPath(); c.arc(x, Yf(o.amsl), cl ? 2.6 : 1.8, 0, 7); c.fill(); });
     // the path in the route colour for legs ahead (v0.2: ForeFlight colours), with a dark edge
     c.strokeStyle = '#0b0f14'; c.lineWidth = 5; c.beginPath(); S.forEach((p, i) => { if (i % 2 === 0) i ? c.lineTo(X(p.s), Yf(p.altFt)) : c.moveTo(X(p.s), Yf(p.altFt)); }); c.stroke();
     c.strokeStyle = RTE.ahead; c.lineWidth = 2.4; c.stroke();
