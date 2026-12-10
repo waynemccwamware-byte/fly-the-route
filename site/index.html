@@ -607,7 +607,7 @@
     const m = $('map3d'); if (m.classList.contains('big')) return;
     requestAnimationFrame(() => { const top = m.getBoundingClientRect().top + window.scrollY, bot = cv.getBoundingClientRect().bottom + window.scrollY;
       const room = window.innerHeight - 16, need = bot - top;
-      if (need > room){ const cur = m.getBoundingClientRect().height, nh = Math.max(300, Math.round(cur - (need - room))); if (nh < cur){ m.style.height = nh + 'px'; m.style.minHeight = '0'; window.dispatchEvent(new Event('resize')); } }
+      if (need > room){ const cur = m.getBoundingClientRect().height, nh = Math.max(420, Math.round(cur - (need - room))); if (nh < cur){ m.style.height = nh + 'px'; m.style.minHeight = '0'; window.dispatchEvent(new Event('resize')); } }
       window.scrollTo({ top: Math.max(0, top - 8), behavior: 'smooth' }); });
   }
   window.addEventListener('ftr-fly', e => { if (e.detail && e.detail.on === false){ const m = $('map3d'); if (m.style.height){ m.style.height = ''; m.style.minHeight = ''; window.dispatchEvent(new Event('resize')); } } });
