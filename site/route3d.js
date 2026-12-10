@@ -1,0 +1,689 @@
+/* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   Terrain over the whole route (AWS Terrain Tiles z10 via netlify/functions/terrain.js) draped with Esri World Imagery (z11);
+   Class B, C, D and the regulatory special use airspace (Prohibited, Restricted) as see-through volumes from the FAA's ADDS data,
+   in the sectional chart's colours (B blue, C magenta, D blue dashed, P / R blue hatched); the planned path as an amber line
+   with a light curtain to the ground. Fly the route: the aircraft, Chase / Orbit / Pilot views, the engine sound and the
+   attitude display are taken from Mexican Airstrips' Fly the approach (v1.41). three.js r128 + OrbitControls.
+   Advisory only: a picture for planning, not for navigation. window.Route3D.open(box, D) / close() / flyPanel(). */
+(function(){
+  const { NM, FT, KT, G0, rad, deg } = window.RC;
+  const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js';
+  const ORBIT_URL = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js';
+  const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/';
+  const fmt = n => Math.round(n).toLocaleString('en-US'), r10 = n => Math.round(n / 10) * 10;
+  // sectional-chart colours (the FAA prints inks, not web colours: these are close matches chosen to read on imagery)
+  const COL = { B: 0x2f6fd0, C: 0xc8389a, D: 0x2f6fd0, R: 0x2f6fd0, P: 0x2f6fd0 };
+  const CSS = { B: '#4a8ae8', C: '#e05ab4', D: '#4a8ae8', R: '#4a8ae8', P: '#4a8ae8' };
+  const ROUTE = 0xffb000;
+  let S = null;
+
+  const loadScript = src => new Promise((ok, bad) => { if ([...document.scripts].some(s => s.src === src)) return ok();
+    const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('could not load ' + src)); document.head.appendChild(s); });
+  async function libs(){ if (!window.THREE) await loadScript(THREE_URL); if (!THREE.OrbitControls) await loadScript(ORBIT_URL); }
+
+  // Esri imagery mosaic over a box at zoom z (one canvas, at most 4096 px a side)
+  const IT = new Map();
+  function imageTile(z, x, y){
+    const k = z + '/' + x + '/' + y; if (IT.has(k)) return IT.get(k);
+    const p = new Promise(ok => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => { IT.delete(k); ok(null); }; im.src = `${ESRI}${z}/${y}/${x}`; });
+    IT.set(k, p); return p;
+  }
+  async function imagery(b, z, onProg){
+    const I = RC.tileRange(b, z), ims = await RC.pool(I.list, 8, ([x, y]) => imageTile(z, x, y), onProg);
+    const W = (I.tx1 - I.tx0 + 1) * 256, H = (I.ty1 - I.ty0 + 1) * 256, cv = document.createElement('canvas');
+    const K = Math.min(1, 4096 / Math.max(W, H)); cv.width = Math.round(W * K); cv.height = Math.round(H * K);
+    const cx = cv.getContext('2d'); cx.fillStyle = '#6b6252'; cx.fillRect(0, 0, cv.width, cv.height);
+    I.list.forEach(([x, y], i) => { if (ims[i]) cx.drawImage(ims[i], (x - I.tx0) * 256 * K, (y - I.ty0) * 256 * K, 256 * K + 1, 256 * K + 1); });
+    return { cv, I, z };
+  }
+
+  // expand to fill the window (as in Mexican Airstrips v1.40); Esc or the same button to come back
+  let big3 = false;
+  const ICON_B3 = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
+  const ICON_S3 = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
+  function setBig3(box, on){
+    big3 = on;
+    if (on && box.parentElement !== document.body){ const ph = document.createElement('div'); ph.id = 'map3dHome'; box.before(ph); document.body.appendChild(box); }
+    else if (!on){ const ph = document.getElementById('map3dHome'); if (ph) ph.replaceWith(box); }
+    box.classList.toggle('big', on); document.body.classList.toggle('map-big', on);
+    const b = box.querySelector('.v3-big'); if (b){ const t = on ? 'Back to the normal size (Esc)' : 'Expand to fill the window';
+      b.innerHTML = on ? ICON_S3 : ICON_B3; b.title = t; b.setAttribute('aria-label', t); b.setAttribute('aria-pressed', String(on)); }
+    if (!on) setTimeout(() => box.scrollIntoView({ block: 'nearest' }), 60);
+    window.dispatchEvent(new Event('resize'));
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && big3 && S && !e.defaultPrevented) setBig3(S.box, false); });
+  document.addEventListener('keydown', e => { if (S && S.alive && S.space) S.space(e, false); });   // Space = pause / resume while flying
+  document.addEventListener('keyup', e => { if (S && S.alive && S.space) S.space(e, true); });
+
+  async function open(box, D){
+    const keepBig = big3; close(true);
+    box.innerHTML = `<div class="v3-load">Loading 3-D…</div><div class="v3-cau"><b>Advisory only</b> · FAA airspace as published in ADDS · not for navigation</div>
+      <div class="v3-ctl"><div class="v3-grp" role="group" aria-label="3-D view"><button data-v="route" aria-pressed="true">Route</button><button data-v="dep">Departure</button><button data-v="arr">Arrival</button></div>
+      <div class="v3-grp" role="group" aria-label="Relief"><button data-ex="1" aria-pressed="true">1×</button><button data-ex="2" aria-pressed="false">2×</button><button data-ex="3" aria-pressed="false">3×</button></div></div>
+      <div class="v3-hud"></div><button type="button" class="v3-big"></button><button type="button" class="v3-flybtn">Fly the route</button>
+      <div class="v3-north" title="True north" aria-label="North arrow"><svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="18" fill="rgba(16,20,26,.72)" stroke="#3a4454"/><path d="M20 9 L25 24 L20 21.5 L15 24 Z" fill="#ff5a4a"/><text x="20" y="35" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-weight="700" font-size="9" fill="#fff">N</text></svg></div>`;
+    { const bb = box.querySelector('.v3-big'); bb.addEventListener('click', e => { e.stopPropagation(); setBig3(box, !big3); }); setBig3(box, keepBig);
+      box.querySelector('.v3-flybtn').addEventListener('click', e => { e.stopPropagation(); flyPanel(); }); }
+    const status = t => { const el = box.querySelector('.v3-load'); if (el){ el.hidden = !t; el.textContent = t || ''; } };
+    const my = S = { box, alive: true };
+    try {
+      status('Loading the 3-D library…'); await libs();
+      const img = await imagery(D.bbox, D.imgZ || 11, (d, n) => my.alive && status(`Loading imagery… ${d} of ${n}`));
+      if (!my.alive) return;
+      status('Building the terrain and airspace…');
+      await new Promise(r => setTimeout(r, 30));
+      build(my, D, img);
+      status('');
+    } catch(err){
+      if (my.alive) status('3-D view unavailable: ' + (err && err.message || err) + '. Close it and try again.');
+    }
+  }
+
+  function build(my, D, img){
+    const { box } = my, path = D.path, P = path.P, Sm = path.S;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    box.prepend(renderer.domElement);
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0x7da3c9); scene.fog = new THREE.Fog(0x9db8d4, 160000, 520000);
+    const camera = new THREE.PerspectiveCamera(50, 1, 5, 900000);
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true; controls.screenSpacePanning = false; controls.maxPolarAngle = Math.PI * 0.49; controls.minDistance = 40; controls.maxDistance = 600000;
+    const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x6b5a45, 0.62));
+    const sun = new THREE.DirectionalLight(0xfff4e0, 0.62); sun.position.set(-1, 1.2, .8); scene.add(sun);
+    const world = new THREE.Group(); scene.add(world);   // everything with a height; its Y scale is the relief
+    let EX = 1;
+    const Y = h => h * EX;
+
+    // ---------- terrain: one grid over the box ----------
+    const b = D.bbox, c0 = P.toXZ([b.n, b.w]), c1 = P.toXZ([b.s, b.e]);
+    const x0 = Math.min(c0[0], P.toXZ([b.s, b.w])[0]), x1 = Math.max(c1[0], P.toXZ([b.n, b.e])[0]), z0 = c0[1], z1 = c1[1];
+    const cell = Math.max(300, Math.sqrt((x1 - x0) * (z1 - z0) / 240000));
+    const NX = Math.ceil((x1 - x0) / cell) + 1, NZ = Math.ceil((z1 - z0) / cell) + 1;
+    const H = new Float32Array(NX * NZ), pos = new Float32Array(NX * NZ * 3), uv = new Float32Array(NX * NZ * 2);
+    const { tx0, ty0, tx1, ty1 } = img.I, spanX = tx1 - tx0 + 1, spanY = ty1 - ty0 + 1;
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++){
+      const x = x0 + i * cell, z = z0 + j * cell, k = j * NX + i, ll = P.toLL(x, z), h = D.elevM(ll[0], ll[1]);
+      H[k] = h; pos[k*3] = x; pos[k*3+1] = h; pos[k*3+2] = z;
+      const [mx, my2] = RC.merc(ll[0], ll[1], img.z); uv[k*2] = (mx - tx0) / spanX; uv[k*2+1] = 1 - (my2 - ty0) / spanY;
+    }
+    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); tg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    { const idx = []; for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++){ const a = j * NX + i, b2 = a + 1, c = a + NX, d = c + 1; idx.push(a, c, b2, b2, c, d); } tg.setIndex(idx); }
+    tg.computeVertexNormals();
+    const tex = new THREE.CanvasTexture(img.cv); tex.anisotropy = aniso;
+    world.add(new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ map: tex })));
+    const hAt = (x, z) => { const fi = (x - x0) / cell, fj = (z - z0) / cell; if (fi < 0 || fj < 0 || fi > NX - 1 || fj > NZ - 1) return 0;
+      const i = Math.min(NX - 2, Math.floor(fi)), j = Math.min(NZ - 2, Math.floor(fj)), u = fi - i, v = fj - j;
+      return H[j*NX+i]*(1-u)*(1-v) + H[j*NX+i+1]*u*(1-v) + H[(j+1)*NX+i]*(1-u)*v + H[(j+1)*NX+i+1]*u*v; };
+
+    // ---------- labels (outside the scaled group, so they keep their shape) ----------
+    const labels = [];
+    const label = (text, color, x, h, z, size = .032, far = 9e9) => { const c = document.createElement('canvas'), ctx = c.getContext('2d'), f = 44;
+      ctx.font = `600 ${f}px "IBM Plex Mono", monospace`; const w = Math.ceil(ctx.measureText(text).width) + 28; c.width = w; c.height = f + 24;
+      ctx.font = `600 ${f}px "IBM Plex Mono", monospace`; ctx.fillStyle = 'rgba(10,12,16,.82)'; ctx.fillRect(0, 0, w, c.height);
+      ctx.fillStyle = color; ctx.textBaseline = 'middle'; ctx.fillText(text, 14, c.height / 2 + 2);
+      const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter;
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, transparent: true }));
+      s.scale.set(size * w / c.height, size, 1); s.center.set(-0.06, 0.5); s.renderOrder = 10; scene.add(s);
+      const L = { s, x, h, z, far }; labels.push(L); s.position.set(x, Y(h), z); return L; };
+    const placeLabels = () => labels.forEach(L => L.s.position.set(L.x, Y(L.h), L.z));
+
+    // ---------- airspace volumes ----------
+    let hatchTex = null;
+    const hatch = () => { if (hatchTex) return hatchTex; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+      x.fillStyle = 'rgba(47,111,208,.10)'; x.fillRect(0, 0, 64, 64); x.strokeStyle = 'rgba(80,140,235,.85)'; x.lineWidth = 7;
+      for (let k = -64; k <= 128; k += 22){ x.beginPath(); x.moveTo(k, 64); x.lineTo(k + 64, 0); x.stroke(); }
+      hatchTex = new THREE.CanvasTexture(c); hatchTex.wrapS = hatchTex.wrapT = THREE.RepeatWrapping; return hatchTex; };
+    const asGroup = new THREE.Group(); world.add(asGroup);
+    const asXZ = [];   // for the inset map: { kind, rings (xz) }
+    const ORDER = { R: 1, P: 1, D: 2, C: 3, B: 4 };
+    D.ASP.forEach(a => {
+      const col = COL[a.kind] || 0x2f6fd0, hatched = a.kind === 'R' || a.kind === 'P', dash = a.kind === 'D';
+      const wallMat = hatched ? new THREE.MeshBasicMaterial({ map: hatch(), transparent: true, opacity: .75, side: THREE.DoubleSide, depthWrite: false })
+        : new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: a.kind === 'D' ? .13 : .17, side: THREE.DoubleSide, depthWrite: false });
+      const capMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: a.kind === 'D' ? .07 : .10, side: THREE.DoubleSide, depthWrite: false });
+      const lineMat = dash ? new THREE.LineDashedMaterial({ color: CSS[a.kind] ? new THREE.Color(CSS[a.kind]) : col, dashSize: 900, gapSize: 600, transparent: true, opacity: .95 })
+        : new THREE.LineBasicMaterial({ color: new THREE.Color(CSS[a.kind] || '#4a8ae8'), transparent: true, opacity: .9 });
+      let labelAt = null, bestArea = -1;
+      a.polys.forEach(pl => {
+        const rings = pl.map(r => { const q = r.map(p => P.toXZ(p)); if (q.length > 2 && q[0][0] === q[q.length-1][0] && q[0][1] === q[q.length-1][1]) q.pop(); return q; }).filter(r => r.length >= 3);
+        if (!rings.length) return;
+        asXZ.push({ kind: a.kind, rings });
+        const fl = (x, z) => { const g = hAt(x, z); return a.floor.ref === 'SFC' ? g - 40 : a.floor.ref === 'AGL' ? g + a.floor.ft / FT : a.floor.ft / FT; };
+        const cl = (x, z) => a.ceil.ref === 'AGL' && !a.ceil.unl ? hAt(x, z) + a.ceil.ft / FT : a.topFt / FT;
+        const posW = [], uvW = [], idxW = [];
+        rings.forEach(r => { let per = 0;
+          for (let i = 0; i < r.length; i++){ const p = r[i], q = r[(i + 1) % r.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), b0 = posW.length / 3;
+            const f0 = fl(p[0], p[1]), f1 = fl(q[0], q[1]), t0 = cl(p[0], p[1]), t1 = cl(q[0], q[1]);
+            posW.push(p[0], f0, p[1], q[0], f1, q[1], q[0], t1, q[1], p[0], t0, p[1]);
+            uvW.push(per / 1500, f0 / 1500, (per + L) / 1500, f1 / 1500, (per + L) / 1500, t1 / 1500, per / 1500, t0 / 1500);
+            idxW.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3); per += L; } });
+        const gw = new THREE.BufferGeometry(); gw.setAttribute('position', new THREE.Float32BufferAttribute(posW, 3)); gw.setAttribute('uv', new THREE.Float32BufferAttribute(uvW, 2)); gw.setIndex(idxW);
+        const mw = new THREE.Mesh(gw, wallMat); mw.renderOrder = ORDER[a.kind] || 1; asGroup.add(mw);
+        // top (and bottom when the floor isn't the surface)
+        const outer = rings[0].map(p => new THREE.Vector2(p[0], p[1])), holes = rings.slice(1).map(r => r.map(p => new THREE.Vector2(p[0], p[1])));
+        let tris = []; try { tris = THREE.ShapeUtils.triangulateShape(outer, holes); } catch (e){}
+        const all = rings.flat();
+        const cap = (yf) => { const pc = []; all.forEach(p => pc.push(p[0], yf(p[0], p[1]), p[1])); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pc, 3)); g.setIndex(tris.flat());
+          const m = new THREE.Mesh(g, capMat); m.renderOrder = ORDER[a.kind] || 1; asGroup.add(m); };
+        if (tris.length){ cap(cl); if (a.floor.ref !== 'SFC') cap(fl); }
+        // outlines at the top and at the floor (on the ground for a surface floor)
+        rings.forEach(r => { for (const yf of [cl, a.floor.ref === 'SFC' ? (x, z) => hAt(x, z) + 25 : fl]){
+          const g = new THREE.BufferGeometry().setFromPoints(r.concat([r[0]]).map(p => new THREE.Vector3(p[0], yf(p[0], p[1]), p[1])));
+          const ln = new THREE.Line(g, lineMat); if (dash) ln.computeLineDistances(); ln.renderOrder = 5; asGroup.add(ln); } });
+        // label over the biggest piece
+        let ar = 0; const r0 = rings[0]; for (let i = 0; i < r0.length; i++){ const p = r0[i], q = r0[(i + 1) % r0.length]; ar += p[0] * q[1] - q[0] * p[1]; } ar = Math.abs(ar / 2);
+        if (ar > bestArea){ bestArea = ar; let cx = 0, cz = 0; r0.forEach(p => { cx += p[0]; cz += p[1]; }); labelAt = [cx / r0.length, cz / r0.length, a.topFt / FT]; }
+      });
+      a._label = labelAt;
+    });
+    // one label per airspace name (the B's many shelves share one), with its limits
+    { const seen = new Set();
+      D.ASP.slice().sort((p, q) => (q._label ? 1 : 0) - (p._label ? 1 : 0)).forEach(a => { if (!a._label) return; const key = a.name + (a.kind === 'B' ? '' : a.band); if (seen.has(key)) return; seen.add(key);
+        const nm = a.kind === 'B' ? a.name : a.name + ' ' + a.band; label(nm, CSS[a.kind] || '#fff', a._label[0], a._label[2] + 60, a._label[1], .026, a.kind === 'B' ? 260000 : 90000); }); }
+
+    // ---------- runways of the two airports ----------
+    (D.rws || []).forEach(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, w = Math.max(20, rw.widthFt / FT) / 2;
+      const q = [[A[0] - uz * w, A[1] + ux * w], [B[0] - uz * w, B[1] + ux * w], [B[0] + uz * w, B[1] - ux * w], [A[0] + uz * w, A[1] - ux * w]];
+      const g = new THREE.BufferGeometry(), y = q.map(p => hAt(p[0], p[1]) + 4); g.setAttribute('position', new THREE.Float32BufferAttribute(q.flatMap((p, i) => [p[0], y[i], p[1]]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+      world.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x3b3f45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }))); });
+
+    // ---------- the planned path: amber line, light curtain to the ground, fix posts ----------
+    { const pts = [], cur = []; Sm.forEach((p, i) => { if (i % 4 && i !== Sm.length - 1) return; pts.push(new THREE.Vector3(p.x, p.alt + 6, p.z)); cur.push(p); });
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0);
+      world.add(new THREE.Mesh(new THREE.TubeGeometry(curve, Math.min(4000, pts.length * 2), 28, 6, false), new THREE.MeshBasicMaterial({ color: ROUTE })));
+      world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: ROUTE })));
+      const pc = [], ic = []; cur.forEach((p, i) => { pc.push(p.x, Math.min(p.alt, p.gnd), p.z, p.x, p.alt, p.z); if (i){ const a = (i - 1) * 2; ic.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pc, 3)); g.setIndex(ic);
+      const curtain = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: ROUTE, transparent: true, opacity: .13, side: THREE.DoubleSide, depthWrite: false })); curtain.renderOrder = 6; world.add(curtain);
+      path.marks.forEach(m => { const p = Sm.reduce((a, q) => Math.abs(q.s - m.s) < Math.abs(a.s - m.s) ? q : a, Sm[0]);
+        const g2 = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p.x, hAt(p.x, p.z), p.z), new THREE.Vector3(p.x, p.alt, p.z)]);
+        world.add(new THREE.Line(g2, new THREE.LineBasicMaterial({ color: 0xffffff })));
+        label(m.id + ' ' + fmt(r10(p.altFt)) + "'", '#ffd27a', p.x, p.alt + 120, p.z, .03); }); }
+
+    // ---------- views ----------
+    let mid = [0, 0];
+    const xs = Sm.map(p => p.x), zs = Sm.map(p => p.z), rx0 = Math.min(...xs), rx1 = Math.max(...xs), rz0 = Math.min(...zs), rz1 = Math.max(...zs);
+    function view(k){
+      let tgt, dist, el = rad(38), az = 0;   // az 0 = camera south of the target, looking north (north up, as the 2-D map)
+      if (k === 'route'){ tgt = [(rx0 + rx1) / 2, (rz0 + rz1) / 2]; dist = Math.max(rx1 - rx0, rz1 - rz0) * 1.05 + 20000; el = rad(42); }
+      else { const p = k === 'dep' ? Sm[Math.min(Sm.length - 1, 30)] : Sm[Math.max(0, Sm.findIndex(q => q.s >= path.sFF) - 1)]; tgt = [p.x, p.z]; dist = 9 * NM; el = rad(24); az = rad(-30); }
+      const ty = Y(hAt(tgt[0], tgt[1]));
+      controls.target.set(tgt[0], ty, tgt[1]);
+      camera.position.set(tgt[0] + Math.sin(az) * Math.cos(el) * dist, ty + Math.sin(el) * dist, tgt[1] + Math.cos(az) * Math.cos(el) * dist);
+      controls.update(); mid = tgt;
+      box.querySelectorAll('.v3-ctl [data-v]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.v === k)));
+    }
+    box.querySelectorAll('.v3-ctl [data-v]').forEach(btn => btn.addEventListener('click', () => view(btn.dataset.v)));
+    box.querySelectorAll('.v3-ctl [data-ex]').forEach(btn => btn.addEventListener('click', () => {
+      const old = EX; EX = +btn.dataset.ex; world.scale.y = EX; placeLabels();
+      controls.target.y *= EX / old; camera.position.y *= EX / old; controls.update();
+      box.querySelectorAll('.v3-ctl [data-ex]').forEach(q => q.setAttribute('aria-pressed', String(q === btn)));
+    }));
+    view('route');
+
+    const hud = box.querySelector('.v3-hud'), north = box.querySelector('.v3-north'), ctl = box.querySelector('.v3-ctl');
+    const ro = new ResizeObserver(() => { const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); });
+    ro.observe(box);
+
+    // =================== Fly the route ===================
+    const L_ = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
+    // v1.32 (Wayne): detailed aircraft at real size, nose toward -z, wheels at y = 0, x to the right.
+    // Low wing after a PA-28-181 Archer (35 ft 6 in span, 24 ft long, flaps 10/25/40); high wing after a 182S/T
+    // (36 ft span, 29 ft long, flaps 10/20/FULL 38°). Lofted fuselage with windows and a two-colour cheatline, wings with
+    // dihedral, flaps, ailerons and elevator / stabilator that move, nav lights, strobes, landing light, prop, and a
+    // cockpit (glareshield, panel with a live attitude display, windshield posts, side windows) for the Pilot view.
+    // Generic livery, no makers' names or logos; made-up registration N-GGP.
+    const AC = {
+      low: { // PA-28-181-like
+        fus: [[-3.20, .36, .92, 1.44, 2.2, 0], [-2.95, .48, .80, 1.54, 2.5, 0], [-2.05, .57, .68, 1.58, 2.7, .05], [-1.85, .59, .64, 1.72, 2.8, .12], [-1.33, .60, .62, 1.99, 2.8, .25],
+              [0.30, .60, .63, 1.99, 2.8, .25], [0.95, .55, .72, 1.76, 2.7, .2], [1.40, .48, .82, 1.57, 2.5, .1], [2.60, .28, 1.02, 1.46, 2.3, 0], [3.60, .10, 1.18, 1.41, 2.2, 0], [3.77, .03, 1.27, 1.36, 2, 0]],
+        fw: -2.05, thrustY: 1.20, spinner: [-3.20, -3.55, .22], propZ: -3.27, propR: .965,
+        glass: (x, y, z, t) => (z > -2.03 && z < -1.35 && y > 1.6) || (Math.abs(x) > .3 && y > 1.47 && y < 1.86 && ((z > -1.25 && z < -.35) || (z > -.25 && z < .3) || (z > .42 && z < .86 && y < 1.86 - (z - .42) * .55))),
+        stripes: [[-.06, .07, 0], [-.17, -.11, 1]], colors: [0x1f4e8c, 0xb3352c],
+        wing: { y: .74, dih: 7, cam: .02, st: [[0, -1.55, .05, .15], [2.70, -1.55, .05, .15], [5.30, -1.02, .05, .12], [5.41, -.98, .02, .10]],
+                flap: [.62, 2.70, .38], ail: [2.95, 5.05, .32], walk: [.62, 1.25] },
+        stab: { y: 1.18, piv: 3.15, all: true, st: [[0, 2.95, 3.73, .09], [1.80, 2.95, 3.73, .09]] },
+        fin: [[1.36, 2.30, 3.78], [1.62, 2.88, 3.78], [2.21, 3.30, 3.80]], finBand: [1.98, 2.08], reg: [1.75, 3.40, .62],
+        gear: { main: [1.55, -.35, .27, .86], nose: [-2.75, .23, .86], leg: 'oleo' },
+        struts: null,
+        cab: { w: .60, floor: .80, sill: 1.46, roof: 1.97, glZ: -2.02, glY: 1.56, glD: .26, wsTop: [-1.33, 1.97], rear: .92, posts: [-.30, .36], winTop: 1.87, eye: [-.28, 1.80, -.72] },
+        flaps: [0, 10, 25, 40] },
+      high: { // 182S/T-like
+        fus: [[-3.95, .40, 1.02, 1.62, 2.2, 0], [-3.70, .52, .90, 1.72, 2.5, 0], [-2.45, .58, .84, 1.84, 2.7, .05], [-2.30, .59, .83, 1.92, 2.8, .14], [-1.72, .60, .81, 2.27, 2.8, .3],
+              [0.70, .60, .82, 2.27, 2.8, .3], [0.95, .58, .84, 2.20, 2.8, .28], [1.95, .45, .98, 1.72, 2.6, .15], [3.40, .24, 1.20, 1.62, 2.3, 0], [4.45, .10, 1.38, 1.60, 2.2, 0], [4.60, .03, 1.45, 1.56, 2, 0]],
+        fw: -2.45, thrustY: 1.32, spinner: [-3.95, -4.24, .24], propZ: -4.02, propR: 1.04,
+        glass: (x, y, z, t) => (z > -2.43 && z < -1.75 && y > 1.88) || (Math.abs(x) > .3 && y > 1.62 && y < 2.16 && ((z > -1.62 && z < -.55) || (z > -.45 && z < .55))) || (z > .98 && z < 1.85 && t > .3),
+        stripes: [[-.05, .06, 0], [-.15, -.10, 1]], colors: [0x7a1f2b, 0xc9a24a],
+        wing: { y: 2.36, dih: 1.7, cam: .02, st: [[0, -1.75, -.12, .15], [2.55, -1.75, -.12, .15], [5.40, -1.75, -.63, .12], [5.49, -1.73, -.68, .10]],
+                flap: [.62, 2.55, .45], ail: [2.80, 5.00, .30], walk: null },
+        stab: { y: 1.56, piv: 4.05, all: false, st: [[0, 3.45, 4.70, .09], [1.72, 3.78, 4.62, .09]] },
+        fin: [[1.58, 2.55, 4.58], [1.76, 3.35, 4.60], [2.83, 4.15, 4.68]], finBand: [2.55, 2.65], reg: [2.08, 4.12, .72],
+        gear: { main: [1.35, -.25, .28, .86], nose: [-3.25, .24, .96], leg: 'spring' },
+        struts: [[.55, .98, -.95], [2.90, 2.34, -1.10]],
+        cab: { w: .60, floor: .95, sill: 1.60, roof: 2.24, glZ: -2.40, glY: 1.84, glD: .28, wsTop: [-1.74, 2.25], rear: .90, posts: [-.50], winTop: 2.17, eye: [-.28, 2.04, -1.12] },
+        flaps: [0, 10, 20, 38] }
+    };
+    const AF_U = [0, .015, .05, .12, .22, .35, .5, .65, .8, .92, 1];
+    const yt = u => 5 * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1036 * u ** 4);
+    // a closed airfoil loop for the part of the chord from u0 to u1: [thicknessAxis, chordAxis] pairs
+    function foil(c, t, cam, u0, u1){
+      const up = [], lo = [];
+      for (const k of AF_U){ const u = u0 + (u1 - u0) * k, yc = cam * 4 * u * (1 - u) * c, h = t * c * yt(u); up.push([yc + h, u * c]); lo.push([yc - h, u * c]); }
+      return up.concat(lo.reverse());
+    }
+    // join equal-length closed loops into a mesh (and close the ends); colorFn(x, y, z) paints each triangle
+    function loft(rings, mat, colorFn, caps = true){
+      const n = rings[0].length, pos = [], idx = [];
+      rings.forEach(r => r.forEach(p => pos.push(p[0], p[1], p[2])));
+      for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < n; j++){
+        const a = i * n + j, b = i * n + (j + 1) % n, c = (i + 1) * n + (j + 1) % n, d = (i + 1) * n + j; idx.push(a, b, c, a, c, d); }
+      if (caps) for (const i of [0, rings.length - 1]){ const r = rings[i], b0 = pos.length / 3; let cx = 0, cy = 0, cz = 0;
+        r.forEach(p => { pos.push(p[0], p[1], p[2]); cx += p[0]; cy += p[1]; cz += p[2]; }); const ci = pos.length / 3; pos.push(cx / n, cy / n, cz / n);
+        for (let j = 0; j < n; j++) idx.push(ci, b0 + j, b0 + (j + 1) % n); }
+      let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      if (colorFn){ g = g.toNonIndexed(); const P = g.attributes.position, col = new Float32Array(P.count * 3), cc = new THREE.Color(), nq = (rings.length - 1) * n;
+        // one colour per quad (both its triangles), so stripes and window edges come out square, not saw-toothed
+        for (let k = 0; k < P.count; ){ const nv = k < nq * 6 ? 6 : 3; let x = 0, y = 0, z = 0; for (let q = 0; q < nv; q++){ x += P.getX(k + q); y += P.getY(k + q); z += P.getZ(k + q); }
+          cc.set(colorFn(x / nv, y / nv, z / nv)); for (let q = 0; q < nv; q++){ col[(k + q) * 3] = cc.r; col[(k + q) * 3 + 1] = cc.g; col[(k + q) * 3 + 2] = cc.b; } k += nv; }
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
+      const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; return m;
+    }
+    const lerpK = (K, z) => { let i = 0; while (i < K.length - 2 && K[i + 1][0] < z) i++; const a = K[i], b = K[i + 1], f = Math.max(0, Math.min(1, (z - a[0]) / (b[0] - a[0])));
+      return a.map((v, j) => v + (b[j] - v) * f); };
+    const FUS_T0 = Array.from({ length: 15 }, (_, i) => -Math.cos(Math.PI * i / 14));
+    function fusRing(z, K, FUS_T){ const [, w, bot, top, p, tum] = lerpK(K, z), mid = (top + bot) / 2, hh = (top - bot) / 2, R = [];
+      for (const t of FUS_T) R.push([Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), p)), 1 / p) * w * (1 - tum * Math.max(0, t)), mid + t * hh, z]);
+      return R.concat(R.slice(1, -1).reverse().map(q => [-q[0], q[1], q[2]])); }
+    let glowTex = null;
+    const glow = (color, size) => { if (!glowTex){ const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); glowTex = new THREE.CanvasTexture(cv); }
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); s.scale.setScalar(size); return s; };
+    const rod = (a, b, r, mat, flat = 1) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), L = A.distanceTo(B);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 10), mat); m.position.copy(A).add(B).multiplyScalar(.5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); if (flat !== 1) m.scale.set(1, 1, flat); m.castShadow = true; return m; };
+
+    function aircraft(kind){
+      const D = AC[kind] || AC.low, g = new THREE.Group(), ext = new THREE.Group(), cock = new THREE.Group(), DS = THREE.DoubleSide;
+      const WHITE = 0xf3f3ef, GLASS = 0x223040, col = L_(0xffffff, { vertexColors: true, side: DS, emissive: 0x1c1c1c }), wm = L_(WHITE, { side: DS, emissive: 0x262626 }), dk = L_(0x2c3036, { side: DS }), tire = L_(0x1b1b1b);
+      const C1 = D.colors[0], C2 = D.colors[1], U = { flaps: [], ails: [], strobes: [], kind, D };
+      // fuselage: cowling (always shown) and cabin + tail cone (hidden in the Pilot view)
+      const K = D.fus, tOf = (y, z) => { const [, , bot, top] = lerpK(K, z); return (y - (top + bot) / 2) / ((top - bot) / 2); };
+      const paint = (x, y, z) => { const t = tOf(y, z); if (D.glass(x, y, z, t)) return GLASS;
+        for (const [a, b, c] of D.stripes) if (t > a && t < b) return D.colors[c]; return WHITE; };
+      const TT = [...new Set(FUS_T0.concat(...D.stripes.map(q => [q[0], q[1]])).map(t => +t.toFixed(4)))].sort((a, b) => a - b);
+      const zs = []; for (let z = K[0][0]; z < K[K.length - 1][0]; z += .12) zs.push(z); zs.push(K[K.length - 1][0]); K.forEach(k => zs.push(k[0]));
+      const zz = [...new Set(zs.map(z => +z.toFixed(3)))].sort((a, b) => a - b);
+      g.add(loft(zz.filter(z => z <= D.fw + 1e-6).map(z => fusRing(z, K, TT)), col, paint));
+      ext.add(loft(zz.filter(z => z >= D.fw - 1e-6).map(z => fusRing(z, K, TT)), col, paint));
+      // spinner, inlets, prop (blurred disc plus two faint blades)
+      const [zb, zt, rs] = D.spinner, sp = new THREE.Mesh(new THREE.ConeGeometry(rs, zb - zt, 16), wm); sp.rotation.x = -Math.PI / 2; sp.position.set(0, D.thrustY, (zb + zt) / 2); g.add(sp);
+      for (const sx of [-1, 1]){ const inl = new THREE.Mesh(new THREE.CircleGeometry(.085, 12), L_(0x15181c, { side: DS })); inl.position.set(sx * .2, D.thrustY - .1, zb - .005); g.add(inl); }
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(D.propR, 32), new THREE.MeshBasicMaterial({ color: 0x1e1e1e, transparent: true, opacity: .16, side: DS, depthWrite: false }));
+      disc.position.set(0, D.thrustY, D.propZ); g.add(disc); U.disc = disc;
+      const blades = new THREE.Group(); blades.position.set(0, D.thrustY, D.propZ);
+      for (const s of [-1, 1]){ const b = new THREE.Mesh(new THREE.BoxGeometry(.09, D.propR - .12, .02), new THREE.MeshBasicMaterial({ color: 0x202020, transparent: true, opacity: .45 })); b.position.y = s * (D.propR + .12) / 2; blades.add(b); }
+      g.add(blades); U.blades = blades;
+      // wings: left and right halves, each in a frame tilted by the dihedral; flaps and ailerons on hinges
+      const W = D.wing, wst = s => lerpK(W.st, s), WS = W.st[W.st.length - 1][0];
+      for (const side of [-1, 1]){
+        const half = new THREE.Group(); half.position.y = W.y; half.rotation.z = side * rad(W.dih); g.add(half);
+        const ring = (s, cut) => { const [, zl, zte, t] = wst(s), c = zte - zl, u1 = cut ? (c - cut) / c : 1;
+          return foil(c, t, W.cam, 0, u1).map(([y, z]) => [side * s, y, zl + z]); };
+        const wpaint = (x, y, z) => { const s = Math.abs(x); if (W.walk && side > 0 && s > W.walk[0] && s < W.walk[1] && y > .02) return 0x4a4f55;
+          return WHITE; };
+        const seg = (s0, s1, cut) => { const rr = []; const n = Math.max(2, Math.ceil((s1 - s0) / .5)); for (let i = 0; i <= n; i++) rr.push(ring(s0 + (s1 - s0) * i / n, cut)); half.add(loft(rr, col, wpaint)); };
+        const [f0, f1, fw] = W.flap, [a0, a1, aw] = W.ail;
+        seg(0, f0, 0); seg(f0, f1, fw); seg(f1, a0, 0); seg(a0, a1, aw); seg(a1, WS - .02, 0);
+        // rounded tip
+        { const r0 = ring(WS - .02, 0), [, zl, zte] = wst(WS), r1 = r0.map(([x, y, z]) => [side * WS, y * .35, zl + (z - zl) * .9 + (zte - zl) * .05]); half.add(loft([r0, r1], col, wpaint)); }
+        const surf = (s0, s1, w, into) => { const [, zl0, zte0] = wst(s0), hz = zte0 - w, piv = new THREE.Group(); piv.position.set(side * s0, 0, hz); half.add(piv);
+          const rr = []; for (const s of [s0, (s0 + s1) / 2, s1]){ const [, zl, zte, t] = wst(s), c = zte - zl;
+            rr.push(foil(c, t, W.cam, (c - w) / c, 1).map(([y, z]) => [side * (s - s0), y, zl + z - hz])); }
+          piv.add(loft(rr, wm)); into.push({ piv, side }); };
+        surf(f0 + .02, f1, fw, U.flaps); surf(a0 + .02, a1, aw, U.ails);
+        // nav lights and strobes at the tip
+        const [, zl, zte] = wst(WS), tipZ = zl + (zte - zl) * .3, nav = side < 0 ? 0xff2a2a : 0x2aff5a;
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), new THREE.MeshBasicMaterial({ color: nav })); bulb.position.set(side * (WS + .02), .02, tipZ); half.add(bulb);
+        const gl = glow(nav, .9); gl.position.copy(bulb.position); half.add(gl);
+        const st = glow(0xffffff, 3.2); st.position.set(side * (WS + .03), .02, tipZ + .25); st.visible = false; half.add(st); U.strobes.push(st);
+      }
+      // wing struts (high wing)
+      if (D.struts) for (const sx of [-1, 1]){ const [a, b] = D.struts; const yb = W.y + b[0] * Math.tan(rad(W.dih)) - .1; g.add(rod([sx * a[0], a[1], a[2]], [sx * b[0], yb, b[2]], .055, wm, .35)); }
+      // tail: horizontal surface (all-moving stabilator, or fixed stabilizer with elevator), swept fin, registration
+      { const S = D.stab, sw = (s, u0, u1, zoff) => { const [, zl, zte, t] = lerpK(S.st, s), c = zte - zl; return foil(c, t, 0, u0, u1); };
+        const SP = S.st[S.st.length - 1][0];
+        const elevPiv = new THREE.Group(); elevPiv.position.set(0, S.y, S.piv); ext.add(elevPiv); U.elev = elevPiv;
+        for (const side of [-1, 1]){
+          if (S.all){ const rr = [0, SP / 2, SP].map(s => { const [, zl] = lerpK(S.st, s); return sw(s, 0, 1).map(([y, z]) => [side * s, y, zl + z - S.piv]); }); elevPiv.add(loft(rr, wm)); }
+          else { const fix = [0, SP / 2, SP].map(s => { const [, zl, zte] = lerpK(S.st, s), c = zte - zl, u1 = (S.piv - zl) / c; return sw(s, 0, u1).map(([y, z]) => [side * s, S.y + y, zl + z]); }); ext.add(loft(fix, wm));
+            const mov = [0, SP / 2, SP].map(s => { const [, zl, zte] = lerpK(S.st, s), c = zte - zl, u0 = (S.piv - zl) / c; return sw(s, u0, 1).map(([y, z]) => [side * s, y, zl + z - S.piv]); }); elevPiv.add(loft(mov, wm)); } }
+        const F_ = D.fin, finRings = F_.map(([y, zl, zte]) => foil(zte - zl, .09, 0, 0, 1).map(([x, z]) => [x, y, zl + z]));
+        ext.add(loft(finRings, col, (x, y) => y > D.finBand[0] && y < D.finBand[1] ? C1 : y >= D.finBand[1] ? C2 : WHITE));
+        const top = F_[F_.length - 1], tl = new THREE.Mesh(new THREE.SphereGeometry(.04, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff })); tl.position.set(0, top[0] - .05, top[2] + .02); ext.add(tl);
+        const tg = glow(0xffffff, .7); tg.position.copy(tl.position); ext.add(tg);
+        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const cx = cv.getContext('2d'); cx.fillStyle = '#20262d'; cx.font = 'bold 50px Arial, Helvetica, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('N-GGP', 128, 34);
+        const tex = new THREE.CanvasTexture(cv), [ry, rz, rw] = D.reg;
+        for (const sx of [-1, 1]){ const pl = new THREE.Mesh(new THREE.PlaneGeometry(rw, rw / 4), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+          const [, zl, zte] = lerpK(F_.map(f => [f[0], f[1], f[2]]), ry), th = .09 * (zte - zl) * .55; pl.position.set(sx * (th + .006), ry, rz); pl.rotation.y = sx * Math.PI / 2; ext.add(pl); } }
+      // landing gear with wheel fairings
+      { const G = D.gear, pant = L_(WHITE, { emissive: 0x262626 }), wheel = (x, z, r) => { const w = new THREE.Mesh(new THREE.CylinderGeometry(r, r, .14, 16), tire); w.rotation.z = Math.PI / 2; w.position.set(x, r, z); g.add(w);
+          const p = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), pant); p.scale.set(.11, r * .95, r * 1.65); p.position.set(x, r + .03, z + .04); p.castShadow = true; g.add(p); };
+        const [mx, mz, mr, my] = G.main;
+        for (const sx of [-1, 1]){ wheel(sx * mx, mz, mr);
+          if (G.leg === 'oleo') g.add(rod([sx * mx, mr + .1, mz], [sx * mx, my, mz], .045, L_(0xb8bcc2)));
+          else g.add(rod([sx * .48, my, mz - .05], [sx * (mx - .06), mr + .12, mz], .05, wm, .3)); }
+        const [nz, nr, ny] = G.nose; wheel(0, nz, nr); g.add(rod([0, nr + .1, nz + .02], [0, ny, nz + .22], .04, L_(0xb8bcc2))); }
+      // landing light: in the cowling (low wing) or the left wing's leading edge (high wing)
+      { const ll = glow(0xfff6d8, 2); if (kind === 'low') ll.position.set(0, D.thrustY - .18, D.spinner[0] - .02); else ll.position.set(-1.9, W.y - .12 + 1.9 * Math.tan(rad(W.dih)), W.st[0][1] - .12);
+        ll.visible = false; g.add(ll); U.land = ll; }
+      // cockpit for the Pilot view
+      { const B = D.cab, trim = L_(0x7a7d82, { side: DS, emissive: 0x1e2024 }), head = L_(0xcfcac0, { side: DS, emissive: 0x403c36 }), panelM = L_(0x2b2f35, { side: DS }), frame = L_(0x5d6168, { side: DS });
+        const box = (w, h, d, x, y, z, m) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); q.position.set(x, y, z); cock.add(q); return q; };
+        const zp = B.glZ + B.glD;   // panel face
+        box(B.w * 2, .07, B.glD, 0, B.glY - .035, B.glZ + B.glD / 2, panelM);   // glareshield
+        box(B.w * 2, .52, .06, 0, B.glY - .33, zp + .02, panelM);                 // panel
+        box(B.w * 2, .03, B.rear - zp, 0, B.floor, (zp + B.rear) / 2, trim);      // floor
+        box(B.w * 2 + .04, .03, B.rear - B.wsTop[0], 0, B.roof + .02, (B.wsTop[0] + B.rear) / 2, head);   // headliner
+        box(B.w * 2, B.roof - B.floor, .04, 0, (B.roof + B.floor) / 2, B.rear, trim);   // rear bulkhead
+        box(B.w * 2, .05, .06, 0, B.wsTop[1] - .01, B.wsTop[0], frame);   // windshield header
+        for (const sx of [-1, 1]){
+          box(.04, B.sill - B.floor, B.rear - B.glZ, sx * B.w, (B.sill + B.floor) / 2, (B.glZ + B.rear) / 2, trim);   // side wall below the windows
+          box(.04, B.roof - B.winTop + .04, B.rear - B.wsTop[0], sx * B.w, (B.roof + B.winTop) / 2, (B.wsTop[0] + B.rear) / 2, trim);   // above the windows
+          cock.add(rod([sx * (B.w - .04), B.glY + .02, B.glZ + .02], [sx * (B.w - .08), B.wsTop[1] - .02, B.wsTop[0]], .03, frame));   // windshield posts
+          box(.035, B.roof - B.sill, .05, sx * (B.w - .01), (B.roof + B.sill) / 2, B.wsTop[0] + .04, frame);   // door's front frame
+          for (const pz of B.posts) box(.05, B.winTop - B.sill + .02, .08, sx * B.w, (B.winTop + B.sill) / 2, pz, frame);
+          }   // no yokes: they wouldn't move (Wayne)
+        // panel screens: a live attitude display in front of the pilot, a simple map display beside it
+        const scr = (x, w, h, ch = 192, y = B.glY - .15) => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = ch; const tex = new THREE.CanvasTexture(cv);
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex })); m.position.set(x, y, zp + .055); cock.add(m); return { cv, ctx: cv.getContext('2d'), tex }; };
+        U.pfd = scr(-.28, .25, .344, 352, B.glY - .055 - .172); const mfd = scr(.06, .25, .19), mc = mfd.ctx;   // v1.41: PFD taller, same top edge: attitude above, HSI below (Wayne)
+        mc.fillStyle = '#16222c'; mc.fillRect(0, 0, 256, 192); mc.strokeStyle = 'rgba(120,160,190,.25)'; mc.lineWidth = 1;
+        for (let i = 0; i < 256; i += 32){ mc.beginPath(); mc.moveTo(i, 0); mc.lineTo(i, 192); mc.stroke(); } for (let i = 0; i < 192; i += 32){ mc.beginPath(); mc.moveTo(0, i); mc.lineTo(256, i); mc.stroke(); }
+        mc.strokeStyle = '#d14fd1'; mc.lineWidth = 4; mc.beginPath(); mc.moveTo(128, 180); mc.lineTo(128, 20); mc.stroke();
+        mc.fillStyle = '#fff'; mc.beginPath(); mc.moveTo(128, 92); mc.lineTo(120, 112); mc.lineTo(128, 106); mc.lineTo(136, 112); mc.closePath(); mc.fill(); mfd.tex.needsUpdate = true;
+        cock.visible = false; }
+      g.add(ext, cock); U.ext = ext; U.cock = cock; U.eye = D.cab.eye; U.flapDeg = D.flaps;
+      g.userData = U; g.rotation.order = 'YXZ'; return g;
+    }
+    // the attitude display: horizon turns with the bank, moves with the pitch; groundspeed and altitude boxes
+    function drawPfd(U, s){
+      const { ctx: x, tex } = U.pfd, W = 256, H = 192, ppd = 4.2;
+      x.save(); x.beginPath(); x.rect(0, 0, W, H); x.clip(); x.translate(W / 2, H / 2); x.rotate(-s.bank); x.translate(0, deg(s.pitch) * ppd);   // right bank: horizon rises to the right; nose up: horizon moves down
+      x.fillStyle = '#2f73d0'; x.fillRect(-400, -600, 800, 600); x.fillStyle = '#8a5a2b'; x.fillRect(-400, 0, 800, 600);
+      x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.moveTo(-400, 0); x.lineTo(400, 0); x.stroke();
+      x.lineWidth = 1.5; for (let p = -20; p <= 20; p += 5){ if (!p) continue; const w = p % 10 ? 12 : 26; x.beginPath(); x.moveTo(-w, -p * ppd); x.lineTo(w, -p * ppd); x.stroke(); }
+      x.restore();
+      x.fillStyle = '#ffd200'; x.fillRect(W / 2 - 34, H / 2 - 2, 22, 4); x.fillRect(W / 2 + 12, H / 2 - 2, 22, 4); x.fillRect(W / 2 - 3, H / 2 - 3, 6, 6);
+      x.fillStyle = 'rgba(10,14,20,.78)'; x.fillRect(0, H / 2 - 16, 62, 32); x.fillRect(W - 76, H / 2 - 16, 76, 32);
+      x.fillStyle = '#fff'; x.font = 'bold 20px Arial, Helvetica, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center';
+      x.fillText(String(Math.round(s.v / KT)), 31, H / 2 + 1); x.fillText(fmt(r10(s.alt * FT)), W - 38, H / 2 + 1);
+      x.font = '12px Arial, Helvetica, sans-serif'; x.fillText('GS', 31, H / 2 - 26); x.fillText('ALT', W - 38, H / 2 - 26);
+      x.fillText((s.vs > -20 && s.vs < 20 ? 0 : fmt(r10(s.vs))) + ' fpm', W - 38, H / 2 + 28);
+      drawHsi(x, s);
+      tex.needsUpdate = true;
+    }
+
+    // v1.41 (Wayne): a stylized HSI in the lower half of the Pilot view's display: compass card turning with magnetic heading
+    // (WMM-2025 at the airstrip, from the page), the course pointer on the chosen runway's final course, and a deviation bar
+    // off the extended centerline (full scale 1 NM, narrowing to 0.3 NM over the last 2 NM, like GPS approach scaling). Advisory only.
+    const FP = { ac: 'low', rate: 16 };
+    try { Object.assign(FP, JSON.parse(localStorage.getItem('ftrFly') || '{}')); } catch (e){}
+    const saveFP = () => { try { localStorage.setItem('ftrFly', JSON.stringify(FP)); } catch (e){} };
+    const F = { look: { yaw: 0, pitch: 0 }, on: false, play: false, t: 0, cam: 'chase', model: null, prev: null, prevH: null, drag: false, flap: 0, miniT: 0 };
+    const panel = document.createElement('div'); panel.className = 'v3-fp'; panel.hidden = true; box.appendChild(panel);
+    const bar = document.createElement('div'); bar.className = 'v3-fbar'; bar.hidden = true; bar.setAttribute('data-ggp-fab-avoid', ''); box.appendChild(bar);
+    const fhud = document.createElement('div'); fhud.className = 'v3-fhud'; fhud.hidden = true; box.appendChild(fhud);
+    fhud.innerHTML = '<div class="v3-fh-t"></div><canvas class="v3-mini" width="10" height="10"></canvas>';
+    const fhudT = fhud.querySelector('.v3-fh-t'), mini = fhud.querySelector('.v3-mini');
+    const fmtT = s => { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), q = Math.floor(s % 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(q).padStart(2, '0'); };
+    const PH = { takeoff: 'takeoff', climb: 'climb', cruise: 'cruise', descent: 'descent', final: 'final', landing: 'landing' };
+    const RATES = [1, 4, 16, 64];
+
+    function panelHtml(){
+      const b = (k, v, t) => `<button type="button" data-k="${k}" data-v="${v}" aria-pressed="${String(FP[k]) === String(v)}">${t}</button>`;
+      return `<div class="v3-fp-box"><h3>Fly the route</h3>
+        <div class="v3-fp-row"><span>Aircraft</span>${b('ac', 'low', 'Low wing')}${b('ac', 'high', 'High wing')}</div>
+        <div class="v3-fp-row"><span>Playback</span>${RATES.map(r => b('rate', r, r + '×')).join('')}</div>
+        <p class="v3-fp-note">${fmt(path.len / NM)} NM at ${D.gs} kt groundspeed (calm wind): about ${fmtT(path.T)} of flying; at ${FP.rate}× it plays in ${fmtT(path.T / FP.rate)}. Standard-rate turns at each fix; climbs and descents at the profile's rates.</p>
+        <p class="v3-fp-adv"><b>Advisory only.</b> A picture of the planned path through the FAA's published airspace, not navigation or ATC guidance.</p>
+        <div class="v3-fp-act"><button type="button" data-x="cancel">Cancel</button><button type="button" class="go" data-x="fly">Fly</button></div></div>`;
+    }
+    panel.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; e.stopPropagation();
+      if (t.dataset.k){ FP[t.dataset.k] = t.dataset.k === 'rate' ? +t.dataset.v : t.dataset.v; saveFP(); panel.innerHTML = panelHtml(); return; }
+      if (t.dataset.x === 'cancel'){ panel.hidden = true; return; }
+      if (t.dataset.x === 'fly'){ panel.hidden = true; flyStart(); } });
+    function openPanel(){ if (F.on) flyEnd(); panel.innerHTML = panelHtml(); panel.hidden = false; }
+
+    const SPK = on => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" stroke="none"/>${on ? '<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>' : '<path d="M17 9l5 6M22 9l-5 6"/>'}</svg>`;
+    function barHtml(){
+      const b = (k, v, t) => `<button type="button" data-${k}="${v}" aria-pressed="false">${t}</button>`;
+      return `<button type="button" class="pp" data-pp="1">❚❚</button><span class="v3-ft"></span><input type="range" min="0" max="1000" value="0" aria-label="Position along the route">
+        <div class="v3-grp">${RATES.map(r => b('rate', r, r + '×')).join('')}</div>
+        <div class="v3-grp">${b('cam', 'chase', 'Chase')}${b('cam', 'orbit', 'Orbit')}${b('cam', 'pilot', 'Pilot')}</div>
+        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><button type="button" data-end="1">Exit</button>`;
+    }
+    function syncBar(){
+      const pp = bar.querySelector('.pp'); if (!pp) return; pp.textContent = F.play ? '❚❚' : '▶';
+      bar.querySelector('.v3-ft').textContent = fmtT(F.t) + ' / ' + fmtT(path.T);
+      const r = bar.querySelector('input[type=range]'); if (!F.drag) r.value = Math.round(F.t / path.T * 1000);
+      bar.querySelectorAll('[data-rate]').forEach(q => q.setAttribute('aria-pressed', String(+q.dataset.rate === FP.rate)));
+      bar.querySelectorAll('[data-cam]').forEach(q => q.setAttribute('aria-pressed', String(q.dataset.cam === F.cam)));
+      const sb = bar.querySelector('[data-snd]'); if (sb){ sb.innerHTML = SPK(SND.on); sb.setAttribute('aria-pressed', String(SND.on)); }
+    }
+    bar.addEventListener('click', e => { const q = e.target.closest('button'); if (!q) return; e.stopPropagation();
+      if (q.dataset.pp){ if (!F.play && F.t >= path.T) F.t = 0; F.play = !F.play; sndInit(); }
+      else if (q.dataset.rate){ FP.rate = +q.dataset.rate; saveFP(); }
+      else if (q.dataset.cam) setCam(q.dataset.cam);
+      else if (q.dataset.snd){ SND.on = !SND.on; try { localStorage.setItem('ftrFlySnd', SND.on ? 'on' : 'off'); } catch (e2){} sndInit(); }
+      else if (q.dataset.end){ flyEnd(); return; }
+      syncBar(); });
+    bar.addEventListener('input', e => { if (e.target.type !== 'range') return; F.drag = true; F.t = e.target.value / 1000 * path.T; F.snap = true; });
+    bar.addEventListener('change', e => { if (e.target.type === 'range') F.drag = false; });
+
+    function setCam(c){
+      F.cam = c; const s = state();
+      camera.fov = c === 'pilot' ? 62 : 50; camera.near = c === 'pilot' ? .05 : 1; camera.updateProjectionMatrix();
+      if (F.model){ const U = F.model.userData; U.ext.visible = c !== 'pilot'; U.cock.visible = c === 'pilot'; U.blades.visible = c !== 'pilot'; U.disc.material.opacity = c === 'pilot' ? .07 : .16; }
+      controls.enabled = c !== 'pilot'; controls.minDistance = 12; controls.enablePan = false;
+      controls.autoRotate = c === 'orbit'; controls.autoRotateSpeed = 3;
+      F.look = { yaw: 0, pitch: 0 };
+      const hz = [Math.sin(s.h), -Math.cos(s.h)];
+      controls.target.set(s.x, s.y, s.z);
+      if (c === 'orbit') camera.position.set(s.x + Math.cos(s.h) * 70, s.y + 28, s.z + Math.sin(s.h) * 70);
+      else if (c === 'chase') camera.position.set(s.x - hz[0] * 42, s.y + 11, s.z - hz[1] * 42);
+      if (c !== 'pilot') controls.update();
+      F.prev = null; F.prevH = null; F.snap = true;
+    }
+
+    // engine sound (Mexican Airstrips v1.36): power follows the phase of flight
+    const SND = { on: (() => { try { return localStorage.getItem('ftrFlySnd') !== 'off'; } catch (e){ return true; } })(), ctx: null, g: 0, rpm: 1500 };
+    function sndInit(){
+      try {
+        if (SND.ctx){ if (SND.ctx.state === 'suspended') SND.ctx.resume(); return; }
+        const AC_ = window.AudioContext || window.webkitAudioContext; if (!AC_) return;
+        const c = new AC_(), master = c.createGain(); master.gain.value = 0; master.connect(c.destination);
+        const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700; lp.Q.value = .8; lp.connect(master);
+        const eg = c.createGain(); eg.gain.value = .55; eg.connect(lp);
+        const o1 = c.createOscillator(); o1.type = 'sawtooth'; o1.connect(eg);
+        const sg = c.createGain(); sg.gain.value = .5; sg.connect(lp);
+        const o2 = c.createOscillator(); o2.type = 'triangle'; o2.connect(sg);   // a lower rumble, half the firing rate
+        const lfo = c.createOscillator(), lg = c.createGain(); lfo.type = 'sine'; lg.gain.value = .2; lfo.connect(lg); lg.connect(eg.gain);   // the beat of the cylinders
+        const nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        const ns = c.createBufferSource(); ns.buffer = nb; ns.loop = true;
+        const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = .5;
+        const ng = c.createGain(); ng.gain.value = 0; ns.connect(bp); bp.connect(ng); ng.connect(master);   // wind
+        [o1, o2, lfo, ns].forEach(n => n.start());
+        Object.assign(SND, { ctx: c, master, lp, o1, o2, lfo, ng });
+        document.addEventListener('visibilitychange', () => { if (!SND.ctx) return; if (document.hidden) SND.ctx.suspend(); else if (F.on) SND.ctx.resume(); });
+      } catch (e){ SND.ctx = null; }
+    }
+    const RPM = { takeoff: 2700, climb: 2650, cruise: 2400, descent: 2150, final: 1800, landing: 1000 };
+    function sndStep(s, dt){
+      if (!SND.ctx) return; const c = SND.ctx, ct = c.currentTime, playing = F.on && F.play && SND.on;
+      let tgtR = RPM[s.ph] || 2300; if (s.ph === 'takeoff' && s.v < 3) tgtR = 1000; if (s.ph === 'landing' && s.s > path.sThr + 300) tgtR = 850;
+      SND.rpm += (tgtR - SND.rpm) * (1 - Math.exp(-dt / 1.2));
+      const p = Math.max(0, Math.min(1, (SND.rpm - 800) / 1500)), f = SND.rpm / 60 * 2 * (1 + (Math.random() - .5) * .004);
+      const tgt = playing ? .073 * (.4 + .6 * p) : 0;
+      SND.g += (tgt - SND.g) * (1 - Math.exp(-dt / (tgt > SND.g ? .8 : .15)));
+      SND.master.gain.setTargetAtTime(SND.g, ct, .03);
+      SND.o1.frequency.setTargetAtTime(f, ct, .05); SND.o2.frequency.setTargetAtTime(f / 2, ct, .05); SND.lfo.frequency.setTargetAtTime(f / 4, ct, .05);
+      SND.lp.frequency.setTargetAtTime(380 + 900 * p, ct, .1);
+      SND.ng.gain.setTargetAtTime(.35 * Math.min(1, (s.v / 64) ** 2), ct, .2);
+    }
+    const sndOff = () => { if (SND.ctx){ SND.g = 0; SND.master.gain.setTargetAtTime(0, SND.ctx.currentTime, .12); } };
+
+    function flyStart(){
+      F.t = 0; F.play = true; F.on = true; SND.g = 0; sndInit();
+      if (F.model){ scene.remove(F.model); }
+      F.model = aircraft(FP.ac); scene.add(F.model);
+      ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml();
+      box.classList.add('flying'); setCam(F.cam || 'chase'); syncBar(); F.last = performance.now(); window.dispatchEvent(new Event('resize'));
+    }
+    function flyEnd(){
+      if (!F.on) return; F.on = false; F.play = false; box.classList.remove('flying'); sndOff();
+      if (F.model){ scene.remove(F.model); F.model.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); F.model = null; }
+      bar.hidden = true; fhud.hidden = true; ctl.hidden = false; hud.hidden = false;
+      controls.enabled = true; controls.autoRotate = false; controls.enablePan = true; controls.minDistance = 40; camera.fov = 50; camera.near = 5; camera.updateProjectionMatrix(); view('route');
+    }
+    function state(){
+      const Q = Sm, t = Math.max(0, Math.min(path.T, F.t)); let lo = 0, hi = Q.length - 1;
+      while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Q[m].t <= t) lo = m; else hi = m; }
+      const a = Q[lo], b = Q[hi], f = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0, l = k => a[k] + (b[k] - a[k]) * f;
+      let dh = b.h - a.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      return { i: lo, x: l('x'), z: l('z'), alt: l('alt'), altFt: l('altFt'), y: Y(l('alt')) + 1.5, h: a.h + dh * f, bank: l('bank'), pitch: l('pitch'), v: l('v'), vs: l('vs'), gnd: l('gnd'), s: l('s'), gam: l('gam'), leg: a.leg, ph: a.ph };
+    }
+    const insideAt = s => (D.cross ? D.cross.ins : []).filter(I => s >= I.s0 && s <= I.s1);
+    const nextIn = s => (D.cross ? D.cross.ins : []).find(I => I.s0 > s);
+
+    // Pilot view's HSI: compass card on magnetic heading, course pointer on the current leg's course, deviation from that leg (full scale 1 NM)
+    function drawHsi(x, s){
+      const y0 = 192, cx = 128, cy = 278, R = 60, mv = D.magVar || 0, n360 = a => ((Math.round(a) % 360) + 360) % 360;
+      const leg = path.legs[Math.min(path.legs.length - 1, s.leg)], hdg = deg(s.h) - mv, crs = leg.crs - mv;
+      const LX = leg.B[0] - leg.A[0], LZ = leg.B[1] - leg.A[1], LL = Math.hypot(LX, LZ) || 1, rx = -LZ / LL, rz = LX / LL;
+      const xt = (s.x - leg.A[0]) * rx + (s.z - leg.A[1]) * rz, dev = Math.max(-1, Math.min(1, xt / NM)), toGo = Math.hypot(leg.B[0] - s.x, leg.B[1] - s.z);
+      x.save(); x.fillStyle = '#0d1218'; x.fillRect(0, y0, 256, 160); x.strokeStyle = '#2a3440'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, y0 + 1); x.lineTo(256, y0 + 1); x.stroke();
+      x.translate(cx, cy);
+      x.save(); x.rotate(rad(-hdg));
+      x.strokeStyle = '#fff'; x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      for (let a = 0; a < 360; a += 5){ x.save(); x.rotate(rad(a)); x.lineWidth = a % 10 ? 1 : 1.6; x.beginPath(); x.moveTo(0, -R); x.lineTo(0, -R + (a % 10 ? 5 : 9)); x.stroke();
+        if (a % 30 === 0){ x.font = `bold ${a % 90 ? 11 : 13}px Arial, Helvetica, sans-serif`; x.fillText(a % 90 ? String(a / 10) : 'NESW'[a / 90], 0, -R + 19); } x.restore(); }
+      x.restore();
+      x.save(); x.rotate(rad(crs - hdg));
+      x.fillStyle = '#fff'; [-2, -1, 1, 2].forEach(i => { x.beginPath(); x.arc(i * R * .22, 0, 2.6, 0, 2 * Math.PI); x.fill(); });
+      x.strokeStyle = '#d14fd1'; x.fillStyle = '#d14fd1'; x.lineWidth = 4; x.lineCap = 'butt';
+      x.beginPath(); x.moveTo(0, -R + 12); x.lineTo(0, -R * .45); x.moveTo(0, R * .45); x.lineTo(0, R - 6); x.stroke();
+      x.beginPath(); x.moveTo(0, -R + 4); x.lineTo(-7, -R + 15); x.lineTo(7, -R + 15); x.closePath(); x.fill();
+      x.beginPath(); x.moveTo(-dev * R * .44, -R * .42); x.lineTo(-dev * R * .44, R * .42); x.stroke();
+      x.restore();
+      x.fillStyle = '#ffd200'; x.beginPath(); x.moveTo(0, -9); x.lineTo(2, -2); x.lineTo(9, 1); x.lineTo(9, 3); x.lineTo(2, 2); x.lineTo(1.5, 6); x.lineTo(4, 8); x.lineTo(-4, 8); x.lineTo(-1.5, 6); x.lineTo(-2, 2); x.lineTo(-9, 3); x.lineTo(-9, 1); x.lineTo(-2, -2); x.closePath(); x.fill();
+      x.restore();
+      x.fillStyle = '#fff'; x.beginPath(); x.moveTo(cx, cy - R + 2); x.lineTo(cx - 5, cy - R - 6); x.lineTo(cx + 5, cy - R - 6); x.closePath(); x.fill();
+      x.fillStyle = 'rgba(10,14,20,.9)'; x.fillRect(cx - 24, y0 + 3, 48, 18); x.strokeStyle = '#fff'; x.lineWidth = 1; x.strokeRect(cx - 24, y0 + 3, 48, 18);
+      x.fillStyle = '#fff'; x.font = 'bold 14px Arial, Helvetica, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(n360(hdg) || 360).padStart(3, '0') + '°', cx, y0 + 12.5);
+      x.font = '11px Arial, Helvetica, sans-serif'; x.textAlign = 'left'; x.fillStyle = '#9fb0c2'; x.fillText('CRS', 6, y0 + 12); x.fillStyle = '#d14fd1'; x.font = 'bold 13px Arial, Helvetica, sans-serif'; x.fillText(String(n360(crs) || 360).padStart(3, '0') + '°', 6, y0 + 27);
+      x.textAlign = 'right'; x.font = '11px Arial, Helvetica, sans-serif'; x.fillStyle = '#9fb0c2'; x.fillText(String(leg.to).slice(0, 10), 250, y0 + 12); x.fillStyle = '#fff'; x.font = 'bold 13px Arial, Helvetica, sans-serif';
+      x.fillText((toGo / NM).toFixed(1) + ' NM', 250, y0 + 27);
+    }
+
+    const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(0, 0, 0, 'YXZ'), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+    function flyStep(now){
+      const dt = Math.min(.1, (now - F.last) / 1000); F.last = now;
+      if (F.play && !F.drag){ F.t += dt * FP.rate; if (F.t >= path.T){ F.t = path.T; F.play = false; } }
+      const s = state(), m = F.model;
+      m.position.set(s.x, s.y, s.z); m.rotation.set(s.pitch, -s.h, -s.bank);
+      { const U = m.userData, fd = U.flapDeg, agl = (s.alt - s.gnd) * FT;
+        const want = s.ph === 'landing' ? fd[3] : s.ph === 'final' ? (s.s > path.sThr - 2 * NM ? fd[3] : fd[2]) : (s.ph === 'takeoff' || (s.ph === 'climb' && agl < 400)) ? fd[1] : 0;
+        F.flap += Math.sign(want - F.flap) * Math.min(Math.abs(want - F.flap), 8 * dt * FP.rate);
+        U.flaps.forEach(f => { f.piv.rotation.x = rad(F.flap); });
+        const da = Math.max(-.26, Math.min(.26, s.bank * .35)); U.ails.forEach(f => { f.piv.rotation.x = -f.side * da; });
+        U.elev.rotation.x = -Math.max(0, Math.min(rad(14), ((s.pitch - (s.gam || 0)) - rad(2)) * 2.5));
+        U.blades.rotation.z += dt * 31;
+        const ms = now % 1200; U.strobes.forEach(o => { o.visible = ms < 60 || (ms > 150 && ms < 210); });
+        U.land.visible = F.cam !== 'pilot' && (s.ph === 'takeoff' || s.ph === 'final' || s.ph === 'landing' || agl < 1000);
+        if (F.cam === 'pilot') drawPfd(U, s);
+        sndStep(s, dt); }
+      tmpE.set(s.pitch, -s.h, -s.bank, 'YXZ'); tmpQ.setFromEuler(tmpE);
+      if (F.cam !== 'pilot'){
+        const p = V3(s.x, s.y, s.z);
+        if (F.prev && !F.snap){ const dv = p.clone().sub(F.prev); camera.position.add(dv); controls.target.add(dv); }
+        else if (F.snap){ const off = camera.position.clone().sub(controls.target); controls.target.copy(p); camera.position.copy(p).add(off); }
+        F.prev = p; F.snap = false;
+        if (F.cam === 'chase' && F.prevH != null){ let d = s.h - F.prevH; d = Math.atan2(Math.sin(d), Math.cos(d)); const off = camera.position.clone().sub(controls.target).applyAxisAngle(V3(0, 1, 0), -d); camera.position.copy(controls.target).add(off); }
+        F.prevH = s.h;
+        controls.update(); const gy = Y(hAt(camera.position.x, camera.position.z)) + 4; if (camera.position.y < gy) camera.position.y = gy;
+        m.scale.setScalar(Math.max(1, camera.position.distanceTo(p) / 220));
+      } else {
+        m.scale.setScalar(1); const eye = V3(...m.userData.eye).applyQuaternion(tmpQ); camera.position.set(s.x + eye.x, s.y + eye.y, s.z + eye.z);
+        tmpE.set(s.pitch - rad(8) + F.look.pitch, -s.h + F.look.yaw, -s.bank, 'YXZ'); camera.quaternion.setFromEuler(tmpE);
+        F.snap = false;
+      }
+      // readout: leg, phase, speeds, altitude, and the airspace you're in or next
+      const leg = path.legs[Math.min(path.legs.length - 1, s.leg)], agl = (s.alt - s.gnd) * FT;
+      const inn = insideAt(s.s), nx = nextIn(s.s);
+      const asTxt = inn.length ? inn.map(I => `<span style="color:${CSS[I.a.kind]}">In ${esc(short(I.a))} ${esc(I.a.band)}</span>`).join('<br>')
+        : nx ? `<span class="mut">Next: ${esc(short(nx.a))} in ${((nx.s0 - s.s) / NM).toFixed(1)} NM</span>` : '<span class="mut">Clear of B, C, D, P, R ahead</span>';
+      fhudT.innerHTML = `<b>${esc(leg.from)} → ${esc(leg.to)}</b> · ${PH[s.ph] || s.ph}<br>GS ${Math.round(s.v / KT)} kt · VS ${s.vs > -40 && s.vs < 40 ? 0 : fmt(r10(s.vs))} fpm<br>${fmt(r10(s.altFt))}' MSL · ${fmt(r10(Math.max(0, agl)))}' AGL<br>${asTxt}`;
+      if (now - F.miniT > 90){ F.miniT = now; drawMini(s); }
+      syncBar();
+    }
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const short = a => a.name.replace(/\bAIRPORT\b|\bINTERNATIONAL\b|\bMUNICIPAL\b|\bREGIONAL\b/g, '').replace(/\s+/g, ' ').trim();
+
+    // north-up inset map, 10 NM around the aircraft: airspace in chart colours, the route dashed, the track flown solid
+    function drawMini(s){
+      const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(150, fhudT.offsetWidth), h = Math.round(Math.min(w, box.clientHeight * .32));
+      if (mini.width !== w * dpr || mini.height !== h * dpr){ mini.width = w * dpr; mini.height = h * dpr; mini.style.height = h + 'px'; }
+      const c = mini.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+      const half = 10 * NM, k = Math.min(w, h) / 2 / half, X = x => w / 2 + (x - s.x) * k, Z = z => h / 2 + (z - s.z) * k;
+      asXZ.forEach(A => { const col = CSS[A.kind] || '#4a8ae8';
+        A.rings.forEach(r => { if (!r.some(p => Math.abs(p[0] - s.x) < half * 1.6 && Math.abs(p[1] - s.z) < half * 1.6)) return;
+          c.beginPath(); r.forEach((p, i) => i ? c.lineTo(X(p[0]), Z(p[1])) : c.moveTo(X(p[0]), Z(p[1]))); c.closePath();
+          c.strokeStyle = col; c.lineWidth = A.kind === 'B' || A.kind === 'C' ? 1.6 : 1.2; c.setLineDash(A.kind === 'D' ? [5, 4] : A.kind === 'R' || A.kind === 'P' ? [2, 2] : []); c.stroke(); }); });
+      c.setLineDash([5, 4]); c.strokeStyle = '#ffb000'; c.lineWidth = 1.5; c.beginPath();
+      Sm.forEach((p, i) => { if (i % 3) return; i ? c.lineTo(X(p.x), Z(p.z)) : c.moveTo(X(p.x), Z(p.z)); }); c.stroke(); c.setLineDash([]);
+      c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.lineCap = 'round'; c.beginPath(); let st = false;
+      for (let i = 0; i <= s.i; i += 3){ const p = Sm[i]; st ? c.lineTo(X(p.x), Z(p.z)) : c.moveTo(X(p.x), Z(p.z)); st = true; } c.lineTo(X(s.x), Z(s.z)); c.stroke();
+      c.font = '600 10px "IBM Plex Mono", monospace'; c.fillStyle = '#ffd27a'; c.textBaseline = 'middle';
+      path.marks.forEach(m => { const q = m.p; if (Math.abs(q[0] - s.x) > half || Math.abs(q[1] - s.z) > half) return; c.fillRect(X(q[0]) - 2, Z(q[1]) - 2, 4, 4); c.fillText(m.id, X(q[0]) + 5, Z(q[1]) - 6); });
+      c.save(); c.translate(w / 2, h / 2); c.rotate(s.h);
+      c.beginPath(); c.moveTo(0, -8); c.lineTo(1.6, -3); c.lineTo(8, 0); c.lineTo(8, 2); c.lineTo(1.6, 1); c.lineTo(1, 5); c.lineTo(3.5, 7); c.lineTo(3.5, 8.5); c.lineTo(-3.5, 8.5); c.lineTo(-3.5, 7); c.lineTo(-1, 5); c.lineTo(-1.6, 1); c.lineTo(-8, 2); c.lineTo(-8, 0); c.lineTo(-1.6, -3); c.closePath();
+      c.fillStyle = '#ffd200'; c.strokeStyle = 'rgba(0,0,0,.85)'; c.lineWidth = 1.2; c.stroke(); c.fill(); c.restore();
+      c.fillStyle = '#9fb0c2'; c.textAlign = 'left'; c.fillText('N', 7, 15); c.beginPath(); c.moveTo(10, 2); c.lineTo(6, 9); c.lineTo(14, 9); c.closePath(); c.fill();
+      c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('10 NM', w - 6, h - 4);
+    }
+
+    { let drag = null; const el = renderer.domElement;
+      el.addEventListener('pointerdown', e => { if (F.on && F.cam === 'pilot'){ drag = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); } });
+      el.addEventListener('pointermove', e => { if (!drag) return; const k = rad(camera.fov) / el.clientHeight;
+        F.look.yaw = Math.max(-Math.PI, Math.min(Math.PI, F.look.yaw + (e.clientX - drag.x) * k)); F.look.pitch = Math.max(rad(-60), Math.min(rad(45), F.look.pitch + (e.clientY - drag.y) * k));
+        drag = { x: e.clientX, y: e.clientY }; });
+      const up = () => { drag = null; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }
+    { let t0 = null; const el = renderer.domElement;   // a tap (no drag) pauses or resumes
+      el.addEventListener('pointerdown', e => { t0 = F.on ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
+      el.addEventListener('pointerup', e => { if (!t0 || !F.on) return; const moved = Math.hypot(e.clientX - t0.x, e.clientY - t0.y), dt = performance.now() - t0.t; t0 = null;
+        if (moved < 8 && dt < 350){ if (!F.play && F.t >= path.T) F.t = 0; F.play = !F.play; sndInit(); syncBar(); } }); }
+    my.space = (e, up) => { if (!F.on || !panel.hidden || e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey) return false;
+      const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'range')) return false;
+      e.preventDefault(); if (up || e.repeat) return true;
+      if (!F.play && F.t >= path.T) F.t = 0; F.play = !F.play; sndInit(); syncBar(); return true; };
+    my.flyPanel = openPanel; my.flyEnd = flyEnd;
+    if (my.wantFly){ my.wantFly = false; openPanel(); }
+
+    let raf = 0;
+    const loop = (now) => { if (!my.alive) return;
+      if (F.on) flyStep(now || performance.now());
+      else { controls.update(); const g = Y(hAt(camera.position.x, camera.position.z)) + 30; if (camera.position.y < g) camera.position.y = g; }
+      labels.forEach(L => { L.s.visible = camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1); });
+      hud.textContent = `eye ${fmt(camera.position.y / EX * FT)}' MSL`;
+      { const dir = new THREE.Vector3(); camera.getWorldDirection(dir); north.style.transform = `rotate(${(-Math.atan2(dir.x, -dir.z)) * 180 / Math.PI}deg)`; }
+      renderer.render(scene, camera); raf = requestAnimationFrame(loop); };
+    loop();
+    my.dispose = () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); try { SND.ctx && SND.ctx.close(); } catch (e){}
+      scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); renderer.dispose(); };
+  }
+
+  function close(keepBig){ if (!keepBig && big3 && S) setBig3(S.box, false); if (!S) return; S.alive = false; try { S.dispose && S.dispose(); } catch(e){} S.box.innerHTML = ''; S = null; }
+  function flyPanel(){ if (S && S.flyPanel) S.flyPanel(); else if (S) S.wantFly = true; }
+  window.Route3D = { open, close, flyPanel };
+})();

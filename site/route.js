@@ -1,0 +1,294 @@
+/* Fly the Route — core: route parsing, FAA ADDS lookups, airspace normalizing, terrain, the flown path and the profile.
+   v0.1 (10-Dec-2026, prototype). Exposes window.RC. Advisory only: a picture for planning, not for navigation.
+   Data: FAA ADDS open data (services6.arcgis.com/ssFJjBXIUyZDrSYZ, FAA AIS): US_Airport, NAVAIDSystem, DesignatedPoints,
+   Runways, Class_Airspace (B, C, D), Special_Use_Airspace (P and R only: the regulatory SUA, 14 CFR Part 73).
+   Terrain: AWS Terrain Tiles via netlify/functions/terrain.js (same as Mexican Airstrips). */
+(function(){
+  const NM = 1852, FT = 3.28084, R = 6371008.8, KT = 0.514444, G0 = 9.80665;
+  const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+  const ADDS = 'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/';
+
+  // ---------- projection: local east / south meters around a center C ([lat, lon]) ----------
+  function proj(C){ const cosC = Math.cos(rad(C[0]));
+    return { C, toXZ: p => [rad(p[1] - C[1]) * R * cosC, -rad(p[0] - C[0]) * R], toLL: (x, z) => [C[0] - deg(z / R), C[1] + deg(x / (R * cosC))] }; }
+  const distM = (a, b) => { const dl = rad(b[0] - a[0]), dn = rad(b[1] - a[1]), s = Math.sin(dl / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(s)); };
+  const brg = (a, b) => { const y = Math.sin(rad(b[1] - a[1])) * Math.cos(rad(b[0])), x = Math.cos(rad(a[0])) * Math.sin(rad(b[0])) - Math.sin(rad(a[0])) * Math.cos(rad(b[0])) * Math.cos(rad(b[1] - a[1]));
+    return (deg(Math.atan2(y, x)) + 360) % 360; };
+  const angDiff = (a, b) => { const d = Math.abs(((a - b) % 360 + 540) % 360 - 180); return d; };
+
+  // ---------- FAA ADDS queries (direct; the Netlify pass-through if the browser is refused) ----------
+  let viaProxy = false;
+  async function adds(svc, params){
+    const qs = new URLSearchParams(Object.assign({ f: 'geojson', outSR: '4326' }, params)).toString();
+    if (!viaProxy){
+      try { const r = await fetch(ADDS + svc + '/FeatureServer/0/query?' + qs); if (r.ok){ const j = await r.json(); if (!j.error) return j; } }
+      catch (e){ viaProxy = true; }
+    }
+    const r = await fetch('/.netlify/functions/adds?svc=' + svc + '&' + qs);
+    if (!r.ok) throw new Error('FAA data (' + svc + ') answered ' + r.status);
+    const j = await r.json(); if (j.error) throw new Error('FAA data (' + svc + '): ' + (j.error.message || 'error')); return j;
+  }
+  // every page of a query (ADDS returns up to 2,000 features at a time)
+  async function addsAll(svc, params){
+    const out = []; let off = 0;
+    for (let i = 0; i < 10; i++){
+      const j = await adds(svc, Object.assign({ resultOffset: off, resultRecordCount: 2000 }, params));
+      const f = j.features || []; out.push(...f); off += f.length;
+      const more = j.exceededTransferLimit || (j.properties && j.properties.exceededTransferLimit);
+      if (!more || !f.length) break;
+    }
+    return out;
+  }
+  const sqlList = a => a.map(s => "'" + String(s).replace(/'/g, "''") + "'").join(',');
+  const env = b => ({ geometry: [b.w, b.s, b.e, b.n].join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects' });
+
+  // ---------- route text ----------
+  // "KSBA HENER/F055 VNY SMO SLI KSNA": a token "FIX/Fnnn" (or /Annn) = from that fix, climb or descend to nnn × 100 ft.
+  function parseRoute(text){
+    const toks = String(text || '').toUpperCase().replace(/[,;]+/g, ' ').split(/\s+/).filter(Boolean).filter(t => t !== 'DCT' && t !== 'DIRECT');
+    return toks.map(t => { const m = t.match(/^([A-Z0-9]{2,5})(?:\/(?:[NK]\d{4})?([FA])(\d{3}))?$/);
+      if (!m) return { bad: t, id: t };
+      return { id: m[1], altFt: m[3] ? +m[3] * 100 : null }; });
+  }
+
+  // resolve every identifier: first and last as airports; in between NAVAIDs, then designated points, then airports,
+  // and where an identifier has several matches, the one nearest the previous point
+  async function resolve(toks){
+    const ids = [...new Set(toks.map(t => t.id))], icao = ids.filter(i => i.length === 4), lid = ids.map(i => i.length === 4 && i[0] === 'K' ? i.slice(1) : i);
+    const [apt, nav, fix] = await Promise.all([
+      addsAll('US_Airport', { where: `ICAO_ID IN (${sqlList(icao.length ? icao : ['-'])}) OR IDENT IN (${sqlList(lid)})`, outFields: 'GLOBAL_ID,IDENT,ICAO_ID,NAME,ELEVATION,SERVCITY,STATE' }),
+      addsAll('NAVAIDSystem', { where: `IDENT IN (${sqlList(ids)})`, outFields: 'IDENT,NAME_TXT,CLASS_TXT,STATUS,STATE' }),
+      addsAll('DesignatedPoints', { where: `IDENT IN (${sqlList(ids.filter(i => i.length === 5))})`, outFields: 'IDENT,TYPE_CODE,STATE,MAGVAR' }),
+    ]);
+    const ll = f => [f.geometry.coordinates[1], f.geometry.coordinates[0]];
+    const aptOf = id => apt.filter(f => f.properties.ICAO_ID === id || f.properties.IDENT === id || (id.length === 4 && id[0] === 'K' && f.properties.IDENT === id.slice(1)));
+    const out = []; let prev = null;
+    toks.forEach((t, i) => {
+      if (t.bad){ out.push({ id: t.id, bad: true }); return; }
+      const end = i === 0 || i === toks.length - 1;
+      let cands = [];
+      const asApt = aptOf(t.id).map(f => ({ kind: 'apt', f, p: ll(f), name: f.properties.NAME, elevFt: +f.properties.ELEVATION || 0, gid: f.properties.GLOBAL_ID, icao: f.properties.ICAO_ID || f.properties.IDENT }));
+      const asNav = nav.filter(f => f.properties.IDENT === t.id).map(f => ({ kind: 'nav', p: ll(f), name: f.properties.NAME_TXT, cls: f.properties.CLASS_TXT }));
+      const asFix = fix.filter(f => f.properties.IDENT === t.id).map(f => ({ kind: 'fix', p: ll(f), name: 'fix' }));
+      cands = end ? (asApt.length ? asApt : asNav.concat(asFix)) : (asNav.length ? asNav : asFix.length ? asFix : asApt);
+      if (!cands.length){ out.push({ id: t.id, bad: true, why: 'not found in FAA data' }); return; }
+      let c = cands[0];
+      if (cands.length > 1){
+        // nearest the previous point; for the first point, nearest the next token's candidates (rare)
+        const r0 = prev ? prev.p : null;
+        if (r0) c = cands.reduce((a, b) => distM(a.p, r0) <= distM(b.p, r0) ? a : b);
+      }
+      const w = Object.assign({ id: t.id, altFt: t.altFt }, c); out.push(w); prev = w;
+    });
+    return out;
+  }
+
+  // runways of an airport, as two ends each ({ A, B: [lat, lon], idA, idB, lenFt, widthFt })
+  async function runways(airport){
+    let fs = [];
+    try { fs = await addsAll('Runways', { where: `AIRPORT_ID IN (${sqlList([airport.gid, '{' + airport.gid + '}'])})`, outFields: 'DESIGNATOR,LENGTH,WIDTH,DIM_UOM,COMP_CODE,AIRPORT_ID' }); } catch (e){}
+    if (!fs.length){ const p = airport.p, d = .045;
+      fs = await addsAll('Runways', Object.assign({ where: '1=1', outFields: 'DESIGNATOR,LENGTH,WIDTH,DIM_UOM,COMP_CODE,AIRPORT_ID' }, env({ w: p[1] - d, e: p[1] + d, s: p[0] - d, n: p[0] + d }))); }
+    const P = proj(airport.p), out = [];
+    fs.forEach(f => {
+      const g = f.geometry; if (!g) return; const ring = (g.type === 'MultiPolygon' ? g.coordinates[0][0] : g.coordinates[0]).map(c => P.toXZ([c[1], c[0]]));
+      // long axis by principal components; ends = the extremes along it
+      let mx = 0, mz = 0; ring.forEach(q => { mx += q[0]; mz += q[1]; }); mx /= ring.length; mz /= ring.length;
+      let sxx = 0, szz = 0, sxz = 0; ring.forEach(q => { const a = q[0] - mx, b = q[1] - mz; sxx += a * a; szz += b * b; sxz += a * b; });
+      const th = .5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(th), uz = Math.sin(th);
+      let lo = 1e9, hi = -1e9, wl = 1e9, wh = -1e9; ring.forEach(q => { const t = (q[0] - mx) * ux + (q[1] - mz) * uz, n = -(q[0] - mx) * uz + (q[1] - mz) * ux; lo = Math.min(lo, t); hi = Math.max(hi, t); wl = Math.min(wl, n); wh = Math.max(wh, n); });
+      const A = P.toLL(mx + ux * lo, mz + uz * lo), B = P.toLL(mx + ux * hi, mz + uz * hi);
+      const des = String(f.properties.DESIGNATOR || '').trim(), parts = des.split('/');
+      if (parts.length !== 2 || /^H/i.test(des)) return;   // helipads and odd shapes left out
+      // which designator belongs to which end: the end you take off from toward the other has a heading near its number × 10 (± variation)
+      const hAB = brg(A, B), n0 = parseInt(parts[0], 10) * 10;
+      const swap = angDiff(hAB, n0) > angDiff(hAB, (n0 + 180) % 360);
+      out.push({ A, B, idA: swap ? parts[1] : parts[0], idB: swap ? parts[0] : parts[1], lenFt: +f.properties.LENGTH || (hi - lo) * FT, widthFt: +f.properties.WIDTH || (wh - wl) * FT, des, surf: f.properties.COMP_CODE });
+    });
+    return out.sort((a, b) => b.lenFt - a.lenFt);
+  }
+  // each end as a takeoff / landing direction: { id, T (threshold), O (other end), hdg (true) }
+  const ends = rws => rws.flatMap(r => [{ id: r.idA, T: r.A, O: r.B, hdg: brg(r.A, r.B), rw: r }, { id: r.idB, T: r.B, O: r.A, hdg: brg(r.B, r.A), rw: r }]);
+  // default: the end best lined up with the direction of flight (ties to the longer runway)
+  const pickEnd = (es, hdg) => es.slice().sort((a, b) => (angDiff(a.hdg, hdg) - b.rw.lenFt / 2e4) - (angDiff(b.hdg, hdg) - a.rw.lenFt / 2e4))[0];
+
+  // ---------- airspace ----------
+  // limits: { ft, ref: 'MSL' | 'SFC' | 'AGL', unl }
+  function lim(val, uom, code, desc){
+    code = String(code || '').toUpperCase(); uom = String(uom || '').toUpperCase(); val = +val;
+    if (val === -9998 || /UNL/.test(String(desc || '').toUpperCase())) return { unl: true, ft: null, ref: 'MSL' };
+    if (code === 'SFC' || (val === 0 && code !== 'MSL')) return { ft: 0, ref: 'SFC' };
+    const ft = uom === 'FL' ? val * 100 : uom === 'M' ? val * FT : val;
+    return { ft, ref: code === 'AGL' ? 'AGL' : 'MSL', fl: uom === 'FL' };
+  }
+  const limTxt = L => L.unl ? 'UNL' : L.ref === 'SFC' ? 'SFC' : L.fl ? 'FL' + String(Math.round(L.ft / 100)).padStart(3, '0') : Math.round(L.ft).toLocaleString('en-US') + (L.ref === 'AGL' ? ' AGL' : '');
+  async function airspace(b){
+    const [cls, sua] = await Promise.all([
+      addsAll('Class_Airspace', Object.assign({ where: "CLASS IN ('B','C','D')", outFields: 'IDENT,NAME,CLASS,LOCAL_TYPE,UPPER_DESC,UPPER_VAL,UPPER_UOM,UPPER_CODE,LOWER_DESC,LOWER_VAL,LOWER_UOM,LOWER_CODE,WKHR_CODE,WKHR_RMK', geometryPrecision: 5 }, env(b))),
+      addsAll('Special_Use_Airspace', Object.assign({ where: "TYPE_CODE IN ('R','P')", outFields: 'NAME,TYPE_CODE,UPPER_DESC,UPPER_VAL,UPPER_UOM,UPPER_CODE,LOWER_DESC,LOWER_VAL,LOWER_UOM,LOWER_CODE,TIMESOFUSE,CONT_AGENT,REMARKS', geometryPrecision: 5 }, env(b))),
+    ]);
+    const norm = (f, kind) => { const p = f.properties, g = f.geometry; if (!g) return null;
+      const polys = (g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]).map(poly => poly.map(ring => ring.map(c => [c[1], c[0]])));
+      const k = kind === 'sua' ? p.TYPE_CODE : p.CLASS;
+      const floor = lim(p.LOWER_VAL, p.LOWER_UOM, p.LOWER_CODE, p.LOWER_DESC), ceil = lim(p.UPPER_VAL, p.UPPER_UOM, p.UPPER_CODE, p.UPPER_DESC);
+      // drawing top for an open ceiling: 18,000 for SUA (the regulatory areas here run to unlimited or a flight level), 10,000 otherwise
+      const topFt = ceil.unl ? (kind === 'sua' ? 18000 : 10000) : Math.min(ceil.ft, 18000);
+      let w = 1e9, e = -1e9, s = 1e9, n = -1e9; polys.forEach(pl => pl[0].forEach(q => { s = Math.min(s, q[0]); n = Math.max(n, q[0]); w = Math.min(w, q[1]); e = Math.max(e, q[1]); }));
+      return { kind: k, name: p.NAME || (k + ' ' + (p.IDENT || '')), floor, ceil, topFt, polys, bb: { w, e, s, n },
+        times: kind === 'sua' ? (p.TIMESOFUSE || '') : (p.WKHR_CODE === 'NOTAM' || p.WKHR_RMK ? (p.WKHR_RMK || 'part-time (by NOTAM)') : ''),
+        agent: p.CONT_AGENT || '', band: limTxt(floor) + '–' + limTxt(ceil) };
+    };
+    return cls.map(f => norm(f, 'cls')).concat(sua.map(f => norm(f, 'sua'))).filter(Boolean);
+  }
+  function inRing(pt, ring){ let c = false; const y = pt[0], x = pt[1];
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++){ const yi = ring[i][0], xi = ring[i][1], yj = ring[j][0], xj = ring[j][1];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) c = !c; } return c; }
+  const inAs = (pt, a) => pt[0] >= a.bb.s && pt[0] <= a.bb.n && pt[1] >= a.bb.w && pt[1] <= a.bb.e && a.polys.some(pl => inRing(pt, pl[0]) && !pl.slice(1).some(h => inRing(pt, h)));
+  // floor and ceiling (ft MSL) at a point with ground gFt
+  const band = (a, gFt) => ({ lo: a.floor.ref === 'SFC' ? -1e5 : a.floor.ref === 'AGL' ? gFt + a.floor.ft : a.floor.ft, hi: a.ceil.unl ? 1e6 : a.ceil.ref === 'AGL' ? gFt + a.ceil.ft : a.ceil.ft });
+
+  // ---------- terrain (Terrarium tiles, cached for the page) ----------
+  const merc = (lat, lon, z) => { const n = 2 ** z, s = Math.log(Math.tan(rad(lat)) + 1 / Math.cos(rad(lat))); return [(lon + 180) / 360 * n, (1 - s / Math.PI) / 2 * n]; };
+  const TT = new Map();
+  function terrainTile(z, x, y){
+    const k = z + '/' + x + '/' + y; if (TT.has(k)) return TT.get(k);
+    const p = (async () => {
+      const res = await fetch(`/.netlify/functions/terrain?z=${z}&x=${x}&y=${y}`);
+      if (!res.ok) throw new Error('terrain ' + res.status);
+      const bmp = await createImageBitmap(await res.blob());
+      const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+      const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(bmp, 0, 0);
+      const d = cx.getImageData(0, 0, bmp.width, bmp.height).data, a = new Float32Array(bmp.width * bmp.height);
+      for (let i = 0; i < a.length; i++) a[i] = Math.max(0, d[i*4] * 256 + d[i*4+1] + d[i*4+2] / 256 - 32768);   // sea floor drawn at sea level
+      return { w: bmp.width, h: bmp.height, a };
+    })();
+    p.catch(() => TT.delete(k)); TT.set(k, p); return p;
+  }
+  async function pool(items, n, fn, onEach){ const out = new Array(items.length); let i = 0, done = 0;
+    await Promise.all(Array.from({ length: n }, async () => { while (i < items.length){ const k = i++; try { out[k] = await fn(items[k]); } catch (e){ out[k] = null; } onEach && onEach(++done, items.length); } }));
+    return out; }
+  const tileRange = (b, z) => { const [x0, y0] = merc(b.n, b.w, z), [x1, y1] = merc(b.s, b.e, z);
+    const r = { tx0: Math.floor(x0), ty0: Math.floor(y0), tx1: Math.floor(x1), ty1: Math.floor(y1), list: [] };
+    for (let y = r.ty0; y <= r.ty1; y++) for (let x = r.tx0; x <= r.tx1; x++) r.list.push([x, y]); return r; };
+  // an elevation function (meters) over a box, from terrain tiles at zoom z
+  async function terrain(b, z, onProg){
+    const T = tileRange(b, z), tt = await pool(T.list, 6, ([x, y]) => terrainTile(z, x, y), onProg);
+    const TM = {}; T.list.forEach(([x, y], i) => TM[x + '/' + y] = tt[i]);
+    const missing = tt.filter(t => !t).length;
+    const elevM = (lat, lon) => { const [fx, fy] = merc(lat, lon, z), tx = Math.floor(fx), ty = Math.floor(fy), t = TM[tx + '/' + ty]; if (!t) return 0;
+      const px = (fx - tx) * t.w - .5, py = (fy - ty) * t.h - .5, i = Math.max(0, Math.min(t.w - 2, Math.floor(px))), j = Math.max(0, Math.min(t.h - 2, Math.floor(py)));
+      const u = Math.max(0, Math.min(1, px - i)), v = Math.max(0, Math.min(1, py - j)), g = (a, c) => t.a[c * t.w + a];
+      return g(i,j)*(1-u)*(1-v) + g(i+1,j)*u*(1-v) + g(i,j+1)*(1-u)*v + g(i+1,j+1)*u*v; };
+    return { elevM, missing, z };
+  }
+
+  // ---------- the flown path ----------
+  // corners flown as standard-rate (3°/s) fly-by turns; samples every `step` m. pts: [x, z]; leg[i] labels pts[i] → pts[i+1]
+  function samplePath(pts, legOf, r, step){
+    const out = [], n = pts.length, U = [];
+    for (let i = 0; i < n - 1; i++){ const dx = pts[i+1][0] - pts[i][0], dz = pts[i+1][1] - pts[i][1], L = Math.hypot(dx, dz) || 1e-6; U.push({ ux: dx / L, uz: dz / L, L }); }
+    const cut = new Array(n).fill(0), arcs = [];
+    for (let i = 1; i < n - 1; i++){ const a = U[i-1], b = U[i], cr = a.ux * b.uz - a.uz * b.ux, dt = Math.max(-1, Math.min(1, a.ux * b.ux + a.uz * b.uz)), th = Math.min(Math.acos(dt), rad(175));
+      if (th < 1e-3){ arcs[i] = null; continue; }
+      let t = r * Math.tan(th / 2); t = Math.min(t, a.L * (i - 1 === 0 ? .9 : .5), b.L * (i + 1 === n - 1 ? .9 : .5));
+      const re = t / Math.tan(th / 2); cut[i] = t; arcs[i] = { th, cr, re, t }; }
+    const push = (x, z, leg, re, sg) => out.push({ x, z, leg, re: re || 0, sg: sg || 0 });
+    for (let i = 0; i < n - 1; i++){
+      const u = U[i], s0 = cut[i], s1 = u.L - cut[i+1], m = Math.max(1, Math.ceil((s1 - s0) / step));
+      for (let k = 0; k < m; k++){ const s = s0 + (s1 - s0) * k / m; push(pts[i][0] + u.ux * s, pts[i][1] + u.uz * s, legOf[i]); }
+      const a = arcs[i+1];
+      if (a){ const P = pts[i+1], b = U[i+1], bx = b.ux - u.ux, bz = b.uz - u.uz, bl = Math.hypot(bx, bz) || 1e-6, dc = a.re / Math.cos(a.th / 2);
+        const c = [P[0] + bx / bl * dc, P[1] + bz / bl * dc], S1 = [P[0] - u.ux * a.t, P[1] - u.uz * a.t], a0 = Math.atan2(S1[1] - c[1], S1[0] - c[0]), sg = Math.sign(a.cr);
+        const mm = Math.max(2, Math.ceil(a.re * a.th / step));
+        for (let k = 0; k < mm; k++){ const an = a0 + sg * a.th * k / mm; push(c[0] + Math.cos(an) * a.re, c[1] + Math.sin(an) * a.re, k < mm / 2 ? legOf[i] : legOf[i+1], a.re, sg); } }
+    }
+    const L = pts[n-1]; push(L[0], L[1], legOf[n-2]);
+    let s = 0; out.forEach((p, i) => { if (i) s += Math.hypot(p.x - out[i-1].x, p.z - out[i-1].z); p.s = s; });
+    return out;
+  }
+
+  /* plan: { wps (resolved, first and last airports), dep, arr (runway ends), initFt, climb, desc (fpm), gs (kt) }
+     returns { P (projection), legs, marks (waypoint s), S (samples: x, z, lat, lon, s, t, alt (m), gnd (m), v, vs (fpm), h, bank, pitch, gam, leg, ph) } */
+  function buildPath(plan, P, elevM){
+    const { wps, dep, arr } = plan, gs = plan.gs * KT, depFt = wps[0].elevFt, arrFt = wps[wps.length - 1].elevFt;
+    const X = ll => P.toXZ(ll), mid = wps.slice(1, -1);
+    // points: takeoff threshold, liftoff runway end, 1 NM straight out, the route's fixes, the 5 NM final fix, the landing threshold, rollout
+    const dA = X(dep.T), dB = X(dep.O), du = (() => { const L = Math.hypot(dB[0] - dA[0], dB[1] - dA[1]); return [(dB[0] - dA[0]) / L, (dB[1] - dA[1]) / L]; })();
+    const aT = X(arr.T), aO = X(arr.O), au = (() => { const L = Math.hypot(aO[0] - aT[0], aO[1] - aT[1]); return [(aO[0] - aT[0]) / L, (aO[1] - aT[1]) / L, L]; })();
+    const out1 = [dB[0] + du[0] * NM, dB[1] + du[1] * NM], FF = [aT[0] - au[0] * 5 * NM, aT[1] - au[1] * 5 * NM];
+    const rl = Math.min(au[2] * .7, 950), rollEnd = [aT[0] + au[0] * rl, aT[1] + au[1] * rl];
+    const pts = [dA, dB, out1, ...mid.map(w => X(w.p)), FF, aT, rollEnd];
+    const names = ['RWY ' + dep.id, 'RWY ' + dep.id, wps[0].id + ' departure', ...mid.map(w => w.id), '5 NM final', 'RWY ' + arr.id, 'rollout'];
+    const legOf = pts.slice(0, -1).map((_, i) => i);
+    const r = gs / rad(3);   // standard-rate turn radius at the route's groundspeed
+    const S = samplePath(pts, legOf, r, 30);
+    const legs = pts.slice(0, -1).map((p, i) => ({ from: names[i], to: names[i + 1], A: p, B: pts[i + 1], crs: (deg(Math.atan2(pts[i+1][0] - p[0], -(pts[i+1][1] - p[1]))) + 360) % 360 }));
+    // s at each named point: the sample nearest it
+    const sAt = q => { let best = 0, bd = 1e18; S.forEach((p, i) => { const d = (p.x - q[0]) ** 2 + (p.z - q[1]) ** 2; if (d < bd){ bd = d; best = i; } }); return S[best].s; };
+    const sB = sAt(dB), sLO = Math.min(sB, 420), sThr = sAt(aT), sFF = sAt(FF), sEnd = S[S.length - 1].s;
+    const marks = [{ id: wps[0].id, s: 0, p: dA }, ...mid.map(w => ({ id: w.id, s: sAt(X(w.p)), p: X(w.p), altFt: w.altFt })), { id: wps[wps.length - 1].id, s: sThr, p: aT }];
+    // altitudes (ft): forward climb toward the initial altitude, then each fix's new altitude from that fix on;
+    // backward from the 5 NM fix (3° from 50 ft over the threshold) at the descent rate; the flight takes the lower
+    const ftPerM = rate => rate / (plan.gs * NM / 60);   // ft gained per meter flown at the route's groundspeed
+    const cG = ftPerM(plan.climb), dG = ftPerM(plan.desc), TAN3 = Math.tan(rad(3));
+    const cons = marks.filter(m => m.altFt).sort((a, b) => a.s - b.s);
+    const tgtAt = s => { let t = plan.initFt; cons.forEach(c => { if (s >= c.s) t = c.altFt; }); return t; };
+    let alt = depFt, prevS = 0;
+    const thrFt = arrFt + 50, ffFt = thrFt + 5 * NM * TAN3 * FT;
+    S.forEach(p => {
+      const ds = p.s - prevS; prevS = p.s;
+      if (p.s <= sLO) alt = depFt;
+      else { const t = tgtAt(p.s); if (alt < t) alt = Math.min(t, alt + cG * ds); else if (alt > t) alt = Math.max(t, alt - dG * ds); }
+      let a = alt;
+      if (p.s <= sFF){ a = Math.min(a, ffFt + (sFF - p.s) * dG); }
+      else if (p.s <= sThr){ a = Math.min(a, thrFt + (sThr - p.s) * TAN3 * FT); }
+      else { const k = Math.min(1, (p.s - sThr) / 300); a = thrFt + (arrFt - thrFt) * Math.sin(k * Math.PI / 2); }   // flare to touchdown about 300 m past the threshold
+      if (p.s <= sLO) a = depFt;
+      p.altFt = a;
+      p.alt = p.altFt / FT; const ll = P.toLL(p.x, p.z); p.lat = ll[0]; p.lon = ll[1]; p.gnd = elevM(ll[0], ll[1]);
+    });
+    // speeds (m/s): ground roll to 60 kt, then up to the route groundspeed over 2 NM; slowing to 70 kt from the 5 NM fix to the threshold; rollout
+    const VR = 60 * KT, VA = 70 * KT, aRoll = VR * VR / (2 * sLO);
+    S.forEach(p => { let v;
+      if (p.s <= sLO) v = Math.max(3, Math.sqrt(2 * aRoll * Math.max(1, p.s)));
+      else if (p.s < sLO + 2 * NM) v = VR + (gs - VR) * (p.s - sLO) / (2 * NM);
+      else v = gs;
+      if (p.s > sFF) v = Math.min(v, gs + (VA - gs) * Math.min(1, (p.s - sFF) / Math.max(1, sThr - sFF)));
+      if (p.s > sThr){ const k = Math.min(1, (p.s - sThr - 300) / Math.max(50, sEnd - sThr - 300)); v = p.s - sThr < 300 ? VA * .97 : Math.max(4, VA * (1 - k) + 4 * k); }
+      p.v = v; });
+    // time, heading, vertical speed, pitch, bank (smoothed), phase
+    let t = 0; S.forEach((p, i) => { if (i){ const q = S[i-1]; t += (p.s - q.s) / Math.max(2, (p.v + q.v) / 2); } p.t = t; });
+    S.forEach((p, i) => { const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)];
+      p.h = Math.atan2(b.x - a.x, -(b.z - a.z)); const dt = Math.max(.01, b.t - a.t), dh = (b.alt - a.alt);
+      p.vs = dh * FT / dt * 60; p.gam = Math.atan2(dh, Math.max(.01, b.s - a.s));
+      const onRwy = p.s <= sLO || p.s > sThr + 300;
+      p.pitch = onRwy ? (p.s > sThr ? rad(1) : 0) : p.gam + rad(p.s > sThr ? 5 : 2.5);
+      p.bankRaw = p.re ? p.sg * Math.min(rad(30), Math.atan(p.v * p.v / (G0 * p.re))) : 0; });
+    { const W = 12; S.forEach((p, i) => { let a = 0, n = 0; for (let k = Math.max(0, i - W); k <= Math.min(S.length - 1, i + W); k++){ a += S[k].bankRaw; n++; } p.bank = a / n; }); }
+    S.forEach(p => { p.ph = p.s <= sLO ? 'takeoff' : p.s > sThr ? 'landing' : p.s > sFF ? 'final' : p.vs > 150 ? 'climb' : p.vs < -150 ? 'descent' : 'cruise'; });
+    return { P, S, legs, marks, sThr, sFF, sLO, T: S[S.length - 1].t, len: sEnd, dep, arr };
+  }
+
+  // where the flown path is inside each airspace: [{ a, s0, s1, altLo, altHi }] and, along the path, laterally-inside spans for the profile
+  function crossings(path, ASP){
+    const S = path.S, step = 6;   // every 6th sample (~180 m)
+    const near = ASP.filter(a => S.some((p, i) => i % 40 === 0 && p.lat > a.bb.s - .3 && p.lat < a.bb.n + .3 && p.lon > a.bb.w - .3 && p.lon < a.bb.e + .3));
+    const lat = [], ins = [];   // lateral spans (profile) and inside spans (alerts)
+    near.forEach(a => {
+      let L = null, I = null;
+      for (let i = 0; i < S.length; i += step){ const p = S[i], pt = [p.lat, p.lon], inside = inAs(pt, a), gFt = p.gnd * FT;
+        if (inside){ if (!L) L = { a, s0: p.s, s1: p.s, pts: [] }; L.s1 = p.s; L.pts.push({ s: p.s, gFt, ...band(a, gFt) }); }
+        else if (L){ lat.push(L); L = null; }
+        const b = band(a, gFt), within = inside && p.altFt > b.lo && p.altFt <= b.hi && p.s > path.sLO && p.s < path.sThr + 300;
+        if (within){ if (!I) I = { a, s0: p.s, s1: p.s, min: p.altFt, max: p.altFt }; I.s1 = p.s; I.min = Math.min(I.min, p.altFt); I.max = Math.max(I.max, p.altFt); }
+        else if (I){ ins.push(I); I = null; }
+      }
+      if (L) lat.push(L); if (I) ins.push(I);
+    });
+    ins.sort((x, y) => x.s0 - y.s0);
+    // per-sample "inside" list for the 3-D readout (index into S by every step)
+    return { lat, ins, step };
+  }
+
+  window.RC = { NM, FT, KT, G0, rad, deg, proj, distM, brg, angDiff, parseRoute, resolve, runways, ends, pickEnd, airspace, inAs, band, lim, limTxt, terrain, terrainTile, merc, pool, tileRange, buildPath, crossings, viaProxy: () => viaProxy };
+})();

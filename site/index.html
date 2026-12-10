@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<!-- Fly the Route — Airspace in 3-D v0.1 (10-Dec-2026), prototype on a Netlify preview, not on the Control Panel (Wayne).
+     A route (departure, fixes, arrival) with its altitude plan, drawn over the FAA's Class B, C, D and regulatory special use
+     airspace (Prohibited and Restricted areas, 14 CFR Part 73) from the FAA's ADDS open data: 2-D map, vertical profile with
+     where the path is inside each airspace, a 3-D view with the airspace as see-through volumes, and Fly the route (aircraft,
+     Chase / Orbit / Pilot views, engine sound and attitude display reused from Mexican Airstrips v1.41). Advisory only. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Fly the Route — Airspace in 3-D</title>
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Fly the Route">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Leaflet 1.9.4 (pinned, jsDelivr) for the 2-D map, App Conventions §7 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- NOAA World Magnetic Model WMM-2025 via geomagnetism 0.2.0 (Apache-2.0), bundled (copied from Mexican Airstrips) -->
+<script src="vendor/wmm.js"></script>
+<script src="route.js"></script>
+<script src="route3d.js"></script>
+<style>
+  :root{
+    --bg-deep:#10141a;
+    --bg-panel:#1b222c;
+    --bezel:#2a323f;
+    --bezel-hi:#3a4454;
+    --amber:#f5a623;
+    --amber-dim:#7a5a1e;
+    --amber-glow:rgba(245,166,35,0.35);
+    --text-primary:#e7e4dc;
+    --text-muted:#8b93a1;
+    --teal:#3fa7a0;
+    --alert:#e0705f;
+    box-sizing:border-box;
+    padding-top:env(safe-area-inset-top, 0px);
+    padding-bottom:env(safe-area-inset-bottom, 0px);
+  }
+  *,*::before,*::after{ box-sizing:inherit; }
+  html{ background:var(--bg-deep); overscroll-behavior:none; color-scheme:dark; }
+  body{
+    margin:0; min-height:100vh; overscroll-behavior:none;
+    background:radial-gradient(ellipse at 50% 0%, #171d26 0%, var(--bg-deep) 60%);
+    font-family:'IBM Plex Sans', sans-serif; color:var(--text-primary);
+    padding:14px 12px 40px;
+  }
+  .mono{ font-family:'IBM Plex Mono', monospace; }
+  .rig{ width:100%; max-width:1100px; margin:0 auto; }
+
+  .title-row{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:2px; padding:0 4px; }
+  .title-row h1{ font-size:19px; font-weight:600; margin:0; letter-spacing:0.01em; }
+  .title-row .ver{ font-size:11px; color:var(--text-muted); }
+  /* v1.06 (25-Nov-2026): English | Español switch at the right of the title row (shared .ggp-lang-switch), version under it */
+  .title-row{ align-items:center; gap:12px; }
+  .hdr-right{ display:flex; flex-direction:column; align-items:flex-end; gap:3px; flex-shrink:0; }
+  /* v1.11 (02-Dec-2026): ‹ All Apps › nav top left (shared ggp-nav.js, App Conventions §4a); the English | Español switch moved up beside it, version back at the right of the title */
+  .es-beta{ display:none; margin:0 4px 12px; font-size:12px; color:var(--text-muted); font-style:italic; }
+  :root[lang^="es"] .es-beta{ display:block; }
+  .purpose-line{ font-size:12.5px; color:var(--teal); margin:4px 4px 10px; line-height:1.5; }
+  .purpose-label{ color:var(--text-primary); }
+  .web-note{ margin:0 4px 12px; padding:8px 12px; border-radius:8px; background:var(--amber); color:#1a1200; font-size:12.5px; line-height:1.45; }   /* v0.96: inverted amber offline notice (Wayne) */
+  .web-note b{ color:#1a1200; }
+
+  .panel{ display:flex; flex-direction:column; gap:10px; }
+  .step{
+    display:grid; grid-template-columns:26px minmax(0,1fr); gap:10px;
+    padding:12px 14px; background:var(--bg-panel); border:1px solid var(--bezel-hi); border-radius:10px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,0.03), 0 8px 24px rgba(0,0,0,0.35);
+  }
+  .step[hidden]{ display:none; }
+  .step-num{
+    font-family:'IBM Plex Mono', monospace; font-size:12px; color:var(--amber);
+    border:1px solid var(--amber-dim); border-radius:50%;
+    width:24px; height:24px; display:flex; align-items:center; justify-content:center; margin-top:2px;
+  }
+  .step-body{ min-width:0; }
+  .step-body h2{ font-size:15px; font-weight:600; margin:0 0 2px; letter-spacing:0.02em; }
+  .hint{ font-size:12px; color:var(--text-muted); margin:0 0 8px; line-height:1.45; }
+
+  .fld{
+    background:var(--bg-deep); color:var(--text-primary); border:1px solid var(--bezel-hi); border-radius:6px;
+    font:500 16px 'IBM Plex Mono', monospace; padding:7px 10px; outline:none;
+    transition:border-color .15s ease, box-shadow .15s ease;
+  }
+  .fld::placeholder{ color:#566070; }
+  .fld:focus{ border-color:var(--amber); box-shadow:0 0 0 2px var(--amber-glow); }
+  .fld.wide{ width:100%; }
+  .fld.small{ width:96px; }
+  .fld.coord{ width:100%; max-width:300px; font-size:14px; }
+  .fld.bad{ border-color:var(--alert); }
+
+  a{ color:var(--teal); text-decoration:none; }
+  a:hover{ text-decoration:underline; }
+
+  .actions{ display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
+  .btn{
+    font:500 13px 'IBM Plex Sans', sans-serif; padding:10px 16px; border-radius:6px;
+    border:1px solid var(--bezel-hi); background:transparent; color:var(--text-muted); cursor:pointer;
+    transition:color .15s ease, border-color .15s ease; text-decoration:none; display:inline-block;
+  }
+  .btn:hover{ color:var(--amber); border-color:var(--amber); text-decoration:none; }
+  .btn:focus-visible{ outline:2px solid var(--amber); outline-offset:2px; }
+  .btn.primary{ color:var(--amber); border-color:var(--amber-dim); background:rgba(245,166,35,0.08); }
+  .fine{ margin:10px 4px 0; font-size:11px; line-height:1.6; color:var(--text-muted); }
+  .status{ margin-top:8px; font-size:12.5px; min-height:18px; color:var(--text-muted); }
+  .status.ok{ color:var(--teal); }
+  .status.warn{ color:var(--alert); }
+  .map{ width:100%; height:440px; background:#0c1015; border:1px solid var(--bezel); border-radius:8px; }
+  .map .leaflet-control-layers{ background:var(--bg-panel); color:var(--text-primary); border:1px solid var(--bezel-hi); font:12.5px 'IBM Plex Sans', sans-serif; }
+  .map .leaflet-control-attribution{ background:rgba(16,20,26,.8); color:var(--text-muted); font-size:10px; }
+  .map .leaflet-control-attribution a{ color:var(--teal); }
+  .map3d{ position:relative; width:100%; height:min(72vh, 620px); min-height:380px; border:1px solid var(--bezel); border-radius:8px; overflow:hidden; background:#7da3c9; touch-action:none; }
+  .map3d[hidden]{ display:none; }
+  .map3d canvas{ display:block; width:100%; height:100%; }
+  /* v1.40: 3-D view expanded to fill the window (same idea as the 2-D map's v0.59 expand) */
+  .map3d.big{ position:fixed; inset:0; width:100vw; height:100vh; height:100dvh; min-height:0; z-index:3000; border-radius:0; border:0; }
+  .v3-big{ position:absolute; left:10px; top:92px; width:40px; height:40px; display:grid; place-items:center; padding:0; border-radius:8px; border:1px solid #3a4454; background:rgba(16,20,26,.78); color:#33d1ff; cursor:pointer; z-index:3; }
+  .v3-big[aria-pressed=true]{ border-color:#33d1ff; }
+  .v3-flybtn{ display:none; position:absolute; left:58px; top:92px; height:40px; padding:0 12px; border-radius:8px; border:1px solid #d4a017; background:rgba(16,20,26,.82); color:#ffb000; font:600 13px 'IBM Plex Sans', sans-serif; cursor:pointer; z-index:3; }
+  .map3d.big:not(.flying) .v3-flybtn{ display:block; }
+  .v3-load{ position:absolute; inset:0; display:grid; place-items:center; padding:20px; text-align:center; color:#fff; background:rgba(16,20,26,.7); font-size:14px; z-index:3; }
+  .v3-load[hidden]{ display:none; }
+  .v3-cau{ position:absolute; left:8px; right:8px; top:8px; padding:5px 10px; border-radius:6px; background:#ffb000; color:#1a1200; font-size:12.5px; z-index:2; }
+  .v3-cau[hidden]{ display:none; }
+  .v3-ctl{ position:absolute; left:8px; right:8px; bottom:8px; display:flex; flex-wrap:wrap; gap:6px 10px; justify-content:space-between; z-index:2; }
+  .v3-grp{ display:flex; flex-wrap:wrap; gap:6px; }
+  .v3-ctl button{ min-height:40px; padding:0 12px; border-radius:8px; border:1px solid #3a4454; background:rgba(16,20,26,.82); color:#33d1ff; font:600 13px 'IBM Plex Sans', sans-serif; cursor:pointer; }
+  .v3-ctl button[aria-pressed=true]{ background:rgba(20,40,52,.92); border-color:#33d1ff; }
+  .v3-north{ position:absolute; left:10px; top:44px; width:40px; height:40px; pointer-events:none; z-index:2; transform-origin:50% 50%; }
+  .v3-north svg{ display:block; }
+  /* v1.25: Fly the approach */
+  .v3-fp{ position:absolute; inset:0; z-index:4; display:flex; align-items:center; justify-content:center; padding:10px; background:rgba(10,12,16,.45); }
+  .v3-fp[hidden], .v3-fbar[hidden], .v3-fhud[hidden], .v3-pit[hidden], .v3-ctl[hidden], .v3-hud[hidden]{ display:none; }
+  .v3-fp-box{ width:100%; max-width:470px; max-height:100%; overflow:auto; background:rgba(22,28,36,.97); border:1px solid var(--bezel-hi); border-radius:10px; padding:12px 14px 0; }
+  .v3-fp-box h3{ margin:0 0 8px; font-size:15px; color:var(--text-primary); }
+  .v3-fp-row{ display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin:0 0 5px; }
+  .v3-fp-row > span{ width:92px; font-size:12px; color:var(--text-muted); }
+  .v3-fp-row.dim button, .v3-fp-row.dim em{ opacity:.4; }   /* the approach type not chosen (pattern vs straight-in); still tappable to switch */
+  .v3-fp-row em{ font-size:11.5px; color:var(--text-muted); font-style:normal; }
+  .v3-fbar button{ min-height:36px; padding:0 11px; border-radius:8px; border:1px solid #3a4454; background:rgba(16,20,26,.85); color:#33d1ff; font:600 13px 'IBM Plex Sans', sans-serif; cursor:pointer; }
+  .v3-fp button{ min-height:32px; padding:0 10px; border-radius:8px; border:1px solid #3a4454; background:rgba(16,20,26,.85); color:#33d1ff; font:600 12.5px 'IBM Plex Sans', sans-serif; cursor:pointer; }
+  .v3-fp button[aria-pressed=true], .v3-fbar button[aria-pressed=true]{ background:rgba(20,40,52,.95); border-color:#33d1ff; }
+  .v3-fp-note{ margin:6px 0 8px; font-size:11.5px; line-height:1.4; color:var(--text-muted); } .v3-fp-note b{ color:#ffb000; }
+  .v3-fp-clr{ margin:4px 0; font-size:12px; color:var(--text-muted); } .v3-fp-clr.low{ color:#ffb000; } .v3-fp-clr.bad{ color:#ff8a75; } .v3-fp-clr b{ color:inherit; }
+  .pat-note{ margin:6px 0 0; font-size:12px; color:var(--text-muted); } .pat-note b{ color:#ff8a75; }
+  .v3-fp button:disabled{ cursor:not-allowed; color:#5f6b7a; border-color:#2a313c; background:rgba(16,20,26,.5); text-decoration:line-through; text-decoration-color:rgba(255,138,117,.55); }
+  .v3-fp button .nx{ display:inline-block; margin-right:5px; color:#ff8a75; font-weight:700; text-decoration:none; }   /* v1.41: ✕ on choices that aren't available (Wayne: dimming alone says nothing on iOS) */
+  .v3-fp-why{ margin:2px 0 6px 98px; font-size:11.5px; color:#ff8a75; }
+  .v3-fp-warn{ margin:4px 0; font-size:12px; color:#ff8a75; }
+  .v3-fp-act{ position:sticky; bottom:0; display:flex; gap:8px; justify-content:flex-end; margin:0 -14px; padding:8px 14px 12px; background:rgba(22,28,36,.98); border-top:1px solid var(--bezel); }   /* v1.40: Fly stays in reach however tall the panel */
+  .v3-fp-adv{ margin:6px 0 4px; font-size:11.5px; color:var(--text-muted); } .v3-fp-adv b{ color:#ffb000; }
+  .v3-fp-more{ margin:0 0 6px; } .v3-fp-more summary{ cursor:pointer; font-size:12px; color:#7fd6ee; } .v3-fp-more .v3-fp-note{ margin-top:4px; }
+  .v3-fp button.go{ color:#1a1200; background:#ffb000; border-color:#ffb000; min-width:90px; }
+  .v3-fbar{ position:absolute; left:8px; right:8px; bottom:8px; z-index:3; display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; padding:6px; border-radius:10px; background:rgba(10,12,16,.6); }
+  .v3-fbar .v3-grp{ gap:4px; }
+  .v3-fbar button.snd{ display:inline-flex; align-items:center; justify-content:center; padding:0 9px; }
+  .v3-fbar input[type=range]{ flex:1 1 140px; min-width:120px; accent-color:#33d1ff; }
+  .v3-fbar .pp{ min-width:44px; color:#ffb000; }
+  @media (max-width:600px){ .v3-fbar{ padding-right:54px; } }   /* room for the Feedback button */
+  .v3-ft{ font:600 12px 'IBM Plex Mono', monospace; color:#fff; min-width:82px; }
+  .v3-fhud{ position:absolute; right:8px; top:44px; z-index:3; padding:6px 9px; border-radius:8px; background:rgba(10,12,16,.72); font:500 12px/1.5 'IBM Plex Mono', monospace; color:#fff; pointer-events:none; max-width:calc(100% - 70px); }
+  .v3-fhud .v3-mini{ display:block; width:100%; margin:6px 0 2px; border-radius:5px; background:rgba(8,10,14,.92); }   /* v1.41: north-up inset map */
+  .v3-fhud b{ color:#33d1ff; font-weight:600; } .v3-fhud .low{ color:#ffb000; } .v3-fhud .bad{ color:#ff5a4a; font-weight:700; }
+  /* pilot's view: a glare shield, and the wing at the bottom (low wing) or top (high wing) corners */
+  .v3-pit{ position:absolute; inset:0; z-index:1; pointer-events:none; }
+  .v3-hud{ position:absolute; right:10px; top:44px; font:600 12px 'IBM Plex Mono', monospace; color:#fff; text-shadow:0 0 3px #000, 0 0 3px #000; pointer-events:none; z-index:2; }
+  .leaflet-tooltip.wp-lbl{ background:rgba(16,20,26,.85); border:0; box-shadow:none; color:#ffd27a; font:600 11px 'IBM Plex Mono', monospace; padding:1px 5px; }
+  .leaflet-tooltip.wp-lbl::before{ display:none; }
+  .leaflet-tooltip{ font:12px/1.4 'IBM Plex Sans', sans-serif; }
+  /* Fly the Route */
+  .row{ display:flex; flex-wrap:wrap; gap:8px 14px; align-items:flex-end; margin-top:8px; }
+  .row label{ display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--text-muted); }
+  .row .fld.num{ width:104px; }
+  .row select.fld{ font-size:14px; padding:6px 8px; }
+  .wps{ display:flex; flex-wrap:wrap; gap:4px 6px; margin-top:8px; font:500 12px 'IBM Plex Mono', monospace; }
+  .wps span{ padding:2px 7px; border:1px solid var(--bezel-hi); border-radius:10px; color:var(--text-muted); }
+  .wps span b{ color:var(--text-primary); font-weight:600; }
+  .wps span.bad{ border-color:var(--alert); color:var(--alert); }
+  .legend{ display:flex; flex-wrap:wrap; gap:4px 14px; margin:8px 2px 0; font-size:12px; color:var(--text-muted); align-items:center; }
+  .legend i{ display:inline-block; width:22px; height:10px; margin-right:5px; vertical-align:-1px; border-radius:2px; }
+  .lg-b{ border:2px solid #4a8ae8; background:rgba(47,111,208,.18); }
+  .lg-c{ border:2px solid #e05ab4; background:rgba(200,56,154,.18); }
+  .lg-d{ border:2px dashed #4a8ae8; background:rgba(47,111,208,.08); }
+  .lg-r{ border:2px solid #4a8ae8; background:repeating-linear-gradient(135deg, rgba(80,140,235,.85) 0 2px, transparent 2px 6px); }
+  .lg-rt{ height:4px !important; background:#ffb000; border-radius:2px; }
+  .btns{ display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 0; }
+  .prof-wrap{ position:relative; margin-top:10px; }
+  .prof-wrap h3, .sec h3{ font-size:13.5px; font-weight:600; margin:0 0 2px; }
+  .prof-wrap .sub, .sec .sub{ font-size:12px; color:var(--text-muted); margin:0 0 6px; }
+  #prof{ display:block; width:100%; height:270px; background:#0c1015; border:1px solid var(--bezel); border-radius:8px; touch-action:pan-y; }
+  .tip{ position:absolute; z-index:5; pointer-events:none; padding:6px 9px; border-radius:6px; background:rgba(16,20,26,.95); border:1px solid var(--bezel-hi); font:500 12px/1.45 'IBM Plex Mono', monospace; color:var(--text-primary); white-space:nowrap; }
+  .tip[hidden]{ display:none; }
+  .sec{ margin-top:12px; }
+  table.asp{ width:100%; border-collapse:collapse; font-size:12.5px; }
+  table.asp th{ text-align:left; font-weight:500; color:var(--text-muted); padding:4px 8px 4px 0; border-bottom:1px solid var(--bezel-hi); }
+  table.asp td{ padding:5px 8px 5px 0; border-bottom:1px solid var(--bezel); vertical-align:top; }
+  table.asp td.num{ font-family:'IBM Plex Mono', monospace; white-space:nowrap; }
+  .k{ display:inline-block; min-width:22px; text-align:center; font:600 11px 'IBM Plex Mono', monospace; padding:1px 5px; border-radius:4px; color:#10141a; }
+  .k-B, .k-D, .k-R, .k-P{ background:#4a8ae8; } .k-C{ background:#e05ab4; }
+  .v3-fhud .mut{ color:#9fb0c2; }
+  .adv{ margin:10px 0 0; padding:8px 12px; border:1px solid var(--amber-dim); border-left:3px solid var(--amber); border-radius:8px; background:rgba(245,166,35,.07); font-size:12.5px; line-height:1.45; color:var(--text-muted); }
+  .adv b{ color:var(--amber); }
+  @media (max-width:600px){ #prof{ height:230px; } .row .fld.num{ width:88px; } }
+</style>
+</head>
+<body>
+<div class="rig">
+  <div class="title-row">
+    <h1>Fly the Route — Airspace in 3-D</h1>
+    <span class="ver mono">v0.1 · 10-Dec-2026 · prototype</span>
+  </div>
+  <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
+
+  <div class="panel">
+    <section class="step" id="step1">
+      <div class="step-num">1</div>
+      <div class="step-body">
+        <h2>Route</h2>
+        <p class="hint">Departure airport, fixes, arrival airport, as in a flight plan. <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft.</p>
+        <input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" value="KSBA HENER/F055 VNY SMO SLI KSNA">
+        <div class="row">
+          <label>Initial altitude (ft)<input id="initFt" class="fld num" inputmode="numeric" value="3500"></label>
+          <label>Climb (fpm)<input id="climb" class="fld num" inputmode="numeric" value="500"></label>
+          <label>Descent (fpm)<input id="desc" class="fld num" inputmode="numeric" value="500"></label>
+          <label>Groundspeed (kt)<input id="gs" class="fld num" inputmode="numeric" value="120"></label>
+          <button class="btn primary" id="go" type="button">Show route</button>
+        </div>
+        <div class="wps" id="wps"></div>
+        <div class="status" id="status"></div>
+      </div>
+    </section>
+
+    <section class="step" id="step2" hidden>
+      <div class="step-num">2</div>
+      <div class="step-body">
+        <h2>Route and airspace</h2>
+        <div class="row" style="margin-top:2px">
+          <label>Departure runway<select id="depRw" class="fld"></select></label>
+          <label>Arrival runway<select id="arrRw" class="fld"></select></label>
+        </div>
+        <div style="margin-top:8px"><div id="map" class="map"></div><div id="map3d" class="map3d" hidden></div></div>
+        <div class="btns"><button class="btn primary" id="b3d" type="button">3-D view</button><button class="btn" id="bfly" type="button">Fly the route</button></div>
+        <div class="legend"><span><i class="lg-b"></i>Class B</span><span><i class="lg-c"></i>Class C</span><span><i class="lg-d"></i>Class D</span><span><i class="lg-r"></i>Prohibited / Restricted</span><span><i class="lg-rt"></i>Route</span></div>
+
+        <div class="prof-wrap">
+          <h3>Vertical profile</h3>
+          <p class="sub" id="profSub"></p>
+          <canvas id="prof"></canvas>
+          <div class="tip" id="tip" hidden></div>
+        </div>
+
+        <div class="sec">
+          <h3>Where the path is inside airspace</h3>
+          <p class="sub">From the planned altitudes and the FAA's published limits; ATC clearances and real-world vectors not considered.</p>
+          <div id="insList"></div>
+        </div>
+        <p class="adv"><b>Advisory only.</b> A picture of the planned path against the FAA's published airspace, not for navigation. Class D and Restricted area hours, NOTAMs and TFRs are not applied: check them in your briefing. Floors and ceilings are drawn as published; a Class D or C ceiling marked "up to but not including" the airspace above is drawn to its published value.</p>
+      </div>
+    </section>
+  </div>
+
+  <p class="fine">Data: route fixes, runways, Class B / C / D airspace and the Prohibited and Restricted areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. Maps: OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited and Restricted areas blue hatched.</p>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id), RC = window.RC, NM = RC.NM, FT = RC.FT;
+  const fmt = n => Math.round(n).toLocaleString('en-US'), r10 = n => Math.round(n / 10) * 10, r100 = n => Math.round(n / 100) * 100;
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const CSS = { B: '#4a8ae8', C: '#e05ab4', D: '#4a8ae8', R: '#4a8ae8', P: '#4a8ae8' };
+  const KIND = { B: 'Class B', C: 'Class C', D: 'Class D', R: 'Restricted', P: 'Prohibited' };
+  const status = (t, cls) => { const el = $('status'); el.className = 'status' + (cls ? ' ' + cls : ''); el.innerHTML = t || ''; };
+
+  // inputs remembered on this device
+  const KEYS = ['route', 'initFt', 'climb', 'desc', 'gs'];
+  try { const s = JSON.parse(localStorage.getItem('ftrPlan') || '{}'); KEYS.forEach(k => { if (s[k] != null) $(k).value = s[k]; }); } catch (e){}
+  const save = () => { try { const s = {}; KEYS.forEach(k => s[k] = $(k).value); localStorage.setItem('ftrPlan', JSON.stringify(s)); } catch (e){} };
+  KEYS.forEach(k => $(k).addEventListener('change', () => { save(); if (k !== 'route' && G) recompute(); }));
+  $('route').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
+  $('go').addEventListener('click', load);
+
+  let G = null;   // the loaded route: { wps, rwD, rwA, endsD, endsA, bbox, P, ASP, terr, magVar }
+  const num = (id, d) => { const v = parseFloat(String($(id).value).replace(/,/g, '')); return isFinite(v) && v > 0 ? v : d; };
+
+  async function load(){
+    save(); Route3D.close(); $('map3d').hidden = true; $('map').hidden = false; $('b3d').textContent = '3-D view';
+    const toks = RC.parseRoute($('route').value);
+    if (toks.length < 2){ status('Enter at least a departure and an arrival airport.', 'warn'); return; }
+    status('Looking up the route in the FAA data…'); $('go').disabled = true;
+    try {
+      const wps = await RC.resolve(toks);
+      $('wps').innerHTML = wps.map(w => w.bad ? `<span class="bad">${esc(w.id)}: ${esc(w.why || 'not understood')}</span>`
+        : `<span title="${esc(w.name || '')}"><b>${esc(w.id)}</b> ${w.kind === 'apt' ? 'airport' : w.kind === 'nav' ? esc((w.cls || 'navaid').replace(/^[A-Z]-/, '')) : 'fix'}${w.altFt ? ' → ' + fmt(w.altFt) + "'" : ''}</span>`).join('');
+      if (wps.some(w => w.bad)){ status('Some of the route wasn\'t found in the FAA data (see above). US airports, navaids and fixes only for now.', 'warn'); return; }
+      if (wps[0].kind !== 'apt' || wps[wps.length - 1].kind !== 'apt'){ status('The route has to start and end at an airport.', 'warn'); return; }
+      status('Loading runways, airspace and terrain…');
+      const dep = wps[0], arr = wps[wps.length - 1];
+      // the box around the route, plus 12 NM
+      let s = 90, n = -90, w = 180, e = -180; wps.forEach(q => { s = Math.min(s, q.p[0]); n = Math.max(n, q.p[0]); w = Math.min(w, q.p[1]); e = Math.max(e, q.p[1]); });
+      const mLat = 12 / 60, mLon = mLat / Math.cos(RC.rad((s + n) / 2)), bbox = { s: s - mLat, n: n + mLat, w: w - mLon, e: e + mLon };
+      const C = [(bbox.s + bbox.n) / 2, (bbox.w + bbox.e) / 2], P = RC.proj(C);
+      let tDone = 0, tN = 0;
+      const [rwD, rwA, ASP, terr] = await Promise.all([RC.runways(dep), RC.runways(arr), RC.airspace(bbox),
+        RC.terrain(bbox, 10, (d, k) => { tDone = d; tN = k; status(`Loading runways, airspace and terrain… terrain ${d} of ${k}`); })]);
+      if (!rwD.length || !rwA.length){ status(`No runways found for ${!rwD.length ? dep.id : arr.id} in the FAA data.`, 'warn'); return; }
+      const endsD = RC.ends(rwD), endsA = RC.ends(arr === dep ? rwD : rwA);
+      const next = wps[1], prev = wps[wps.length - 2];
+      const dDef = RC.pickEnd(endsD, RC.brg(dep.p, next.p)), aDef = RC.pickEnd(endsA, RC.brg(prev.p, arr.p));
+      $('depRw').innerHTML = endsD.map((x, i) => `<option value="${i}"${x === dDef ? ' selected' : ''}>${esc(dep.id)} RWY ${esc(x.id)} (${fmt(x.rw.lenFt)}')</option>`).join('');
+      $('arrRw').innerHTML = endsA.map((x, i) => `<option value="${i}"${x === aDef ? ' selected' : ''}>${esc(arr.id)} RWY ${esc(x.id)} (${fmt(x.rw.lenFt)}')</option>`).join('');
+      let magVar = 0; try { magVar = window.WMM ? WMM.declination(C[0], C[1], new Date()) : 0; } catch (e2){}
+      G = { wps, rwD, rwA, endsD, endsA, bbox, P, ASP, terr, magVar };
+      $('step2').hidden = false;
+      recompute();
+      const nB = new Set(ASP.filter(a => a.kind === 'B').map(a => a.name)).size, nC = new Set(ASP.filter(a => a.kind === 'C').map(a => a.name)).size, nD = new Set(ASP.filter(a => a.kind === 'D').map(a => a.name)).size, nRP = new Set(ASP.filter(a => a.kind === 'R' || a.kind === 'P').map(a => a.name)).size;
+      status(`${fmt(G.path.len / NM)} NM · ${fmtT(G.path.T)} at ${num('gs', 120)} kt · airspace within 12 NM of the route: ${nB} Class B, ${nC} Class C, ${nD} Class D, ${nRP} Prohibited / Restricted${terr.missing ? ` · ${terr.missing} terrain tiles missing` : ''}${RC.viaProxy() ? ' · FAA data via the app\'s server' : ''}`, 'ok');
+    } catch (err){
+      status('Couldn\'t load the route: ' + esc(err && err.message || err), 'warn');
+    } finally { $('go').disabled = false; }
+  }
+  const fmtT = s => { const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); return (h ? h + ' h ' : '') + m + ' min'; };
+  $('depRw').addEventListener('change', recompute); $('arrRw').addEventListener('change', recompute);
+
+  function recompute(){
+    if (!G) return;
+    const plan = { wps: G.wps, dep: G.endsD[+$('depRw').value || 0], arr: G.endsA[+$('arrRw').value || 0], initFt: num('initFt', 3500), climb: num('climb', 500), desc: num('desc', 500), gs: num('gs', 120) };
+    G.plan = plan; G.path = RC.buildPath(plan, G.P, G.terr.elevM); G.cross = RC.crossings(G.path, G.ASP);
+    drawMap(); drawProfile(); drawList();
+    if (!$('map3d').hidden) open3d();
+  }
+
+  // ---------- 2-D map ----------
+  let map = null, layers = null, svgR = null;
+  function drawMap(){
+    if (!map){
+      map = L.map('map', { zoomControl: true, zoomSnap: .25 });
+      const base = {
+        'Topo': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, subdomains: 'abc', attribution: '© OpenStreetMap contributors, SRTM · style © <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA)' }),
+        'Satellite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community' }),
+        'Map': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }),
+      };
+      base.Topo.addTo(map); L.control.layers(base, null, { collapsed: true }).addTo(map); L.control.scale({ imperial: true, metric: false }).addTo(map);
+      svgR = L.svg({ padding: .5 }); map.addLayer(svgR);
+      layers = L.layerGroup().addTo(map);
+    }
+    layers.clearLayers();
+    // hatching for Prohibited / Restricted areas, like the sectional's
+    const ensureHatch = () => { const svg = svgR._container; if (!svg || svg.querySelector('#ftrHatch')) return;
+      const ns = 'http://www.w3.org/2000/svg', defs = document.createElementNS(ns, 'defs'), pt = document.createElementNS(ns, 'pattern');
+      pt.setAttribute('id', 'ftrHatch'); pt.setAttribute('patternUnits', 'userSpaceOnUse'); pt.setAttribute('width', '7'); pt.setAttribute('height', '7'); pt.setAttribute('patternTransform', 'rotate(45)');
+      const ln = document.createElementNS(ns, 'rect'); ln.setAttribute('width', '2.5'); ln.setAttribute('height', '7'); ln.setAttribute('fill', 'rgba(74,138,232,.55)'); pt.appendChild(ln); defs.appendChild(pt); svg.insertBefore(defs, svg.firstChild); };
+    const order = { R: 0, P: 0, D: 1, C: 2, B: 3 };
+    G.ASP.slice().sort((a, b) => order[a.kind] - order[b.kind]).forEach(a => {
+      const st = a.kind === 'B' ? { color: CSS.B, weight: 2, fillColor: CSS.B, fillOpacity: .06 }
+        : a.kind === 'C' ? { color: CSS.C, weight: 2, fillColor: CSS.C, fillOpacity: .07 }
+        : a.kind === 'D' ? { color: CSS.D, weight: 1.6, dashArray: '7 5', fillColor: CSS.D, fillOpacity: .03 }
+        : { color: CSS.R, weight: 1.6, fillColor: 'url(#ftrHatch)', fillOpacity: 1 };
+      a.polys.forEach(pl => { const lay = L.polygon(pl, Object.assign({ renderer: svgR }, st)).addTo(layers);
+        lay.bindTooltip(`<b>${esc(a.name)}</b><br>${KIND[a.kind]} · ${esc(a.band)}${a.times ? '<br>' + esc(a.times) : ''}`, { sticky: true }); });
+    });
+    ensureHatch();
+    const S = G.path.S, line = S.filter((p, i) => i % 4 === 0).map(p => [p.lat, p.lon]);
+    L.polyline(line, { color: '#10141a', weight: 6, opacity: .7, interactive: false }).addTo(layers);
+    L.polyline(line, { color: '#ffb000', weight: 3.2, interactive: false }).addTo(layers);
+    G.path.marks.forEach((m, i) => { const ll = G.P.toLL(m.p[0], m.p[1]);
+      L.circleMarker(ll, { radius: 4.5, color: '#10141a', weight: 1.5, fillColor: '#ffd27a', fillOpacity: 1 }).addTo(layers)
+        .bindTooltip(m.id, { permanent: true, direction: 'right', offset: [6, 0], className: 'wp-lbl' }); });
+    const b = L.latLngBounds(line); map.fitBounds(b, { padding: [20, 20] });
+  }
+
+  // ---------- vertical profile ----------
+  const cv = $('prof'), tip = $('tip');
+  let PR = null;   // scales for the tooltip
+  function drawProfile(){
+    const path = G.path, S = path.S, dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
+    cv.width = w * dpr; cv.height = h * dpr; const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+    const maxAlt = Math.max(...S.map(p => p.altFt)), maxG = Math.max(...S.map(p => p.gnd * FT));
+    const top = Math.min(18000, Math.max(8000, Math.ceil((Math.max(maxAlt, maxG) + 3500) / 1000) * 1000));
+    const L0 = 46, R0 = 10, T0 = 10, B0 = 34, X = s => L0 + s / path.len * (w - L0 - R0), Yf = ft => h - B0 - Math.max(0, ft) / top * (h - B0 - T0);
+    PR = { X, Yf, top, L0, R0, w, h };
+    $('profSub').textContent = `Planned altitudes over the terrain under the path, with the airspace the path passes through or under (to ${fmt(top)}'). Tap or hover for details.`;
+    // grid
+    c.font = '11px "IBM Plex Mono", monospace'; c.fillStyle = '#8b93a1'; c.strokeStyle = 'rgba(139,147,161,.16)'; c.lineWidth = 1; c.textAlign = 'right'; c.textBaseline = 'middle';
+    const stepY = top > 12000 ? 2000 : 1000;
+    for (let a = 0; a <= top; a += stepY){ const y = Yf(a); c.beginPath(); c.moveTo(L0, y); c.lineTo(w - R0, y); c.stroke(); c.fillText(a ? fmt(a) : '0', L0 - 5, y); }
+    // airspace bands (laterally under / over the path)
+    const pat = (() => { const p = document.createElement('canvas'); p.width = p.height = 8; const x = p.getContext('2d'); x.strokeStyle = 'rgba(74,138,232,.7)'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, 8); x.lineTo(8, 0); x.stroke(); return c.createPattern(p, 'repeat'); })();
+    const ord = { R: 0, P: 0, D: 1, C: 2, B: 3 };
+    G.cross.lat.slice().sort((a, b) => ord[a.a.kind] - ord[b.a.kind]).forEach(Lr => {
+      const a = Lr.a, pts = Lr.pts; if (!pts.length) return;
+      const lo = q => Math.max(q.gFt, Math.min(top, q.lo)), hi = q => Math.min(top, q.hi);
+      c.beginPath(); pts.forEach((q, i) => { const x = X(q.s), y = Yf(hi(q)); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+      for (let i = pts.length - 1; i >= 0; i--){ const q = pts[i]; c.lineTo(X(q.s), Yf(lo(q))); } c.closePath();
+      c.fillStyle = a.kind === 'C' ? 'rgba(200,56,154,.20)' : a.kind === 'D' ? 'rgba(47,111,208,.12)' : a.kind === 'B' ? 'rgba(47,111,208,.20)' : pat; c.fill();
+      c.strokeStyle = CSS[a.kind]; c.lineWidth = a.kind === 'D' ? 1.3 : 1.6; c.setLineDash(a.kind === 'D' ? [6, 4] : []); c.stroke(); c.setLineDash([]);
+      const wpx = X(Lr.s1) - X(Lr.s0); if (wpx > 70){ c.fillStyle = CSS[a.kind]; c.textAlign = 'left'; c.textBaseline = 'top'; c.font = '600 10.5px "IBM Plex Sans", sans-serif';
+        const t = (a.kind === 'B' ? 'B' : a.kind === 'C' ? 'C' : a.kind === 'D' ? 'D' : a.kind) + ' ' + a.band; c.fillText(t, X(Lr.s0) + 4, Yf(hi(pts[0])) + 3); }
+    });
+    // terrain
+    c.beginPath(); c.moveTo(X(0), Yf(0)); S.forEach((p, i) => { if (i % 3 === 0) c.lineTo(X(p.s), Yf(p.gnd * FT)); }); c.lineTo(X(path.len), Yf(0)); c.closePath();
+    c.fillStyle = '#5a4630'; c.fill(); c.strokeStyle = '#8c6c45'; c.lineWidth = 1; c.stroke();
+    // the path; thicker where it's inside airspace
+    c.strokeStyle = '#10141a'; c.lineWidth = 5; c.beginPath(); S.forEach((p, i) => { if (i % 2 === 0) i ? c.lineTo(X(p.s), Yf(p.altFt)) : c.moveTo(X(p.s), Yf(p.altFt)); }); c.stroke();
+    c.strokeStyle = '#ffb000'; c.lineWidth = 2.4; c.stroke();
+    G.cross.ins.forEach(I => { c.strokeStyle = CSS[I.a.kind]; c.lineWidth = 4; c.beginPath(); let st = false; S.forEach(p => { if (p.s < I.s0 || p.s > I.s1) return; st ? c.lineTo(X(p.s), Yf(p.altFt)) : c.moveTo(X(p.s), Yf(p.altFt)); st = true; }); c.stroke(); });
+    // fixes along the bottom
+    c.textAlign = 'center'; c.textBaseline = 'top'; c.font = '600 10.5px "IBM Plex Mono", monospace';
+    path.marks.forEach(m => { const x = X(m.s); c.strokeStyle = 'rgba(255,210,122,.35)'; c.setLineDash([2, 3]); c.beginPath(); c.moveTo(x, T0); c.lineTo(x, h - B0); c.stroke(); c.setLineDash([]);
+      c.fillStyle = '#ffd27a'; c.fillText(m.id, Math.min(w - R0 - 16, Math.max(L0 + 16, x)), h - B0 + 4); });
+    c.fillStyle = '#8b93a1'; c.font = '10.5px "IBM Plex Mono", monospace'; c.textAlign = 'right'; c.fillText(fmt(path.len / NM) + ' NM', w - R0, h - 14);
+    c.textAlign = 'left'; c.fillText('ft MSL', 4, h - 14);
+  }
+  function tipAt(clientX){
+    if (!G || !PR) return; const r = cv.getBoundingClientRect(), x = clientX - r.left; if (x < PR.L0 || x > PR.w - PR.R0){ tip.hidden = true; return; }
+    const s = (x - PR.L0) / (PR.w - PR.L0 - PR.R0) * G.path.len, S = G.path.S; let p = S[0]; for (const q of S){ if (q.s >= s){ p = q; break; } }
+    const pt = [p.lat, p.lon], gFt = p.gnd * FT;
+    const here = G.ASP.filter(a => RC.inAs(pt, a)).sort((a, b) => b.topFt - a.topFt).map(a => { const bd = RC.band(a, gFt), inside = p.altFt > bd.lo && p.altFt <= bd.hi;
+      return `<span style="color:${CSS[a.kind]}">${inside ? 'In ' : ''}${esc(a.name)} ${esc(a.band)}</span>`; });
+    const leg = G.path.legs[Math.min(G.path.legs.length - 1, p.leg)];
+    tip.innerHTML = `${(p.s / NM).toFixed(1)} NM · ${esc(leg.from)} → ${esc(leg.to)}<br>${fmt(r10(p.altFt))}' MSL · terrain ${fmt(r10(gFt))}'${here.length ? '<br>' + here.join('<br>') : ''}`;
+    tip.hidden = false; const tw = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(r.width - tw, x + 12 - (x > r.width / 2 ? tw + 24 : 0))) + 'px'; tip.style.top = '8px';
+    drawProfile(); const c = cv.getContext('2d'); c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, 10); c.lineTo(x, PR.h - 34); c.stroke();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(x, PR.Yf(p.altFt), 4, 0, 7); c.fill();
+  }
+  cv.addEventListener('pointermove', e => tipAt(e.clientX)); cv.addEventListener('pointerdown', e => tipAt(e.clientX));
+  cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse'){ tip.hidden = true; if (G) drawProfile(); } });
+  window.addEventListener('resize', () => { if (G && !$('step2').hidden) drawProfile(); });
+
+  // ---------- list ----------
+  function drawList(){
+    const I = G.cross.ins;
+    if (!I.length){ $('insList').innerHTML = '<p class="sub" style="color:var(--teal)">The planned path stays outside Class B, C and D airspace and the Prohibited and Restricted areas (between takeoff and landing).</p>'; return; }
+    $('insList').innerHTML = `<table class="asp"><thead><tr><th></th><th>Airspace</th><th>Limits (ft)</th><th>Along the route</th><th>Your altitude</th><th>Hours</th></tr></thead><tbody>${I.map(x => {
+      const a = x.a, l0 = G.path.legs[Math.min(G.path.legs.length - 1, G.path.S.find(p => p.s >= x.s0).leg)];
+      return `<tr><td><span class="k k-${a.kind}">${a.kind}</span></td><td>${esc(a.name)}</td><td class="num">${esc(a.band)}</td><td class="num">${(x.s0 / NM).toFixed(1)}–${(x.s1 / NM).toFixed(1)} NM<br><span style="color:var(--text-muted)">${esc(l0.from)} → ${esc(l0.to)}</span></td><td class="num">${x.min === x.max || r100(x.min) === r100(x.max) ? fmt(r100(x.min)) : fmt(r100(x.min)) + '–' + fmt(r100(x.max))}</td><td>${esc(a.times || (a.kind === 'B' || a.kind === 'C' ? 'continuous' : ''))}</td></tr>`; }).join('')}</tbody></table>`;
+  }
+
+  // ---------- 3-D ----------
+  function open3d(){
+    const D = { path: G.path, ASP: G.ASP, cross: G.cross, bbox: G.bbox, elevM: G.terr.elevM, magVar: G.magVar, gs: G.plan.gs, rws: G.rwD.concat(G.rwA), imgZ: RC.tileRange(G.bbox, 11).list.length > 320 ? 10 : 11 };
+    Route3D.open($('map3d'), D);
+  }
+  $('b3d').addEventListener('click', () => { if (!G) return; const on = $('map3d').hidden;
+    if (on){ $('map').hidden = true; $('map3d').hidden = false; $('b3d').textContent = '2-D map'; open3d(); }
+    else { Route3D.close(); $('map3d').hidden = true; $('map').hidden = false; $('b3d').textContent = '3-D view'; map && map.invalidateSize(); } });
+  $('bfly').addEventListener('click', () => { if (!G) return; if ($('map3d').hidden){ $('map').hidden = true; $('map3d').hidden = false; $('b3d').textContent = '2-D map'; open3d(); }
+    Route3D.flyPanel(); $('map3d').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+
+  load();
+})();
+</script>
+</body>
+</html>
