@@ -798,7 +798,8 @@
       const asTxt = inn.length ? inn.map(I => `<span style="color:${CSS[I.a.kind]}">In ${esc(short(I.a))} ${esc(I.a.band)}</span>`).join('<br>')
         : nx ? `<span class="mut">Next: ${esc(short(nx.a))} in ${((nx.s0 - s.s) / NM).toFixed(1)} NM</span>` : '<span class="mut">Clear of B, C, D, P, R ahead</span>';
       fhudT.innerHTML = `<b>${esc(leg.from)} → ${esc(leg.to)}</b> · ${PH[s.ph] || s.ph}<br>GS ${Math.round(s.v / KT)} kt · VS ${s.vs > -40 && s.vs < 40 ? 0 : fmt(r10(s.vs))} fpm<br>${fmt(r10(s.altFt))}' MSL · ${fmt(r10(Math.max(0, agl)))}' AGL<br>${asTxt}`;
-      { const bn = bannerFor(s.s); alertEl.hidden = !bn; if (bn){ const t = bn.txt + (FP.rate ? '' : bn.leave ? '' : ' · slowed to 4×');
+      { const bn = SPOT ? null : bannerFor(s.s); alertEl.hidden = !bn;   // v0.53: the Spotlight tag replaces the banner, which sat over the aircraft
+        if (bn){ const t = bn.txt + (FP.rate ? '' : bn.leave ? '' : ' · slowed to 4×');
           if (alertEl.textContent !== t) alertEl.textContent = t; alertEl.style.borderColor = bn.obs ? '#ff5a4a' : (CSS[bn.e.kind] || '#4a8ae8'); alertEl.classList.toggle('leave', !!bn.leave); } }
       F.sNow = s.s;
       if (SPOT && F.cam === 'spot' && now - (F.spotT || 0) > 500){ F.spotT = now; const k = [...targetsAt(s.s).spot].sort().join('|'); if (k && k !== F.spotKey) spotFrame(true); }
