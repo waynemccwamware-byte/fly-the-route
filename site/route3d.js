@@ -157,6 +157,7 @@
         asXZ.push({ kind: a.kind, rings }); FA.rings.push(rings);
         const fl = (x, z) => { const g = hAt(x, z); return a.floor.ref === 'SFC' ? g - 40 : a.floor.ref === 'AGL' ? g + a.floor.ft / FT : a.floor.ft / FT; };
         const cl = (x, z) => a.ceil.ref === 'AGL' && !a.ceil.unl ? hAt(x, z) + a.ceil.ft / FT : a.topFt / FT;
+        FA.fl = fl; FA.cl = cl;
         const posW = [], uvW = [], idxW = [];
         rings.forEach(r => { let per = 0;
           for (let i = 0; i < r.length; i++){ const p = r[i], q = r[(i + 1) % r.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), b0 = posW.length / 3;
@@ -267,6 +268,7 @@
     const nearFade = (m, d0 = 140, d1 = 600) => { m.onBeforeCompile = sh => {
         sh.vertexShader = 'varying float vCamD;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vCamD = -mvPosition.z;');
         sh.fragmentShader = 'varying float vCamD;\n' + sh.fragmentShader.replace(/}\s*$/, `  gl_FragColor.a *= smoothstep(${d0.toFixed(1)}, ${d1.toFixed(1)}, vCamD);\n}`); };
+      m.customProgramCacheKey = () => 'nearFade' + d0 + '_' + d1;   // v0.58: each fade distance gets its own shader
       m.transparent = true; return m; };
     const routeCol = {};   // the tube and line, and each vertex's distance along the route, for the leg colours
     { const pts = [], cur = []; Sm.forEach((p, i) => { if (i % 4 && i !== Sm.length - 1) return; pts.push(new THREE.Vector3(p.x, p.alt + 6, p.z)); cur.push(p); });
@@ -314,13 +316,26 @@
     // inside, only the colour and outline pulse (no extra wall opacity), so the view around the aircraft isn't washed
     let SPOT = false;
     const PULSE = { close: new THREE.Color(0xffb000), inside: new THREE.Color(0xff3030) };
+    // v0.58 (Wayne: "didn't pulse"): a 1-pixel outline changing colour can't be seen, so a pulsing airspace's floor and ceiling outlines
+    // are drawn as ~60 m tubes (built the first time they're needed), faded out close to the camera
+    function glowOf(FA){
+      if (FA.glow !== undefined) return FA.glow; FA.glow = null; if (!FA.fl) return null;
+      const mat = nearFade(new THREE.MeshBasicMaterial({ color: 0xffb000, transparent: true, opacity: .8, depthWrite: false }), 250, 1400);
+      const grp = new THREE.Group(); grp.visible = false; grp.renderOrder = 6;
+      FA.rings.forEach(R => R.forEach(r => [FA.fl, FA.cl].forEach(hf => {
+        const pts = r.map(p => new THREE.Vector3(p[0], hf(p[0], p[1]), p[1])); if (pts.length < 3) return; pts.push(pts[0].clone());
+        const cp = new THREE.CurvePath(); for (let i = 1; i < pts.length; i++) if (pts[i].distanceToSquared(pts[i - 1]) > 1) cp.add(new THREE.LineCurve3(pts[i - 1], pts[i]));
+        if (!cp.curves.length) return; const m = new THREE.Mesh(new THREE.TubeGeometry(cp, Math.min(1500, cp.curves.length * 2), 60, 5, false), mat); m.renderOrder = 6; grp.add(m); })));
+      asGroup.add(grp); FA.glow = { grp, mat }; return FA.glow;
+    }
     function applyAirspace(now, sv){
       const flying = F.on && sv != null, tg = flying ? targetsAt(sv) : { spot: new Set(), pulse: new Map() }, pw = .5 + .5 * Math.sin(now / 1000 * 2 * Math.PI);
       FADE.forEach(FA => { const [w, c, l] = FA.mats, nm = FA.a.name, hatched = FA.a.kind === 'R' || FA.a.kind === 'P';
         if (!FA.col) FA.col = [w[0].color.clone(), c[0].color.clone(), l[0].color.clone()];
         // v0.57 (Wayne): only the outline edges pulse: amber when nearing (about to enter, or passing close), red when inside
         const pk = flying ? tg.pulse.get(FA.a) : null, pc = pk === 'in' ? PULSE.inside : pk ? PULSE.close : null;
-        [w, c, l].forEach((m, i) => m[0].color.copy(FA.col[i])); if (pc && !(flying && SPOT)) l[0].color.lerp(pc, .25 + .75 * pw);
+        [w, c, l].forEach((m, i) => m[0].color.copy(FA.col[i])); if (pc) l[0].color.lerp(pc, .25 + .75 * pw);
+        { const gl = pc ? glowOf(FA) : FA.glow; if (gl){ gl.grp.visible = !!pc; if (pc){ gl.mat.color.copy(pc); gl.mat.opacity = .3 + .65 * pw; } } }   // v0.58: also in Spotlight
         if (flying && SPOT){ const on = tg.spot.has(FA.a);
           w[0].opacity = on ? (hatched ? .95 : .45) : w[1] * .2; c[0].opacity = on ? .3 : 0; l[0].opacity = on ? 1 : .25; return; }
         const f = flying ? FA.f : 1;
