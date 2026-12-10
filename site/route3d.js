@@ -723,11 +723,13 @@
     const TRIMS = (() => { const ev = [];
       (D.cross ? D.cross.ins : []).forEach(I => { if (!isHome(I.a)) ev.push([I.s0 - 2 * NM, I.s1 + NM]); });
       SKIMS.forEach(k => { if (!isHome(k.a)) ev.push([k.s0 - NM, k.s1 + NM]); }); CLOSE.forEach(o => ev.push([o.s - NM, o.s + .3 * NM]));
-      const sD = path.sThr - NM, sA = s400; let first = ev.length ? Math.min(...ev.map(e => e[0])) : null, last = ev.length ? Math.max(...ev.map(e => e[1])) : null;
+      // v0.61: tighter (Wayne): the takeoff is cut at ~150 ft AGL and the landing shows the last 0.5 NM
+      const lift = Sm.find(p => p.s > 0 && (p.alt - p.gnd) * FT >= 150), sD = path.sThr - .5 * NM, sA = lift ? lift.s : s400; let first = ev.length ? Math.min(...ev.map(e => e[0])) : null, last = ev.length ? Math.max(...ev.map(e => e[1])) : null;
       let sB = Math.max(HOME.depEnd, sA) + .5 * NM; if (first != null) sB = Math.min(sB, first - 2 * NM);
       let sC = last != null ? last : (sB + sD) / 2; const J = [];
       if (sB - sA > NM) J.push({ s0: sA, s1: sB }); if (sD - Math.max(sC, sB) > NM) J.push({ s0: Math.max(sC, sB), s1: sD }); return J; })();
-    const vidT = len => { let T = 0; for (let i = 1; i < Sm.length; i++){ const sv = Sm[i].s; if (TRIMS.some(j => sv > j.s0 && sv < j.s1)) continue; T += (Sm[i].t - Sm[i-1].t) / (len === 'hl' ? hlRate(sv) : autoRate(sv)); } return T + 2 * TRIMS.length * .6 + 2.5; };
+    const vidRate = (sv, len) => sv < s400 || sv >= sLast400 ? 3 : len === 'hl' ? hlRate(sv) : autoRate(sv);   // takeoff and landing at 3× in video
+    const vidT = len => { let T = 0; for (let i = 1; i < Sm.length; i++){ const sv = Sm[i].s; if (TRIMS.some(j => sv > j.s0 && sv < j.s1)) continue; T += (Sm[i].t - Sm[i-1].t) / vidRate(sv, len); } return T + 2 * TRIMS.length * .6 + 2.5; };
     function bannerFor(sv){
       const ob = CLOSE.find(o => sv >= o.s - NM && sv < o.s + .2 * NM);
       if (ob) return { e: { kind: 'OBS' }, obs: true, txt: `${ob.type[0] + ob.type.slice(1).toLowerCase()} ${fmt(ob.amsl)}' MSL, ${ob.clr < 0 ? 'ABOVE the path by ' + fmt(-ob.clr) + ' ft' : fmt(r10(ob.clr)) + ' ft below the path'}${sv < ob.s ? ', in ' + ((ob.s - sv) / NM).toFixed(1) + ' NM' : ''}` };
@@ -842,7 +844,7 @@
     // otherwise a high, slowly sweeping side view; Spotlight (by itself) near airspace. Moves are eased, not cut.
     function dirOffset(st, now){
       const back = V3(-Math.sin(st.h), 0, Math.cos(st.h)), side = V3(Math.cos(st.h), 0, Math.sin(st.h));
-      if (st.s < s400 + .6 * NM || st.s > path.sFF - .4 * NM) return back.multiplyScalar(70).add(V3(0, 18, 0));
+      if (st.s < s400 + .6 * NM || st.s > path.sThr - .8 * NM) return back.multiplyScalar(70).add(V3(0, 18, 0));
       if (CLOSE.some(o => st.s >= o.s - NM && st.s <= o.s + .3 * NM)) return side.multiplyScalar(-450).add(back.multiplyScalar(250)).add(V3(0, 30, 0));
       const az = Math.sin(now / 1000 * .07) * .7;
       return side.multiplyScalar(Math.cos(az)).add(back.multiplyScalar(.8 + .6 * Math.sin(az))).normalize().multiplyScalar(2200).add(V3(0, 1100, 0));
@@ -1015,7 +1017,7 @@
     const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(0, 0, 0, 'YXZ'), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
     function flyStep(now){
       const dt = Math.min(.1, (now - F.last) / 1000); F.last = now;
-      { const sv = state().s, tgt = FP.rate || (REC.on && FP.vLen === 'hl' ? hlRate(sv) : autoRate(sv)); if (F.snap || !F.rate) F.rate = tgt; else F.rate += (tgt - F.rate) * (1 - Math.exp(-dt / .45)); }
+      { const sv = state().s, tgt = FP.rate || (REC.on ? vidRate(sv, FP.vLen) : autoRate(sv)); if (F.snap || !F.rate) F.rate = tgt; else F.rate += (tgt - F.rate) * (1 - Math.exp(-dt / .45)); }
       if (F.play && F.spotForce){ F.spotForce = null; F.spotT = 0; }
       if (F.play && !F.drag){ F.t += dt * F.rate; if (F.t >= path.T){ F.t = path.T; F.play = false; } }
       const s = state(), m = F.model; colorRoute(s.leg);
