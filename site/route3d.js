@@ -229,10 +229,10 @@
       // v0.73 (Wayne): runway numbers past the piano keys, read from the approach; the L/C/R letter nearer the threshold, as painted
       [[rw.idA, 0, 1], [rw.idB, L, -1]].forEach(([id, e, d]) => { if (!id) return; const m = String(id).match(/^0*(\d+)([LCR]?)$/i); if (!m) return;
         // canvas = the marking's footprint: 60 ft rows (numerals far, letter near the threshold) with the 20 ft gap between, glyphs filling each row
-        const c = document.createElement('canvas'), two = !!m[2], row = 220; c.width = 384; c.height = two ? Math.round(row * 140 / 60) : row; const ctx = c.getContext('2d');
+        const c = document.createElement('canvas'), two = !!m[2], row = 220; c.width = 256; c.height = two ? Math.round(row * 140 / 60) : row; const ctx = c.getContext('2d');
         ctx.fillStyle = '#f2f2ee'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.font = '700 300px "IBM Plex Sans", Arial, sans-serif';
         const capFit = (txt, top) => { const mm = ctx.measureText(txt), hh = (mm.actualBoundingBoxAscent || 215) + (mm.actualBoundingBoxDescent || 0);
-          ctx.save(); ctx.translate(192, top); ctx.scale(Math.min(1, 360 / mm.width), row / hh); ctx.fillText(txt, 0, mm.actualBoundingBoxAscent || 215); ctx.restore(); };
+          ctx.save(); ctx.translate(128, top); ctx.scale(Math.min(1, 240 / mm.width), row / hh); ctx.fillText(txt, 0, mm.actualBoundingBoxAscent || 215); ctx.restore(); };
         capFit(m[1], 0); if (two) capFit(m[2].toUpperCase(), c.height - row);
         const tex = new THREE.CanvasTexture(c); tex.anisotropy = aniso;
         const len = dLen(id), wid = Math.min(2 * (w - 2 * sw), len * c.width / c.height), at = dAt + len / 2;
