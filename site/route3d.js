@@ -729,11 +729,14 @@
     const trimsFor = len => {
       const lift = Sm.find(p => p.s > 0 && (p.alt - p.gnd) * FT >= 100), sLift = lift ? lift.s : s400, sLand = path.sThr - .3 * NM;
       const keep = [[vidStart, sLift], [sLand, vidEnd]];
-      if (len === 'hl'){ (D.cross ? D.cross.ins : []).forEach(I => { if (!isHome(I.a)) keep.push([I.s0 - 2 * NM, I.s1 + NM]); });
+      // v0.63 (Wayne): long stretches inside are trimmed too: each layer's entry (2 NM before to 1.5 NM after) and exit (1 NM either side)
+      // are kept, so layer changes stay; the middle goes
+      if (len === 'hl'){ (D.cross ? D.cross.ins : []).forEach(I => { if (!isHome(I.a)){ keep.push([I.s0 - 2 * NM, Math.min(I.s1, I.s0 + 1.5 * NM)]); keep.push([Math.max(I.s0, I.s1 - NM), I.s1 + NM]); } });
         SKIMS.forEach(k => { if (!isHome(k.a)) keep.push([k.s0 - NM, k.s1 + NM]); }); CLOSE.forEach(o => keep.push([o.s - NM, o.s + .3 * NM]));
         if (keep.length === 2){ const m = (sLift + sLand) / 2; keep.push([m - 1.5 * NM, m + 1.5 * NM]); } }   // nothing near: a short en route shot
       else keep.push([Math.max(HOME.depEnd, sLift) + .3 * NM, sLand - 2 * NM]);   // Full: the whole en route, at Auto speeds
-      keep.sort((a, b) => a[0] - b[0]); const M = []; keep.forEach(k => { if (k[1] <= k[0]) return; const l = M[M.length - 1]; if (l && k[0] <= l[1] + .5 * NM) l[1] = Math.max(l[1], k[1]); else M.push(k.slice()); });
+      const gapMin = len === 'hl' ? 2 * NM : .5 * NM;   // shorter gaps aren't worth a fade
+      keep.sort((a, b) => a[0] - b[0]); const M = []; keep.forEach(k => { if (k[1] <= k[0]) return; const l = M[M.length - 1]; if (l && k[0] <= l[1] + gapMin) l[1] = Math.max(l[1], k[1]); else M.push(k.slice()); });
       const J = []; for (let i = 1; i < M.length; i++) J.push({ s0: M[i - 1][1], s1: M[i][0] }); return J; };
     const vidRate = (sv, len) => sv < s400 || sv >= sLast400 ? 3 : len === 'hl' ? hlRate(sv) : autoRate(sv);   // takeoff and landing at 3× in video
     const vidT = len => { const J = trimsFor(len); let T = 0; for (let i = 1; i < Sm.length; i++){ const sv = Sm[i].s; if (sv < vidStart || sv > vidEnd || J.some(j => sv > j.s0 && sv < j.s1)) continue; T += (Sm[i].t - Sm[i-1].t) / vidRate(sv, len); } return T + 2 * J.length * .6 + 2.5; };
@@ -927,7 +930,8 @@
       renderer.setPixelRatio(REC.pr || Math.min(2, window.devicePixelRatio || 1)); sizeView(); colLeg = -2;
       if (REC.madeBig && big3) setBig3(box, false);
     }
-    recMsg.addEventListener('click', e => { const t = e.target.closest('[data-x]'); if (t){ e.stopPropagation(); recMsg.hidden = true; } });
+    recMsg.addEventListener('click', e => { const t = e.target.closest('[data-x]'); if (t){ e.stopPropagation(); recMsg.hidden = true; return; }
+      if (e.target.closest('a[download]')){ e.stopPropagation(); setTimeout(() => { recMsg.hidden = true; }, 400); } });   // v0.63 (Wayne): Download closes the message
     // each frame while recording: copy the 3-D view, then the overlays (if chosen), then the fade
     function recFrame(now){
       const { cx, RW, RH } = REC; cx.drawImage(renderer.domElement, 0, 0, RW, RH);
@@ -935,17 +939,24 @@
         const k = Math.min(RW, RH) / 1080, pad = 24 * k;
         cx.fillStyle = 'rgba(244,180,60,.94)'; cx.fillRect(0, 0, RW, 40 * k); cx.fillStyle = '#1a1200'; cx.font = `600 ${20 * k}px "IBM Plex Sans", sans-serif`; cx.textBaseline = 'middle'; cx.textAlign = 'left';
         cx.fillText('Advisory only · FAA airspace as published in ADDS · not for navigation', pad, 20 * k);
-        const lines = fhudT.innerText.split('\n').filter(Boolean); cx.font = `600 ${22 * k}px "IBM Plex Mono", monospace`;
-        const bw = Math.max(320 * k, ...lines.map(t => cx.measureText(t).width)) + 2 * pad * .7, lh = 31 * k, bx = RW - pad - bw, by = 40 * k + pad;
-        const mh = mini.width ? bw * mini.height / mini.width : 0;
-        cx.fillStyle = 'rgba(10,12,16,.78)'; cx.fillRect(bx, by, bw, lines.length * lh + 18 * k + mh + (mh ? 10 * k : 0));
-        cx.fillStyle = '#fff'; lines.forEach((t, i) => cx.fillText(t, bx + pad * .7, by + 9 * k + lh * (i + .5)));
-        if (mh) cx.drawImage(mini, bx + 8 * k, by + lines.length * lh + 18 * k, bw - 16 * k, mh - 10 * k);
-        if (!strip.hidden && strip.width){ const sh = (tall => tall ? 230 : 170)(RH > RW) * k; cx.drawImage(strip, pad, RH - pad - sh, RW - 2 * pad, sh); }
+        // v0.63 (Wayne): drawn like the screen: rounded, see-through slate panel, its colours, the mini map on its own rounded dark tile
+        const rr = (x, y, w, h, r) => { cx.beginPath(); if (cx.roundRect) cx.roundRect(x, y, w, h, r); else cx.rect(x, y, w, h); };
+        const bCol = (() => { const b = fhudT.querySelector('b'); return b ? getComputedStyle(b).color : '#33d1ff'; })();
+        const L = fhudT.innerHTML.split(/<br\s*\/?>/i).map(h => { const t = document.createElement('div'); t.innerHTML = h; const b = t.querySelector('b'), sp = t.querySelector('span[style]');
+          return { text: t.textContent, bold: b ? b.textContent : '', col: sp ? sp.style.color : t.querySelector('.mut') ? '#9aa3b1' : '#fff' }; }).filter(l => l.text.trim());
+        cx.font = `600 ${22 * k}px "IBM Plex Mono", monospace`;
+        const bw = Math.max(320 * k, ...L.map(l => cx.measureText(l.text).width)) + 2 * pad * .7, lh = 31 * k, bx = RW - pad - bw, by = 40 * k + pad;
+        const mh = mini.width ? (bw - 16 * k) * mini.height / mini.width : 0, bh = L.length * lh + 18 * k + (mh ? mh + 12 * k : 0);
+        rr(bx, by, bw, bh, 14 * k); cx.fillStyle = 'rgba(10,12,16,.72)'; cx.fill();
+        L.forEach((l, i) => { const y = by + 9 * k + lh * (i + .5); let x = bx + pad * .7;
+          if (l.bold && l.text.startsWith(l.bold)){ cx.fillStyle = bCol; cx.fillText(l.bold, x, y); x += cx.measureText(l.bold).width; cx.fillStyle = '#fff'; cx.fillText(l.text.slice(l.bold.length), x, y); }
+          else { cx.fillStyle = l.col; cx.fillText(l.text, x, y); } });
+        if (mh){ const mx = bx + 8 * k, my = by + L.length * lh + 18 * k; cx.save(); rr(mx, my, bw - 16 * k, mh, 9 * k); cx.fillStyle = 'rgba(8,10,14,.92)'; cx.fill(); cx.clip(); cx.drawImage(mini, mx, my, bw - 16 * k, mh); cx.restore(); }
+        if (!strip.hidden && strip.width){ const sh = (RH > RW ? 230 : 170) * k; cx.save(); rr(pad, RH - pad - sh, RW - 2 * pad, sh, 14 * k); cx.clip(); cx.drawImage(strip, pad, RH - pad - sh, RW - 2 * pad, sh); cx.restore(); }
         if (SPOT && !spotTag.hidden && spotTag.textContent){ cx.font = `600 ${22 * k}px "IBM Plex Sans", sans-serif`; const t = spotTag.textContent, w = cx.measureText(t).width + 30 * k;
-          cx.fillStyle = '#fff'; cx.fillRect((RW - w) / 2, 52 * k, w, 40 * k); cx.fillStyle = '#10141a'; cx.textAlign = 'center'; cx.fillText(t, RW / 2, 72 * k); cx.textAlign = 'left'; }
+          rr((RW - w) / 2, 52 * k, w, 40 * k, 12 * k); cx.fillStyle = '#fff'; cx.fill(); cx.fillStyle = '#10141a'; cx.textAlign = 'center'; cx.fillText(t, RW / 2, 72 * k); cx.textAlign = 'left'; }
         if (SPOT && F.acNdc){ const ax = (F.acNdc.x + 1) / 2 * RW + 34 * k, ay = (1 - F.acNdc.y) / 2 * RH - 14 * k, t = acAlt.textContent; cx.font = `600 ${22 * k}px "IBM Plex Mono", monospace`;
-          const w = cx.measureText(t).width + 14 * k; cx.fillStyle = 'rgba(10,12,16,.85)'; cx.fillRect(ax, ay - 15 * k, w, 30 * k); cx.fillStyle = '#ffd200'; cx.fillText(t, ax + 7 * k, ay); }
+          const w = cx.measureText(t).width + 14 * k; rr(ax, ay - 15 * k, w, 30 * k, 7 * k); cx.fillStyle = 'rgba(10,12,16,.85)'; cx.fill(); cx.fillStyle = '#ffd200'; cx.fillText(t, ax + 7 * k, ay); }
         cx.fillStyle = 'rgba(255,255,255,.75)'; cx.font = `600 ${18 * k}px "IBM Plex Sans", sans-serif`; cx.textAlign = 'right';
         cx.fillText('GeezerGeek Pilot · Fly the Route', RW - pad, RH - pad - (strip.hidden ? 0 : ((RH > RW ? 230 : 170) * k + 10 * k))); cx.textAlign = 'left';
       }
