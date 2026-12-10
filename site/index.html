@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.71 (10-Dec-2026, Wayne): Fly the route button pulses an amber ring whenever a route is shown (first load, Show route, Load sample route) until it is tapped. -->
 <!-- v0.70 (10-Dec-2026, Wayne): runway markings (centerline, edges, threshold, piano keys) follow the runway surface itself; at KSBA the centerline had dropped below it. -->
 <!-- v0.69 (10-Dec-2026, Wayne): sample route departs KSBA 15L (most common); Load sample route sits beside Show route. -->
 <!-- v0.68 (10-Dec-2026, Wayne): inset map auto-highlight (airspace more than 500 ft above or below the aircraft dimmed, as ForeFlight does); Load sample route button (the sample is also what a first visit opens with). -->
@@ -257,6 +258,10 @@
   .btns{ display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 0; align-items:center; }
   .btn.fly{ font-weight:600; font-size:14px; padding:10px 20px; color:#1a1200; background:var(--amber); border-color:var(--amber); }
   .btn.fly:hover{ color:#1a1200; background:#ffbd45; }
+  /* v0.71 (Wayne): once a route is shown, a pulsing amber ring says Fly the route is the next step (like Mexican Airstrips' nudge); gone after the first tap */
+  .btn.fly.nudge{ animation:flyNudge 1.4s ease-in-out infinite; }
+  @keyframes flyNudge{ 0%,100%{ box-shadow:0 0 0 0 rgba(245,166,35,0); } 50%{ box-shadow:0 0 0 6px rgba(245,166,35,.45), 0 0 18px 4px rgba(245,166,35,.35); } }
+  @media (prefers-reduced-motion:reduce){ .btn.fly.nudge{ animation:none; box-shadow:0 0 0 4px rgba(245,166,35,.45); } }
   #b3d{ padding:8px 12px; font-size:12.5px; }
   .prof-wrap{ position:relative; margin-top:10px; }
   .prof-wrap h3, .sec h3{ font-size:13.5px; font-weight:600; margin:0 0 2px; }
@@ -488,7 +493,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.70 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.71 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -646,6 +651,7 @@
       fillRw('depRwy', dep.id, endsD, dDef.id); fillRw('arrRwy', arr.id, endsA, aDef.id);
       $('step2').hidden = false;
       recompute();
+      $('bfly').classList.add('nudge');   // v0.71: point at the next step
       const nB = new Set(ASP.filter(a => a.kind === 'B').map(a => a.name)).size, nC = new Set(ASP.filter(a => a.kind === 'C').map(a => a.name)).size, nD = new Set(ASP.filter(a => a.kind === 'D').map(a => a.name)).size, nRP = new Set(ASP.filter(a => a.kind === 'R' || a.kind === 'P').map(a => a.name)).size;
       status(`${''}${fmt(G.path.len / NM)} NM · ${fmtT(G.path.T)} at ${num('gs', 120)} kt · airspace within 12 NM of the route: ${nB} Class B, ${nC} Class C, ${nD} Class D, ${nRP} Prohibited / Restricted${terr.missing ? ` · ${terr.missing} terrain tiles missing` : ''}${RC.viaProxy() ? ' · FAA data via the app\'s server' : ''}`, 'ok');
     } catch (err){
@@ -870,7 +876,7 @@
   $('b3d').addEventListener('click', () => { if (!G) return; const on = $('map3d').hidden;
     if (on){ $('map').hidden = true; $('map3d').hidden = false; $('b3d').textContent = '2-D map'; open3d(); }
     else { Route3D.close(); $('map3d').hidden = true; $('map').hidden = false; $('b3d').textContent = '3-D view'; map && map.invalidateSize(); } });
-  $('bfly').addEventListener('click', () => { if (!G) return; if ($('map3d').hidden){ $('map').hidden = true; $('map3d').hidden = false; $('b3d').textContent = '2-D map'; open3d(); }
+  $('bfly').addEventListener('click', () => { $('bfly').classList.remove('nudge'); if (!G) return; if ($('map3d').hidden){ $('map').hidden = true; $('map3d').hidden = false; $('b3d').textContent = '2-D map'; open3d(); }
     Route3D.flyPanel(); fitFly(); });
   // v0.55 (Wayne): when flying starts, scroll so the 3-D view and the full profile fit the window; if they can't both fit,
   // the 3-D view is made shorter while flying (back to its size on Exit). Not when the 3-D view fills the window.
