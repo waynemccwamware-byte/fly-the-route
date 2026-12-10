@@ -121,18 +121,18 @@
     const hAt0 = (x, z) => { const fi = (x - x0) / cell, fj = (z - z0) / cell; if (fi < 0 || fj < 0 || fi > NX - 1 || fj > NZ - 1) return 0;
       const i = Math.min(NX - 2, Math.floor(fi)), j = Math.min(NZ - 2, Math.floor(fj)), u = fi - i, v = fj - j;
       return H[j*NX+i]*(1-u)*(1-v) + H[j*NX+i+1]*u*(1-v) + H[(j+1)*NX+i]*(1-u)*v + H[(j+1)*NX+i+1]*u*v; };
-    // v0.73 (Wayne: terrain poked through the KSNA runway): each runway is a flat plane through the terrain at its 4 corners;
-    // within it (plus a 40 m apron) the ground is held at least 3 m below that plane, for the terrain, the airport imagery patches and the aircraft
-    const hRaw = hAt0, RWP = (D.rws || []).map(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, w = Math.max(20, rw.widthFt / FT) / 2;
-      const cor = [[0, w], [L, w], [L, -w], [0, -w]].map(([al, cr]) => hRaw(A[0] + ux * al - uz * cr, A[1] + uz * al + ux * cr));
-      return { A, L, ux, uz, w, cor }; });
-    const rwPlane = (x, z) => { for (const r of RWP){ const ex = x - r.A[0], ez = z - r.A[1], al = ex * r.ux + ez * r.uz, cr = -ex * r.uz + ez * r.ux, m = 40;
-        if (al < -m || al > r.L + m || Math.abs(cr) > r.w + m) continue;
-        const t = Math.min(1, Math.max(0, al / r.L)), v = Math.min(1, Math.max(0, (r.w - cr) / (2 * r.w)));
+    // v0.73 (Wayne: terrain poked through the KSNA runway): each runway is a flat plane through the terrain at its 4 corners, lifted
+    // just clear of the highest terrain sample on it (a fine grid), so nothing shows through; hG = ground for the aircraft (that plane on a runway)
+    const hAt = hAt0, RWP = (D.rws || []).map(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, w = Math.max(20, rw.widthFt / FT) / 2;
+      const at = (al, cr) => [A[0] + ux * al - uz * cr, A[1] + uz * al + ux * cr];
+      const cor = [[0, w], [L, w], [L, -w], [0, -w]].map(([al, cr]) => hAt(...at(al, cr)));
+      const pl = (al, cr) => { const t = al / L, v = (w - cr) / (2 * w); return (cor[0] * (1 - t) + cor[1] * t) * (1 - v) + (cor[3] * (1 - t) + cor[2] * t) * v; };
+      let lift = 0; for (let al = 0; al <= L; al += 12) for (let k = 0; k <= 6; k++){ const cr = -w + k * w / 3; lift = Math.max(lift, hAt(...at(al, cr)) - pl(al, cr)); }
+      return { A, L, ux, uz, w, cor: cor.map(h => h + lift + 1.5), lift }; });
+    const rwPlane = (x, z) => { for (const r of RWP){ const ex = x - r.A[0], ez = z - r.A[1], al = ex * r.ux + ez * r.uz, cr = -ex * r.uz + ez * r.ux;
+        if (al < 0 || al > r.L || Math.abs(cr) > r.w) continue; const t = al / r.L, v = (r.w - cr) / (2 * r.w);
         return (r.cor[0] * (1 - t) + r.cor[1] * t) * (1 - v) + (r.cor[3] * (1 - t) + r.cor[2] * t) * v; } return null; };
-    const hAt = (x, z) => { const h = hRaw(x, z), pl = rwPlane(x, z); return pl == null ? h : Math.min(h, pl - 3); };
-    for (let k = 0; k < NX * NZ; k++){ const pl = rwPlane(pos[k*3], pos[k*3+2]); if (pl != null && pos[k*3+1] > pl - 3){ pos[k*3+1] = pl - 3; H[k] = pl - 3; } }
-    tg.attributes.position.needsUpdate = true; tg.computeVertexNormals();
+    const hG = (x, z) => { const pl = rwPlane(x, z); return pl == null ? hAt(x, z) : pl - 4; };   // callers add 4 for the wheels
 
     // ---------- labels (outside the scaled group, so they keep their shape) ----------
     const labels = [];
@@ -204,10 +204,10 @@
       D.ASP.slice().sort((p, q) => (q._label ? 1 : 0) - (p._label ? 1 : 0)).forEach(a => { if (!a._label) return; const key = a.name + (a.kind === 'B' ? '' : a.band); if (seen.has(key)) return; seen.add(key);
         const nm = a.kind === 'B' ? a.name : a.name + ' ' + a.band; label(nm, CSS[a.kind] || '#fff', a._label[0], a._label[2] + 60, a._label[1], .026, a.kind === 'B' ? 260000 : 90000); }); }
 
-    // ---------- runways of the two airports ----------
+    // ---------- runways of the two airports (v0.73: on the lifted runway plane, RWP) ----------
     (D.rws || []).forEach(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, w = Math.max(20, rw.widthFt / FT) / 2;
       const q = [[A[0] - uz * w, A[1] + ux * w], [B[0] - uz * w, B[1] + ux * w], [B[0] + uz * w, B[1] - ux * w], [A[0] + uz * w, A[1] - ux * w]];
-      const g = new THREE.BufferGeometry(), y = q.map(p => hAt(p[0], p[1]) + 4); g.setAttribute('position', new THREE.Float32BufferAttribute(q.flatMap((p, i) => [p[0], y[i], p[1]]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+      const R = RWP[D.rws.indexOf(rw)], g = new THREE.BufferGeometry(), y = R.cor.slice(); g.setAttribute('position', new THREE.Float32BufferAttribute(q.flatMap((p, i) => [p[0], y[i], p[1]]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
       world.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x3b3f45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 })));
       // v0.56 (Wayne): white markings, stylized: dashed centerline (120 ft stripes, 80 ft gaps), edge stripes, threshold bars and piano keys
       const mk = [], quad = (a0, a1, c0, c1) => { const P4 = [[a0, c0], [a1, c0], [a1, c1], [a0, c1]].map(([al, cr]) => { const x = A[0] + ux * al - uz * cr, z = A[1] + uz * al + ux * cr, t = al / L, v = (w - cr) / (2 * w);   // v0.70: on the runway's own plane (its 4 corners), not the terrain under each mark, which let marks sink below the surface
@@ -1046,7 +1046,7 @@
       while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Q[m].t <= t) lo = m; else hi = m; }
       const a = Q[lo], b = Q[hi], f = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0, l = k => a[k] + (b[k] - a[k]) * f;
       let dh = b.h - a.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-      return { i: lo, x: l('x'), z: l('z'), alt: l('alt'), altFt: l('altFt'), y: Y(Math.max(l('alt'), hAt(l('x'), l('z')) + 4)) + 1.5, h: a.h + dh * f, bank: l('bank'), pitch: l('pitch'), v: l('v'), vs: l('vs'), gnd: l('gnd'), s: l('s'), gam: l('gam'), leg: a.leg, ph: a.ph };
+      return { i: lo, x: l('x'), z: l('z'), alt: l('alt'), altFt: l('altFt'), y: Y(Math.max(l('alt'), hG(l('x'), l('z')) + 4)) + 1.5, h: a.h + dh * f, bank: l('bank'), pitch: l('pitch'), v: l('v'), vs: l('vs'), gnd: l('gnd'), s: l('s'), gam: l('gam'), leg: a.leg, ph: a.ph };
     }
     const insideAt = s => (D.cross ? D.cross.ins : []).filter(I => s >= I.s0 && s <= I.s1);
     const nextIn = s => (D.cross ? D.cross.ins : []).find(I => I.s0 > s);
