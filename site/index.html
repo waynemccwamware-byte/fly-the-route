@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.78 (10-Dec-2026, Wayne): Canada: airspace (Class B/C/D, Restricted, Prohibited) and airports/navaids missing from the FAA data, from openAIP's daily export files via netlify/functions/openaip.js; Mexican airports, points and airspace that the FAA data has near the border are used; caution box for both. -->
 <!-- v0.77 (10-Dec-2026, Wayne): airways in the route, as ForeFlight writes them (VNY V186 PDZ; V, T, J and Q routes): flown along the FAA ADDS ATS_Route line, with its named points added in between (shown "· V186"). -->
 <!-- v0.76 (10-Dec-2026, Wayne, from AC 150/5340-1M Fig. A-1): runway numbers 40 ft past the threshold stripes, 60 ft characters with a 20 ft gap between the numerals and the L/C/R letter, centerline from 40 ft past the numerals. -->
 <!-- v0.75 (10-Dec-2026, Wayne): runway centerline starts past the runway numbers (between the designation markings, AC 150/5340-1M para 2.4); the see-through course tube fades out near the ground (below ~400 ft AGL). -->
@@ -273,6 +274,9 @@
   .btn.fly{ font-weight:600; font-size:14px; padding:10px 20px; color:#1a1200; background:var(--amber); border-color:var(--amber); }
   .btn.fly:hover{ color:#1a1200; background:#ffbd45; }
   /* v0.71 (Wayne): once a route is shown, a pulsing amber ring says Fly the route is the next step (like Mexican Airstrips' nudge); gone after the first tap */
+  /* v0.78 (Wayne): caution box when the route or its airspace leaves the US */
+  .intl-note{ margin-top:8px; padding:8px 11px; border:1px solid rgba(245,166,35,.55); background:rgba(245,166,35,.09); border-radius:7px; font-size:12.5px; line-height:1.45; color:var(--text-secondary, #c9ced6); }
+  .intl-note b{ color:var(--amber); } .intl-note p{ margin:0 0 5px; } .intl-note p:last-child{ margin:0; }
   .btn.fly.nudge{ animation:flyNudge 1.4s ease-in-out infinite; }
   @keyframes flyNudge{ 0%,100%{ box-shadow:0 0 0 0 rgba(245,166,35,0); } 50%{ box-shadow:0 0 0 6px rgba(245,166,35,.45), 0 0 18px 4px rgba(245,166,35,.35); } }
   @media (prefers-reduced-motion:reduce){ .btn.fly.nudge{ animation:none; box-shadow:0 0 0 4px rgba(245,166,35,.45); } }
@@ -507,7 +511,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.77 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.78 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -516,7 +520,7 @@
       <div class="step-num">1</div>
       <div class="step-body">
         <h2>Route</h2>
-        <p class="hint">Departure airport, fixes, arrival airport, as in a flight plan; airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
+        <p class="hint">Departure airport, fixes, arrival airport, as in a flight plan (US; Canada and the Mexican border area with cautions); airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
         <div class="rbox"><input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" value="KSBA HENER/F055 VNY SMO SLI KSNA"><button type="button" id="clr" class="clr" title="Clear the route" aria-label="Clear the route">✕</button></div>
         <div class="row">
           <label>Initial altitude (ft)<input id="initFt" class="fld num" inputmode="numeric" value="3500"></label>
@@ -532,6 +536,7 @@
         </div>
         <div class="wps" id="wps"></div>
         <div class="status" id="status"></div>
+        <div class="intl-note" id="intl" hidden></div>
       </div>
     </section>
 
@@ -564,7 +569,7 @@
     </section>
   </div>
 
-  <p class="fine">Data: route fixes, runways, Class B / C / D airspace and the Prohibited and Restricted areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. 3-D buildings near the airports (all within 1.5 NM; the larger ones out to 5 NM): FEMA <a href="https://gis-fema.hub.arcgis.com/pages/usa-structures" target="_blank" rel="noopener">USA Structures</a> (FEMA / Oak Ridge National Laboratory, public domain); measured heights where FEMA has them (lighter), otherwise stylized by building use (darker). Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited and Restricted areas blue hatched.</p>
+  <p class="fine">Data: route fixes, runways, Class B / C / D airspace and the Prohibited and Restricted areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Canada: airspace, and airports and navaids the FAA doesn't list, from <a href="https://www.openaip.net" target="_blank" rel="noopener">openAIP</a> (daily export files; community data, CC BY-NC 4.0). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. 3-D buildings near the airports (all within 1.5 NM; the larger ones out to 5 NM): FEMA <a href="https://gis-fema.hub.arcgis.com/pages/usa-structures" target="_blank" rel="noopener">USA Structures</a> (FEMA / Oak Ridge National Laboratory, public domain); measured heights where FEMA has them (lighter), otherwise stylized by building use (darker). Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited and Restricted areas blue hatched.</p>
 
   <!-- GGP-FOOTER START v1.19 · 10-Dec-2026 · shared footer, App Conventions §5a · master: Control Panel repo tools/ggp-footer -->
 <footer class="ggp-footer" data-ggp-app="Fly the Route — thru 3D Airspace">
@@ -618,7 +623,7 @@
   function endFor(k, es, def){ const v = $(k).value, hit = v && es.find(e => e.id === v); return { e: hit || def }; }
   // v0.4: clear the route (the aircraft numbers stay)
   $('clr').addEventListener('click', () => { $('route').value = ''; $('clr').hidden = true; save(); G = null; obsTok++; Route3D.close();
-    $('map3d').hidden = true; $('map').hidden = false; $('step2').hidden = true; $('wps').innerHTML = ''; status('');
+    $('map3d').hidden = true; $('map').hidden = false; $('step2').hidden = true; $('wps').innerHTML = ''; status(''); $('intl').hidden = true;
     ['depRwy', 'arrRwy'].forEach(k => { $(k).innerHTML = '<option value="">Auto</option>'; RWL[k] = null; }); $('route').focus(); });
   $('clr').hidden = !$('route').value;
   $('route').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
@@ -645,7 +650,7 @@
       const wps = await RC.resolve(toks);
       $('wps').innerHTML = wps.map(w => w.bad ? `<span class="bad">${esc(w.id)}: ${esc(w.why || 'not understood')}</span>`
         : `<span title="${esc(w.name || '')}"><b>${esc(w.id)}</b> ${w.kind === 'apt' ? 'airport' : w.kind === 'nav' ? esc((w.cls || 'navaid').replace(/^[A-Z]-/, '')) : 'fix'}${w.awy ? ' · ' + esc(w.awy) : ''}${w.altFt ? ' → ' + fmt(w.altFt) + "'" : ''}</span>`).join('');
-      if (wps.some(w => w.bad)){ status('Some of the route wasn\'t found in the FAA data (see above). US airports, navaids and fixes only for now.', 'warn'); return; }
+      if (wps.some(w => w.bad)){ status('Some of the route wasn\'t found in the FAA data (see above). US airports, navaids and fixes, the Canadian and Mexican ones the FAA lists near the border, and Canadian airports and navaids from openAIP.', 'warn'); return; }
       if (wps[0].kind !== 'apt' || wps[wps.length - 1].kind !== 'apt'){ status('The route has to start and end at an airport.', 'warn'); return; }
       status('Loading runways, airspace and terrain…');
       const dep = wps[0], arr = wps[wps.length - 1];
@@ -656,7 +661,7 @@
       let tDone = 0, tN = 0;
       const [rwD, rwA, ASP, terr] = await Promise.all([RC.runwaysCached(dep), RC.runwaysCached(arr), RC.airspace(bbox),
         RC.terrain(bbox, 10, (d, k) => { tDone = d; tN = k; status(`Loading runways, airspace and terrain… terrain ${d} of ${k}`); })]);
-      if (!rwD.length || !rwA.length){ status(`No runways found for ${!rwD.length ? dep.id : arr.id} in the FAA data.`, 'warn'); return; }
+      if (!rwD.length || !rwA.length){ status(`No runways found for ${!rwD.length ? dep.id : arr.id} in the FAA or openAIP data.`, 'warn'); return; }
       const endsD = RC.ends(rwD), endsA = RC.ends(arr === dep ? rwD : rwA);
       const next = wps[1], prev = wps[wps.length - 2];
       const dDef = RC.pickEnd(endsD, RC.brg(dep.p, next.p)), aDef = RC.pickEnd(endsA, RC.brg(prev.p, arr.p));
@@ -668,10 +673,19 @@
       $('bfly').classList.add('nudge');   // v0.71: point at the next step
       const nB = new Set(ASP.filter(a => a.kind === 'B').map(a => a.name)).size, nC = new Set(ASP.filter(a => a.kind === 'C').map(a => a.name)).size, nD = new Set(ASP.filter(a => a.kind === 'D').map(a => a.name)).size, nRP = new Set(ASP.filter(a => a.kind === 'R' || a.kind === 'P').map(a => a.name)).size;
       status(`${''}${fmt(G.path.len / NM)} NM · ${fmtT(G.path.T)} at ${num('gs', 120)} kt · airspace within 12 NM of the route: ${nB} Class B, ${nC} Class C, ${nD} Class D, ${nRP} Prohibited / Restricted${terr.missing ? ` · ${terr.missing} terrain tiles missing` : ''}${RC.viaProxy() ? ' · FAA data via the app\'s server' : ''}`, 'ok');
+      showIntl(wps, ASP);
     } catch (err){
       status('Couldn\'t load the route: ' + esc(err && err.message || err), 'warn');
     } finally { $('go').disabled = false; }
   }
+  // v0.78 (Wayne): disclaimers when the route or the airspace drawn is in Canada or Mexico
+  function showIntl(wps, ASP){
+    const has = c => wps.some(w => w.country === c) || ASP.some(a => a.country === c), el = $('intl'), out = [];
+    if (has('CA') || ASP.oaipFailed) out.push(`<p><b>Canada:</b> ${ASP.oaipFailed ? 'openAIP couldn\'t be reached just now, so only the few Canadian areas the FAA keeps near the border are shown. ' : ''}Canadian airspace, and airports and navaids the FAA data doesn't have, come from <a href="https://www.openaip.net" target="_blank" rel="noopener">openAIP</a>: community-maintained, not official, refreshed daily${ASP.oaipUpdated ? ' (file of ' + esc(ddmmm(ASP.oaipUpdated)) + ')' : ''}. Canadian airspace classes and rules differ from the US (a Canadian Class C is not a US Class C). Runways from openAIP are placed approximately (through the airport reference point, at the published heading and length). Few Canadian fixes are available. Check the Designated Airspace Handbook, the Canada Flight Supplement and NOTAMs.</p>`);
+    if (has('MX')) out.push(`<p><b>Mexico:</b> Mexican airspace, airports and points shown are only those the FAA keeps in its data near the US border (for its own charts); not official Mexican data, and possibly incomplete or out of date. Away from the border no Mexican airspace is shown at all. Check the AIP de México (SENEAM) and NOTAMs.</p>`);
+    el.innerHTML = out.join(''); el.hidden = !out.length;
+  }
+  const ddmmm = t => { const d = new Date(t); return isNaN(d) ? '' : String(d.getUTCDate()).padStart(2, '0') + '-' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()] + '-' + d.getUTCFullYear(); };
   const fmtT = s => { const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); return (h ? h + ' h ' : '') + m + ' min'; };
 
   function recompute(){
