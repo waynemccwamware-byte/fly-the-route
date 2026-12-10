@@ -178,16 +178,16 @@
   /* v0.64 (Wayne, iPhone) */
   .profnote{ margin:0 0 6px; } .profnote summary{ cursor:pointer; font-size:12px; color:#7fd6ee; } .profnote .sub{ margin-top:4px; }
   .v3-fbar .cyc{ display:none; }
-  .v3-fhud{ pointer-events:auto; cursor:pointer; }
-  .v3-fhud .v3-mini[hidden]{ display:none; }
+  .map3d .v3-fhud{ pointer-events:auto; cursor:pointer; }
+  .map3d .v3-fhud .v3-mini[hidden]{ display:none; }
   @media (pointer:coarse) and (max-height:520px){   /* phone, landscape: readout and inset map a third smaller */
-    .v3-fhud{ font-size:9.5px; line-height:1.4; padding:4px 7px; top:40px; }
+    .map3d .v3-fhud{ font-size:9.5px; line-height:1.4; padding:4px 7px; top:40px; }
   }
   @media (pointer:coarse) and (max-width:560px){   /* phone, portrait */
     .map3d.flying:not(.big){ height:85vh !important; height:85svh !important; }
-    .v3-fhud{ left:58px; right:8px; top:40px; max-width:none; display:flex; gap:6px; align-items:flex-start; justify-content:space-between; font-size:9.5px; line-height:1.4; padding:4px 6px; }
-    .v3-fhud .v3-fh-t{ flex:1; min-width:0; }
-    .v3-fhud .v3-mini{ flex:none; margin:0; }
+    .map3d .v3-fhud{ left:58px; right:8px; top:40px; max-width:none; display:flex; gap:6px; align-items:flex-start; justify-content:space-between; font-size:9.5px; line-height:1.4; padding:4px 6px; }
+    .map3d .v3-fhud .v3-fh-t{ flex:1; min-width:0; }
+    .map3d .v3-fhud .v3-mini{ flex:none; margin:0; }
     .v3-fbar .v3-grp.rates, .v3-fbar .v3-grp.cams{ display:none; }
     .v3-fbar .cyc{ display:inline-flex; align-items:center; }
   }
