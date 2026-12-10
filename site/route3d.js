@@ -118,9 +118,21 @@
     tg.computeVertexNormals();
     const tex = new THREE.CanvasTexture(img.cv); tex.anisotropy = aniso;
     world.add(new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ map: tex })));
-    const hAt = (x, z) => { const fi = (x - x0) / cell, fj = (z - z0) / cell; if (fi < 0 || fj < 0 || fi > NX - 1 || fj > NZ - 1) return 0;
+    const hAt0 = (x, z) => { const fi = (x - x0) / cell, fj = (z - z0) / cell; if (fi < 0 || fj < 0 || fi > NX - 1 || fj > NZ - 1) return 0;
       const i = Math.min(NX - 2, Math.floor(fi)), j = Math.min(NZ - 2, Math.floor(fj)), u = fi - i, v = fj - j;
       return H[j*NX+i]*(1-u)*(1-v) + H[j*NX+i+1]*u*(1-v) + H[(j+1)*NX+i]*(1-u)*v + H[(j+1)*NX+i+1]*u*v; };
+    // v0.73 (Wayne: terrain poked through the KSNA runway): each runway is a flat plane through the terrain at its 4 corners;
+    // within it (plus a 40 m apron) the ground is held at least 3 m below that plane, for the terrain, the airport imagery patches and the aircraft
+    const hRaw = hAt0, RWP = (D.rws || []).map(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, w = Math.max(20, rw.widthFt / FT) / 2;
+      const cor = [[0, w], [L, w], [L, -w], [0, -w]].map(([al, cr]) => hRaw(A[0] + ux * al - uz * cr, A[1] + uz * al + ux * cr));
+      return { A, L, ux, uz, w, cor }; });
+    const rwPlane = (x, z) => { for (const r of RWP){ const ex = x - r.A[0], ez = z - r.A[1], al = ex * r.ux + ez * r.uz, cr = -ex * r.uz + ez * r.ux, m = 40;
+        if (al < -m || al > r.L + m || Math.abs(cr) > r.w + m) continue;
+        const t = Math.min(1, Math.max(0, al / r.L)), v = Math.min(1, Math.max(0, (r.w - cr) / (2 * r.w)));
+        return (r.cor[0] * (1 - t) + r.cor[1] * t) * (1 - v) + (r.cor[3] * (1 - t) + r.cor[2] * t) * v; } return null; };
+    const hAt = (x, z) => { const h = hRaw(x, z), pl = rwPlane(x, z); return pl == null ? h : Math.min(h, pl - 3); };
+    for (let k = 0; k < NX * NZ; k++){ const pl = rwPlane(pos[k*3], pos[k*3+2]); if (pl != null && pos[k*3+1] > pl - 3){ pos[k*3+1] = pl - 3; H[k] = pl - 3; } }
+    tg.attributes.position.needsUpdate = true; tg.computeVertexNormals();
 
     // ---------- labels (outside the scaled group, so they keep their shape) ----------
     const labels = [];
@@ -208,7 +220,19 @@
         const n = 4, kw = (w - 3 * sw) / (n * 2); for (let k = 0; k < n; k++) [1, -1].forEach(sd => { const c0 = sd * (1.5 * sw + k * 2 * kw), c1 = c0 + sd * kw;   // piano keys
           const a0 = e + d * 6, a1 = e + d * (6 + 150 * FTm); quad(Math.min(a0, a1), Math.max(a0, a1), Math.min(c0, c1), Math.max(c0, c1)); }); });
       const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(mk, 3));
-      world.add(new THREE.Mesh(mg, new THREE.MeshBasicMaterial({ color: 0xf2f2ee, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -8 }))); });
+      world.add(new THREE.Mesh(mg, new THREE.MeshBasicMaterial({ color: 0xf2f2ee, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -8 })));
+      // v0.73 (Wayne): runway numbers past the piano keys, read from the approach; the L/C/R letter nearer the threshold, as painted
+      [[rw.idA, 0, 1], [rw.idB, L, -1]].forEach(([id, e, d]) => { if (!id) return; const m = String(id).match(/^0*(\d+)([LCR]?)$/i); if (!m) return;
+        const c = document.createElement('canvas'), two = !!m[2]; c.width = 256; c.height = two ? 512 : 300; const ctx = c.getContext('2d');
+        ctx.fillStyle = '#f2f2ee'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 230px "IBM Plex Sans", Arial, sans-serif';
+        ctx.fillText(m[1], 128, 150); if (two) ctx.fillText(m[2].toUpperCase(), 128, 390);
+        const tex = new THREE.CanvasTexture(c); tex.anisotropy = aniso;
+        const len = (two ? 120 : 60) * FTm * 1.25, wid = Math.min(2 * (w - 2 * sw), len * c.width / c.height), at = 6 + 150 * FTm + 15 + len / 2;
+        const g2 = new THREE.PlaneGeometry(wid, len); g2.rotateX(-Math.PI / 2); g2.rotateY(Math.atan2(-ux * d, -uz * d));
+        const x = A[0] + ux * (e + d * at), z = A[1] + uz * (e + d * at), t = (e + d * at) / L;
+        const yy = (y[0] * (1 - t) + y[1] * t + y[3] * (1 - t) + y[2] * t) / 2 + .6;
+        const mesh = new THREE.Mesh(g2, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8 }));
+        mesh.position.set(x, yy, z); world.add(mesh); }); });
 
     // ---------- v0.55 (Wayne): sharper imagery around the two airports ----------
     // Esri World Imagery at zoom 15 (~4 m a pixel at 34° N, against ~63 m at zoom 11) over about 4 NM around the departure runway
