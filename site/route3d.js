@@ -998,7 +998,7 @@
       if (!F.play && F.t >= path.T) F.t = 0; F.play = !F.play; sndInit(); syncBar(); return true; };
     // v0.53 (Wayne): drag the aircraft along the page's vertical profile; playback holds while dragging, then carries on
     my.seek = (sv, dragging) => { if (!F.on) return; let lo = 0, hi = Sm.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].s <= sv) lo = m; else hi = m; }
-      F.t = Sm[lo].t; F.drag = !!dragging; F.snap = true; };
+      F.t = Sm[lo].t; F.drag = !!dragging; F.snap = true; if (F.cam === 'chase' || F.cam === 'orbit') setCam(F.cam); };   // v0.57: a jump puts the camera back behind / around the aircraft
     // v0.55 (Wayne): pick an airspace layer on the page's profile: the aircraft moves to that point, paused, with that layer spotlighted;
     // pressing play goes back to following whatever is ahead
     my.pick = (a, sv) => { if (!panel.hidden) panel.hidden = true; if (!F.on){ flyStart(); F.play = false; }
