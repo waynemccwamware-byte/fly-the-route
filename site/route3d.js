@@ -59,7 +59,7 @@
   document.addEventListener('keyup', e => { if (S && S.alive && S.space) S.space(e, true); if (S && S.alive && S.keyA) S.keyA(e, true); });
 
   async function open(box, D){
-    const keepBig = big3; close(true);
+    const keepBig = big3, pend = S ? { wantFly: S.wantFly, wantPick: S.wantPick } : {}; close(true);   // v0.56: a rebuild (obstacles arriving) keeps a pending Fly / pick
     box.innerHTML = `<div class="v3-load">Loading 3-D…</div><div class="v3-cau"><b>Advisory only</b> · FAA airspace as published in ADDS · not for navigation</div>
       <div class="v3-ctl"><div class="v3-grp" role="group" aria-label="3-D view"><button data-v="route" aria-pressed="true">Route</button><button data-v="dep">Departure</button><button data-v="arr">Arrival</button></div>
       <div class="v3-grp" role="group" aria-label="Relief"><button data-ex="1" aria-pressed="true">1×</button><button data-ex="2" aria-pressed="false">2×</button><button data-ex="3" aria-pressed="false">3×</button></div></div>
@@ -68,7 +68,7 @@
     { const bb = box.querySelector('.v3-big'); bb.addEventListener('click', e => { e.stopPropagation(); setBig3(box, !big3); }); setBig3(box, keepBig);
       box.querySelector('.v3-flybtn').addEventListener('click', e => { e.stopPropagation(); flyPanel(); }); }
     const status = t => { const el = box.querySelector('.v3-load'); if (el){ el.hidden = !t; el.textContent = t || ''; } };
-    const my = S = { box, alive: true };
+    const my = S = { box, alive: true, wantFly: pend.wantFly, wantPick: pend.wantPick };
     try {
       status('Loading the 3-D library…'); await libs();
       const img = await imagery(D.bbox, D.imgZ || 11, (d, n) => my.alive && status(`Loading imagery… ${d} of ${n}`));
