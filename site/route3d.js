@@ -12,8 +12,9 @@
   const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/';
   const fmt = n => Math.round(n).toLocaleString('en-US'), r10 = n => Math.round(n / 10) * 10;
   // sectional-chart colours (the FAA prints inks, not web colours: these are close matches chosen to read on imagery)
-  const COL = { B: 0x2f6fd0, C: 0xc8389a, D: 0x2f6fd0, R: 0x2f6fd0, P: 0x2f6fd0 };
-  const CSS = { B: '#4a8ae8', C: '#e05ab4', D: '#4a8ae8', R: '#4a8ae8', P: '#4a8ae8' };
+  const COL = { B: 0x2f6fd0, C: 0xa8327f,   // v0.5: Class C the sectional's deeper magenta, apart from the active leg's hot magenta
+    D: 0x2f6fd0, R: 0x2f6fd0, P: 0x2f6fd0 };
+  const CSS = { B: '#4a8ae8', C: '#c9529b', D: '#4a8ae8', R: '#4a8ae8', P: '#4a8ae8' };
   // ForeFlight's route colours (Wayne, v0.2): flown legs amber/yellow, the active leg magenta, legs ahead cyan
   const RTE_CSS = { flown: '#ffc72c', active: '#ff2bd6', ahead: '#29c5f6' };
   let S = null;
@@ -53,8 +54,8 @@
     window.dispatchEvent(new Event('resize'));
   }
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && big3 && S && !e.defaultPrevented) setBig3(S.box, false); });
-  document.addEventListener('keydown', e => { if (S && S.alive && S.space) S.space(e, false); });   // Space = pause / resume while flying
-  document.addEventListener('keyup', e => { if (S && S.alive && S.space) S.space(e, true); });
+  document.addEventListener('keydown', e => { if (S && S.alive && S.space) S.space(e, false); if (S && S.alive && S.keyA) S.keyA(e, false); });   // Space = pause / resume while flying; A = Spotlight (held)
+  document.addEventListener('keyup', e => { if (S && S.alive && S.space) S.space(e, true); if (S && S.alive && S.keyA) S.keyA(e, true); });
 
   async function open(box, D){
     const keepBig = big3; close(true);
@@ -231,7 +232,22 @@
           FA.rings.forEach(rings => { const outer = rings[0];
             if (within && inR(x, z, outer) && !rings.slice(1).some(h => inR(x, z, h))) f = Math.min(f, .12);
             else { let d = 1e12; for (let i = 0; i < outer.length && d > 0; i++) d = Math.min(d, segD(x, z, outer[i], outer[(i + 1) % outer.length])); f = Math.min(f, .12 + .88 * Math.min(1, d / NM)); } }); }
-        if (Math.abs(f - FA.f) < .02) return; FA.f = f; FA.mats.forEach(([m, o]) => { m.opacity = o * (m === FA.mats[2][0] ? Math.max(.35, f) : f); }); });
+        FA.f = f; });
+    }
+    // v0.5: each frame: Spotlight (held) makes the airspace you're in / about to enter / skimming nearly solid and dims the rest;
+    // otherwise the fade above, with the airspace being entered (2 NM) or skimmed pulsing about once a second
+    let SPOT = false;
+    function applyAirspace(now, sv){
+      const flying = F.on && sv != null, tg = flying ? targetsAt(sv) : { spot: new Set(), pulse: new Map() }, pw = .5 + .5 * Math.sin(now / 1000 * 2 * Math.PI);
+      FADE.forEach(FA => { const [w, c, l] = FA.mats, nm = FA.a.name, hatched = FA.a.kind === 'R' || FA.a.kind === 'P';
+        if (flying && SPOT){ const on = tg.spot.has(nm);
+          w[0].opacity = on ? (hatched ? .95 : .45) : w[1] * .2; c[0].opacity = on ? .3 : 0; l[0].opacity = on ? 1 : .25; return; }
+        const f = flying ? FA.f : 1, pk = tg.pulse.get(nm);
+        w[0].opacity = w[1] * f + (pk ? Math.max(0, (pk === 'enter' ? .35 : .25) - w[1] * f) * pw : 0);
+        c[0].opacity = c[1] * f; l[0].opacity = l[1] * Math.max(.35, f) + (pk ? (1 - l[1]) * pw : 0); });
+      spotTag.hidden = !(flying && SPOT);
+      if (flying && SPOT){ const names = [...tg.spot]; const t = names.length ? names.map(n => { const a = D.ASP.find(q => q.name === n); return a ? `${n} · ${a.band}` : n; }).join('  |  ') : 'No airspace in or ahead within 3 NM';
+        if (spotTag.textContent !== t) spotTag.textContent = t; }
     }
 
     // leg colours: before flying the whole route is ahead (cyan); while flying, flown / active / ahead by leg
@@ -242,7 +258,15 @@
       if (leg === colLeg) return; colLeg = leg;
       const paint = (attr, sArr) => { const a = attr.array; for (let k = 0; k < sArr.length; k++){ const l = legAt(sArr[k]), c = leg < 0 ? C3.ahead : l < leg ? C3.flown : l === leg ? C3.active : C3.ahead; a[k*3] = c.r; a[k*3+1] = c.g; a[k*3+2] = c.b; } attr.needsUpdate = true; };
       paint(routeCol.tube.attributes.color, routeCol.tS); paint(routeCol.lg.attributes.color, routeCol.lS);
+      // v0.5 (magenta option A): the active leg solid hot magenta with a white edge, so it reads as a line even inside Class C
+      if (activeT){ activeT.forEach(m => { world.remove(m); m.geometry.dispose(); m.material.dispose(); }); activeT = null; }
+      if (leg >= 0){ const pts = []; Sm.forEach((p, i) => { if (p.leg === leg && (i % 3 === 0)) pts.push(new THREE.Vector3(p.x, p.alt + 6, p.z)); });
+        if (pts.length > 1){ const cv = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0), n = Math.min(1500, pts.length * 2);
+          const core = new THREE.Mesh(new THREE.TubeGeometry(cv, n, 26, 6, false), new THREE.MeshBasicMaterial({ color: RTE_CSS.active, transparent: true, opacity: .8, depthWrite: false }));
+          const edge = new THREE.Mesh(new THREE.TubeGeometry(cv, n, 40, 6, false), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .45, side: THREE.BackSide, depthWrite: false }));
+          core.renderOrder = 9; edge.renderOrder = 8; world.add(edge, core); activeT = [core, edge]; } }
     }
+    let activeT = null;
     colorRoute(-1);
 
     // ---------- v0.4: FAA obstacles near the path (posts from the ground to their top; red/white bands, as in Mexican Airstrips) ----------
@@ -493,6 +517,9 @@
     fhud.innerHTML = '<div class="v3-fh-t"></div><canvas class="v3-mini" width="10" height="10"></canvas>';
     const fhudT = fhud.querySelector('.v3-fh-t'), mini = fhud.querySelector('.v3-mini');
     const alertEl = document.createElement('div'); alertEl.className = 'v3-alert'; alertEl.hidden = true; box.appendChild(alertEl);
+    const spotTag = document.createElement('div'); spotTag.className = 'v3-spot'; spotTag.hidden = true; box.appendChild(spotTag);
+    const strip = document.createElement('canvas'); strip.className = 'v3-prof'; strip.hidden = true; box.appendChild(strip);
+    let stripOn = (() => { try { return localStorage.getItem('ftrStrip') !== 'off'; } catch (e){ return true; } })();
     const fmtT = s => { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), q = Math.floor(s % 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(q).padStart(2, '0'); };
     const PH = { takeoff: 'takeoff', climb: 'climb', cruise: 'cruise', descent: 'descent', final: 'final', landing: 'landing' };
     const RATES = [0, 1, 4, 16, 64], rateTxt = r => r ? r + '×' : 'Auto';
@@ -508,11 +535,21 @@
       if (last){ last.s1 = Math.max(last.s1, I.s1); } else ENTRIES.push({ name: I.a.name, kind: I.a.kind, band: I.a.band, s0: I.s0, s1: I.s1 }); });
     // obstacles less than 500 ft below the path (or above it), away from the runways (inside 1 NM of the thresholds everything is close)
     const CLOSE = (D.obs || []).filter(o => o.clr < 500 && !o.term);
+    // v0.5: skims (outside, but within 300 ft of a floor / ceiling or 0.5 NM beside)
+    const SKIMS = (D.skims || []);
+    const insideNames = sv => new Set((D.cross ? D.cross.ins : []).filter(I => sv >= I.s0 && sv <= I.s1).map(I => I.a.name));
+    function targetsAt(sv){
+      const spot = insideNames(sv), pulse = new Map();
+      ENTRIES.forEach(e => { if (sv >= e.s0 - 3 * NM && sv < e.s0) spot.add(e.name); if (sv >= e.s0 - 2 * NM && sv < e.s0 + .3 * NM) pulse.set(e.name, 'enter'); });
+      SKIMS.forEach(k => { if (sv >= k.s0 - NM && sv <= k.s1 + .3 * NM){ spot.add(k.a.name); if (!pulse.has(k.a.name)) pulse.set(k.a.name, 'skim'); } });
+      return { spot, pulse };
+    }
     function autoRate(sv){
       if (sv < s400 || sv >= sLast400) return 1;
       if (sv >= path.sFF - 5 * NM) return 4;
       if (ENTRIES.some(e => sv >= e.s0 - 2 * NM && sv <= e.s0 + NM && e.s0 > s400)) return 4;
       if (CLOSE.some(o => sv >= o.s - NM && sv <= o.s + .3 * NM)) return 4;
+      if (SKIMS.some(k => sv >= k.s0 - NM && sv <= k.s1 + .3 * NM)) return 4;
       return 16;
     }
     // play time at Auto, for the panel's note
@@ -520,6 +557,9 @@
     function bannerFor(sv){
       const ob = CLOSE.find(o => sv >= o.s - NM && sv < o.s + .2 * NM);
       if (ob) return { e: { kind: 'OBS' }, obs: true, txt: `${ob.type[0] + ob.type.slice(1).toLowerCase()} ${fmt(ob.amsl)}' MSL, ${ob.clr < 0 ? 'ABOVE the path by ' + fmt(-ob.clr) + ' ft' : fmt(r10(ob.clr)) + ' ft below the path'}${sv < ob.s ? ', in ' + ((ob.s - sv) / NM).toFixed(1) + ' NM' : ''}` };
+      const sk = SKIMS.find(k => sv >= k.s0 - NM && sv <= k.s1 + .3 * NM);
+      if (sk){ const nm = sk.a.name, kt = sk.kind === 'below' ? `${fmt(r10(sk.min))} ft below ${nm} (floor ${fmt(sk.lim)})` : sk.kind === 'above' ? `${fmt(r10(sk.min))} ft above ${nm} (ceiling ${fmt(sk.lim)})` : `${sk.min.toFixed(1)} NM beside ${nm} (${sk.a.band})`;
+        return { e: { kind: sk.a.kind }, txt: (sv < sk.s0 ? 'Close ahead: passing ' : 'Passing ') + kt }; }
       for (const e of ENTRIES){ if (e.s0 <= s400) continue;
         if (sv >= e.s0 - 2 * NM && sv < e.s0) return { e, txt: `Entering ${e.name}, ${e.band}, in ${((e.s0 - sv) / NM).toFixed(1)} NM` };
         if (sv >= e.s0 && sv < e.s0 + .4 * NM) return { e, txt: `Entering ${e.name}, ${e.band}` };
@@ -548,7 +588,7 @@
       return `<button type="button" class="pp" data-pp="1">❚❚</button><span class="v3-ft"></span><input type="range" min="0" max="1000" value="0" aria-label="Position along the route">
         <div class="v3-grp">${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
         <div class="v3-grp">${b('cam', 'chase', 'Chase')}${b('cam', 'orbit', 'Orbit')}${b('cam', 'pilot', 'Pilot')}</div>
-        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><button type="button" data-end="1">Exit</button>`;
+        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><button type="button" class="spotb" data-spot="1" title="Hold to spotlight the airspace you're in or nearing (or hold A)">Spotlight airspace</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-end="1">Exit</button>`;
     }
     function syncBar(){
       const pp = bar.querySelector('.pp'); if (!pp) return; pp.textContent = F.play ? '❚❚' : '▶';
@@ -565,6 +605,8 @@
       else if (q.dataset.cam) setCam(q.dataset.cam);
       else if (q.dataset.snd){ SND.on = !SND.on; try { localStorage.setItem('ftrFlySnd', SND.on ? 'on' : 'off'); } catch (e2){} sndInit(); }
       else if (q.dataset.end){ flyEnd(); return; }
+      else if (q.dataset.prof){ stripOn = !stripOn; try { localStorage.setItem('ftrStrip', stripOn ? 'on' : 'off'); } catch (e2){} strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn); q.setAttribute('aria-pressed', String(stripOn)); }
+      else if (q.dataset.spot) return;
       syncBar(); });
     bar.addEventListener('input', e => { if (e.target.type !== 'range') return; F.drag = true; F.t = e.target.value / 1000 * path.T; F.snap = true; });
     bar.addEventListener('change', e => { if (e.target.type === 'range') F.drag = false; });
@@ -626,12 +668,16 @@
       if (F.model){ scene.remove(F.model); }
       F.model = aircraft(FP.ac); scene.add(F.model);
       ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml();
+      strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn);
+      { const sb = bar.querySelector('[data-spot]'); const on = e => { e.preventDefault(); SPOT = true; sb.classList.add('on'); }, off = () => { SPOT = false; sb.classList.remove('on'); };
+        sb.addEventListener('pointerdown', on); ['pointerup', 'pointerleave', 'pointercancel'].forEach(k => sb.addEventListener(k, off)); sb.addEventListener('contextmenu', e => e.preventDefault()); }
       box.classList.add('flying'); setCam(F.cam || 'chase'); syncBar(); F.last = performance.now(); window.dispatchEvent(new Event('resize'));
     }
     function flyEnd(){
       if (!F.on) return; F.on = false; F.play = false; box.classList.remove('flying'); sndOff();
       if (F.model){ scene.remove(F.model); F.model.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); F.model = null; }
-      bar.hidden = true; fhud.hidden = true; alertEl.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1); fadeAirspace(false);
+      bar.hidden = true; fhud.hidden = true; alertEl.hidden = true; strip.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1); SPOT = false; applyAirspace(0, null);
+      window.dispatchEvent(new CustomEvent('ftr-fly', { detail: { on: false } }));
       controls.enabled = true; controls.autoRotate = false; controls.enablePan = true; controls.minDistance = 40; camera.fov = 50; camera.near = 5; camera.updateProjectionMatrix(); view('route');
     }
     function state(){
@@ -715,11 +761,35 @@
       fhudT.innerHTML = `<b>${esc(leg.from)} → ${esc(leg.to)}</b> · ${PH[s.ph] || s.ph}<br>GS ${Math.round(s.v / KT)} kt · VS ${s.vs > -40 && s.vs < 40 ? 0 : fmt(r10(s.vs))} fpm<br>${fmt(r10(s.altFt))}' MSL · ${fmt(r10(Math.max(0, agl)))}' AGL<br>${asTxt}`;
       { const bn = bannerFor(s.s); alertEl.hidden = !bn; if (bn){ const t = bn.txt + (FP.rate ? '' : bn.leave ? '' : ' · slowed to 4×');
           if (alertEl.textContent !== t) alertEl.textContent = t; alertEl.style.borderColor = bn.obs ? '#ff5a4a' : (CSS[bn.e.kind] || '#4a8ae8'); alertEl.classList.toggle('leave', !!bn.leave); } }
-      if (now - F.miniT > 90){ F.miniT = now; drawMini(s); }
+      F.sNow = s.s;
+      if (now - F.miniT > 90){ F.miniT = now; drawMini(s); if (!strip.hidden) drawStrip(s); }
+      if (!F.evT || now - F.evT > 150){ F.evT = now; window.dispatchEvent(new CustomEvent('ftr-fly', { detail: { on: true, s: s.s, altFt: s.altFt, leg: s.leg } })); }
       syncBar();
     }
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const short = a => a.name.replace(/\bAIRPORT\b|\bINTERNATIONAL\b|\bMUNICIPAL\b|\bREGIONAL\b/g, '').replace(/\s+/g, ' ').trim();
+
+    // v0.5: in-flight profile strip, 10 NM behind to 10 NM ahead: terrain, airspace bands, obstacles, the path in leg colours, the aircraft
+    function drawStrip(st){
+      const dpr = Math.min(2, window.devicePixelRatio || 1), w = strip.clientWidth, h = strip.clientHeight; if (!w || !h) return;
+      if (strip.width !== w * dpr || strip.height !== h * dpr){ strip.width = w * dpr; strip.height = h * dpr; }
+      const c = strip.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+      const s0 = st.s - 10 * NM, s1 = st.s + 10 * NM, win = Sm.filter((p, i) => i % 2 === 0 && p.s >= s0 && p.s <= s1);
+      const top = Math.min(18000, Math.max(5000, Math.ceil((Math.max(...win.map(p => p.altFt), ...win.map(p => p.gnd * FT)) + 2500) / 1000) * 1000));
+      const L0 = 38, X = sv => L0 + (sv - s0) / (s1 - s0) * (w - L0 - 6), Yf = ft => h - 14 - Math.max(0, ft) / top * (h - 22);
+      c.fillStyle = 'rgba(10,12,16,.82)'; c.fillRect(0, 0, w, h);
+      c.font = '10px "IBM Plex Mono", monospace'; c.fillStyle = '#8b93a1'; c.textAlign = 'right'; c.textBaseline = 'middle';
+      for (let a = 0; a <= top; a += top > 10000 ? 4000 : 2000){ const y = Yf(a); c.strokeStyle = 'rgba(139,147,161,.15)'; c.beginPath(); c.moveTo(L0, y); c.lineTo(w - 6, y); c.stroke(); c.fillText(a ? (a / 1000) + 'k' : '0', L0 - 4, y); }
+      (D.cross ? D.cross.lat : []).forEach(Lr => { const pts = Lr.pts.filter(q => q.s >= s0 - 600 && q.s <= s1 + 600); if (pts.length < 2) return;
+        const lo = q => Math.max(q.gFt, Math.min(top, q.lo)), hi = q => Math.min(top, q.hi), k = Lr.a.kind;
+        c.beginPath(); pts.forEach((q, i) => i ? c.lineTo(X(q.s), Yf(hi(q))) : c.moveTo(X(q.s), Yf(hi(q)))); for (let i = pts.length - 1; i >= 0; i--) c.lineTo(X(pts[i].s), Yf(lo(pts[i]))); c.closePath();
+        c.fillStyle = k === 'C' ? 'rgba(168,50,127,.28)' : 'rgba(47,111,208,.22)'; c.fill(); c.strokeStyle = CSS[k]; c.lineWidth = 1.2; c.setLineDash(k === 'D' ? [5, 3] : []); c.stroke(); c.setLineDash([]); });
+      c.beginPath(); c.moveTo(X(s0), Yf(0)); win.forEach(p => c.lineTo(X(p.s), Yf(p.gnd * FT))); c.lineTo(X(s1), Yf(0)); c.closePath(); c.fillStyle = '#5a4630'; c.fill();
+      (D.obs || []).forEach(o => { if (o.s < s0 || o.s > s1) return; const cl = o.clr < 500 && !o.term; c.strokeStyle = cl ? '#ff5a4a' : 'rgba(220,225,232,.6)'; c.lineWidth = cl ? 2 : 1; c.beginPath(); c.moveTo(X(o.s), Yf(o.amsl - o.agl)); c.lineTo(X(o.s), Yf(o.amsl)); c.stroke(); });
+      c.lineWidth = 2.4; let cur = null; win.forEach(p => { const col = p.leg < st.leg ? RTE_CSS.flown : p.leg === st.leg ? RTE_CSS.active : RTE_CSS.ahead; if (col !== cur){ if (cur){ c.lineTo(X(p.s), Yf(p.altFt)); c.stroke(); } cur = col; c.strokeStyle = col; c.beginPath(); c.moveTo(X(p.s), Yf(p.altFt)); } else c.lineTo(X(p.s), Yf(p.altFt)); }); if (cur) c.stroke();
+      const ax = X(st.s), ay = Yf(st.altFt); c.fillStyle = '#ffd200'; c.strokeStyle = '#0b0f14'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(ax + 9, ay); c.lineTo(ax - 6, ay - 6); c.lineTo(ax - 3, ay); c.lineTo(ax - 6, ay + 6); c.closePath(); c.stroke(); c.fill();
+      c.fillStyle = '#8b93a1'; c.textAlign = 'left'; c.textBaseline = 'bottom'; c.fillText('−10 NM', L0 + 2, h - 1); c.textAlign = 'right'; c.fillText('+10 NM', w - 6, h - 1);
+    }
 
     // north-up inset map, 10 NM around the aircraft: airspace in chart colours, the route dashed, the track flown solid
     function drawMini(s){
@@ -758,6 +828,8 @@
       el.addEventListener('pointerdown', e => { t0 = F.on ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
       el.addEventListener('pointerup', e => { if (!t0 || !F.on) return; const moved = Math.hypot(e.clientX - t0.x, e.clientY - t0.y), dt = performance.now() - t0.t; t0 = null;
         if (moved < 8 && dt < 350){ if (!F.play && F.t >= path.T) F.t = 0; F.play = !F.play; sndInit(); syncBar(); } }); }
+    my.keyA = (e, up) => { if (!F.on || (e.key !== 'a' && e.key !== 'A') || e.ctrlKey || e.metaKey || e.altKey) return; const t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      SPOT = !up; const sb = bar.querySelector('[data-spot]'); if (sb) sb.classList.toggle('on', SPOT); };
     my.space = (e, up) => { if (!F.on || !panel.hidden || e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey) return false;
       const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'range')) return false;
       e.preventDefault(); if (up || e.repeat) return true;
@@ -772,6 +844,7 @@
       labels.forEach(L => { L.s.visible = camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1); });
       if (obsPosts.length && !(++obsTick % 6)) obsPosts.forEach(m => { const d = camera.position.distanceTo(m.position), w = Math.max(3, Math.min(120, d * .004)); m.scale.x = m.scale.z = w; });
       if (F.on && !(obsTick % 9)) fadeAirspace(true);
+      if (F.on) applyAirspace(now || performance.now(), F.sNow);
       hud.textContent = `eye ${fmt(camera.position.y / EX * FT)}' MSL`;
       { const dir = new THREE.Vector3(); camera.getWorldDirection(dir); north.style.transform = `rotate(${(-Math.atan2(dir.x, -dir.z)) * 180 / Math.PI}deg)`; }
       renderer.render(scene, camera); raf = requestAnimationFrame(loop); };

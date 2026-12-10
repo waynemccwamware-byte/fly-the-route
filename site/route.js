@@ -350,8 +350,37 @@
       if (L) lat.push(L); if (I) ins.push(I);
     });
     ins.sort((x, y) => x.s0 - y.s0);
-    // per-sample "inside" list for the 3-D readout (index into S by every step)
-    return { lat, ins, step };
+    // v0.5 (Wayne: "help me find out where I might risk penetrating airspace"): skims — where the path stays out of an airspace
+    // but comes close: within 300 ft below its floor or above its ceiling while under / over it, or within 0.5 NM beside it at an
+    // altitude inside its limits. Not in the departure climb below 400 ft AGL or after the threshold, and not within 1 NM of where
+    // the path actually enters that airspace (there the entry itself is the alert).
+    const VM = 300, HM = .5 * NM, P = path.P, s400 = (S.find(p => p.s > path.sLO && p.altFt - S[0].altFt >= 400) || S[0]).s;
+    const segD = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L)); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); };
+    const skims = [];
+    near.forEach(a => {
+      const rings = a.polys.map(pl => pl[0].map(q => P.toXZ(q))), entries = ins.filter(I => I.a.name === a.name);
+      let cur = null;
+      const flush = () => { if (cur){ skims.push(cur); cur = null; } };
+      for (let i = 0; i < S.length; i += step){ const p = S[i];
+        if (p.s < s400 || p.s > path.sThr || entries.some(I => p.s > I.s0 - NM && p.s < I.s1 + NM)){ flush(); continue; }
+        const pt = [p.lat, p.lon], inside = inAs(pt, a), gFt = p.gnd * FT, b = band(a, gFt);
+        let kind = null, gap = 0;
+        if (inside){
+          if (a.floor.ref !== 'SFC' && p.altFt <= b.lo && b.lo - p.altFt <= VM){ kind = 'below'; gap = b.lo - p.altFt; }
+          else if (!a.ceil.unl && p.altFt > b.hi && p.altFt - b.hi <= VM){ kind = 'above'; gap = p.altFt - b.hi; }
+        } else if (p.altFt > b.lo && p.altFt <= b.hi){
+          let d = 1e12; rings.forEach(r => { for (let k = 0; k < r.length - 1 && d > 0; k++) d = Math.min(d, segD(p.x, p.z, r[k], r[k + 1])); });
+          if (d <= HM){ kind = 'beside'; gap = d / NM; }
+        }
+        if (!kind || (cur && cur.kind !== kind)) flush();
+        if (kind){ if (!cur) cur = { a, kind, s0: p.s, s1: p.s, min: gap, at: p.altFt, lim: kind === 'below' ? b.lo : kind === 'above' ? b.hi : null };
+          cur.s1 = p.s; if (gap < cur.min){ cur.min = gap; cur.at = p.altFt; } }
+      }
+      flush();
+    });
+    // the same airspace name skimmed in pieces close together (a shelf edge zig-zag): keep the pieces, the table merges by name
+    skims.sort((x, y) => x.s0 - y.s0);
+    return { lat, ins, step, skims };
   }
 
   window.RC = { airport, runwaysCached, obstacles, NM, FT, KT, G0, rad, deg, proj, distM, brg, angDiff, parseRoute, resolve, runways, ends, pickEnd, airspace, inAs, band, lim, limTxt, terrain, terrainTile, merc, pool, tileRange, buildPath, crossings, viaProxy: () => viaProxy };
