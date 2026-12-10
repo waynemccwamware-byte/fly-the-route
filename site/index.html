@@ -392,7 +392,7 @@
   }
   function drawObs(){
     const O = G.obs, close = O.filter(o => o.clr < 500 && !o.term), nT = O.filter(o => o.term).length;
-    const head = `${O.length} obstacle${O.length === 1 ? '' : 's'} within 1 NM of the path (0.5 NM near the runways) reach within 1,000 ft of the planned altitude; ${close.length ? `<b style="color:#ff8a75">${close.length} en route within 500 ft</b>` : 'none en route within 500 ft'}.${nT ? ` ${nT} near the runways (within 0.3 NM and 200 ft of the takeoff or landing path) are drawn but not counted.` : ''}`;
+    const head = `${O.length} obstacle${O.length === 1 ? '' : 's'} within 1 NM of the path (0.5 NM near the runways) reach within 1,000 ft of the planned altitude; ${close.length ? `<b style="color:#ff8a75">${close.length} en route within 500 ft</b>` : 'none en route within 500 ft'}.${nT ? ` ${nT} in the departure climb below 1,000 ft or on the 3 NM final (within 0.3 NM and 200 ft of the path there) are drawn but not counted.` : ''}`;
     $('obsList').innerHTML = `<p class="sub">${head}</p>` + (close.length ? `<table class="asp"><thead><tr><th></th><th>Obstacle</th><th>Top (ft MSL)</th><th>Height (ft AGL)</th><th>Along the route</th><th>Below the path</th></tr></thead><tbody>${close.map(o =>
       `<tr><td><i class="obs-k"></i></td><td>${esc(o.type)}${o.verified === 'U' ? ' <span style="color:var(--text-muted)">(unverified)</span>' : ''}</td><td class="num">${fmt(o.amsl)}</td><td class="num">${fmt(o.agl)}</td><td class="num">${(o.s / NM).toFixed(1)} NM · ${o.latNM.toFixed(1)} NM off</td><td class="num" style="color:${o.clr < 0 ? '#ff5a4a' : '#ff8a75'}">${o.clr < 0 ? 'above by ' + fmt(-o.clr) : fmt(o.clr)} ft</td></tr>`).join('')}</tbody></table>` : '');
   }

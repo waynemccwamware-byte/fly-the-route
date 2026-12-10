@@ -507,7 +507,7 @@
     (D.cross ? D.cross.ins : []).slice().sort((a, b) => a.s0 - b.s0).forEach(I => { const last = ENTRIES.find(e => e.name === I.a.name && I.s0 - e.s1 < NM);
       if (last){ last.s1 = Math.max(last.s1, I.s1); } else ENTRIES.push({ name: I.a.name, kind: I.a.kind, band: I.a.band, s0: I.s0, s1: I.s1 }); });
     // obstacles less than 500 ft below the path (or above it), away from the runways (inside 1 NM of the thresholds everything is close)
-    const CLOSE = (D.obs || []).filter(o => o.clr < 500 && o.s > s400 && o.s < path.sThr - NM);
+    const CLOSE = (D.obs || []).filter(o => o.clr < 500 && !o.term);
     function autoRate(sv){
       if (sv < s400 || sv >= sLast400) return 1;
       if (sv >= path.sFF - 5 * NM) return 4;
