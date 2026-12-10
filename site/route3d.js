@@ -215,8 +215,9 @@
         [0, 1, 2, 0, 2, 3].forEach(i => mk.push(...P4[i])); };
       const sw = Math.max(1.2, w * .06), FTm = .3048;
       // v0.75 (Wayne): the centerline runs between the two designation markings (AC 150/5340-1M para 2.4: "spaced between the runway landing
-      // designation markings", Fig. A-1), from 40 ft past each one's far edge; designation = 60 ft numerals, a second 60 ft row for L/C/R
-      const dLen = id => (/[LCR]$/i.test(String(id || '')) ? 120 : 60) * FTm * 1.25, dAt = 6 + 150 * FTm + 15;
+      // designation markings", Fig. A-1), from 40 ft past each one's far edge. v0.76 (Wayne, from Fig. A-1): threshold stripes 150 ft,
+      // 40 ft gap, then the L/C/R letter (60 ft), 20 ft gap, the numerals (60 ft), 40 ft gap, first centerline stripe
+      const dLen = id => (/[LCR]$/i.test(String(id || '')) ? 140 : 60) * FTm, dAt = 6 + 150 * FTm + 40 * FTm;
       const c0 = dAt + dLen(rw.idA) + 40 * FTm, c1 = L - (dAt + dLen(rw.idB) + 40 * FTm);
       for (let a = c0; a + 120 * FTm <= c1; a += 200 * FTm) quad(a, a + 120 * FTm, -sw / 2, sw / 2);   // centerline
       quad(0, L, w - sw, w - sw * .2); quad(0, L, -w + sw * .2, -w + sw);   // edges
@@ -227,9 +228,12 @@
       world.add(new THREE.Mesh(mg, new THREE.MeshBasicMaterial({ color: 0xf2f2ee, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -8 })));
       // v0.73 (Wayne): runway numbers past the piano keys, read from the approach; the L/C/R letter nearer the threshold, as painted
       [[rw.idA, 0, 1], [rw.idB, L, -1]].forEach(([id, e, d]) => { if (!id) return; const m = String(id).match(/^0*(\d+)([LCR]?)$/i); if (!m) return;
-        const c = document.createElement('canvas'), two = !!m[2]; c.width = 256; c.height = two ? 512 : 300; const ctx = c.getContext('2d');
-        ctx.fillStyle = '#f2f2ee'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 230px "IBM Plex Sans", Arial, sans-serif';
-        ctx.fillText(m[1], 128, 150); if (two) ctx.fillText(m[2].toUpperCase(), 128, 390);
+        // canvas = the marking's footprint: 60 ft rows (numerals far, letter near the threshold) with the 20 ft gap between, glyphs filling each row
+        const c = document.createElement('canvas'), two = !!m[2], row = 220; c.width = 384; c.height = two ? Math.round(row * 140 / 60) : row; const ctx = c.getContext('2d');
+        ctx.fillStyle = '#f2f2ee'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.font = '700 300px "IBM Plex Sans", Arial, sans-serif';
+        const capFit = (txt, top) => { const mm = ctx.measureText(txt), hh = (mm.actualBoundingBoxAscent || 215) + (mm.actualBoundingBoxDescent || 0);
+          ctx.save(); ctx.translate(192, top); ctx.scale(Math.min(1, 360 / mm.width), row / hh); ctx.fillText(txt, 0, mm.actualBoundingBoxAscent || 215); ctx.restore(); };
+        capFit(m[1], 0); if (two) capFit(m[2].toUpperCase(), c.height - row);
         const tex = new THREE.CanvasTexture(c); tex.anisotropy = aniso;
         const len = dLen(id), wid = Math.min(2 * (w - 2 * sw), len * c.width / c.height), at = dAt + len / 2;
         const g2 = new THREE.PlaneGeometry(wid, len); g2.rotateX(-Math.PI / 2); g2.rotateY(Math.atan2(-ux * d, -uz * d));
