@@ -629,14 +629,15 @@
     // the aircraft, and you can rotate and zoom; it follows the aircraft and re-frames when the spotlight moves to the next airspace.
     // Off: back to the view you were in (Chase, Orbit or Pilot) at its normal distance.
     function spotFrame(keepDir){
-      const s = state(), names = [...targetsAt(s.s).spot]; let x0 = s.x, x1 = s.x, z0 = s.z, z1 = s.z;
-      FADE.forEach(FA => { if (!names.includes(FA.a.name)) return; FA.rings.forEach(R => R[0].forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); })); });
-      const half = Math.max(2.5 * NM, Math.hypot(x1 - x0, z1 - z0) / 2), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-      const d = half * 1.15 / Math.tan(rad(camera.fov) / 2);
+      // centred on the aircraft; out far enough to take in the spotlighted airspace near it (its points within 15 NM), 4–12 NM
+      const s = state(), names = [...targetsAt(s.s).spot]; let r = 4 * NM;
+      FADE.forEach(FA => { if (!names.includes(FA.a.name)) return; FA.rings.forEach(R => R[0].forEach(p => { const d = Math.hypot(p[0] - s.x, p[1] - s.z); if (d < 15 * NM) r = Math.max(r, d); })); });
+      r = Math.min(12 * NM, r);
+      const d = r * 1.1 / Math.tan(rad(camera.fov) / 2);
       let dir = V3(-Math.sin(s.h), 0, Math.cos(s.h));   // from behind the aircraft
       if (keepDir){ const o = camera.position.clone().sub(controls.target); o.y = 0; if (o.lengthSq() > 1) dir = o.normalize(); }
-      controls.target.set(cx, s.y, cz);
-      camera.position.set(cx + dir.x * d * .8, s.y + d * .6, cz + dir.z * d * .8);
+      controls.target.set(s.x, s.y, s.z);
+      camera.position.set(s.x + dir.x * d * .72, s.y + d * .7, s.z + dir.z * d * .72);
       F.spotKey = names.slice().sort().join('|'); F.prev = V3(s.x, s.y, s.z); controls.update();
     }
     function setSpot(on){
