@@ -10,7 +10,7 @@
   const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js';
   const ORBIT_URL = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js';
   const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/';
-  const OVERPASS = 'https://overpass-api.de/api/interpreter';   // v0.56: OpenStreetMap buildings (© OpenStreetMap contributors, ODbL)
+  const FEMA_BLD = 'https://services2.arcgis.com/FiaPA4ga0iQKduv3/ArcGIS/rest/services/USA_Structures_View/FeatureServer/0';   // v0.65: FEMA USA Structures (public domain)
   const fmt = n => Math.round(n).toLocaleString('en-US'), r10 = n => Math.round(n / 10) * 10;
   // sectional-chart colours (the FAA prints inks, not web colours: these are close matches chosen to read on imagery)
   const COL = { B: 0x2f6fd0, C: 0xa8327f,   // v0.5: Class C the sectional's deeper magenta, apart from the active leg's hot magenta
@@ -232,35 +232,40 @@
         const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade); else { mat.transparent = false; mat.needsUpdate = true; } }; fade(); }
     })();
 
-    // ---------- v0.56 (Wayne): stylized 3-D buildings around the two airports ----------
-    // OpenStreetMap building outlines within 1.5 NM of the departure runway and the arrival threshold, one Overpass query per airport
-    // (kept for this session). Height: the mapped height, else floors × 3.2 m + 1 m, else 6 m. A picture aid only: the FAA obstacles
-    // stay the source for clearance.
-    // v0.56: OFF for now. overpass-api.de answered "Your queries are permanently banned"; no other source is wired in yet (see README)
-    const BUILDINGS_ON = false;
+    // ---------- v0.65 (Wayne): 3-D buildings around the two airports, from FEMA's USA Structures ----------
+    // FEMA / ORNL building footprints (every US structure over 450 sq ft; public domain), within 1.5 NM of the departure runway and the
+    // arrival threshold, 2,000 a page, kept for this session. Height: FEMA's measured HEIGHT (metres) where it has one, otherwise
+    // stylized by the building's use. A picture aid only: the FAA obstacles stay the source for clearance.
     const BLD = new Map();
-    if (BUILDINGS_ON) (async () => {
+    const STYL = { Residential: 6, Commercial: 10, Industrial: 9, Government: 10, Education: 9, Assembly: 10, Agriculture: 5, 'Utility and Misc': 4 };
+    (async () => {
       const spots = [Sm[0], Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]];
       for (const c of spots){ if (!my.alive || !c) return;
         const dLat = 1.5 / 60, dLon = dLat / Math.cos(c.lat * Math.PI / 180), key = c.lat.toFixed(3) + ',' + c.lon.toFixed(3);
-        const q = `[out:json][timeout:25];way["building"](${(c.lat - dLat).toFixed(5)},${(c.lon - dLon).toFixed(5)},${(c.lat + dLat).toFixed(5)},${(c.lon + dLon).toFixed(5)});out tags geom;`;
-        let js = BLDCACHE.get(key);
-        if (!js){ try { const r = await fetch(OVERPASS, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) });
-            if (!r.ok) continue; js = await r.json(); BLDCACHE.set(key, js); } catch (e){ continue; } }
+        let feats = BLDCACHE.get(key);
+        if (!feats){ feats = [];
+          try { for (let off = 0; off < 40000; off += 2000){
+              const q = new URLSearchParams({ where: '1=1', geometry: `${(c.lon - dLon).toFixed(5)},${(c.lat - dLat).toFixed(5)},${(c.lon + dLon).toFixed(5)},${(c.lat + dLat).toFixed(5)}`,
+                geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'HEIGHT,OCC_CLS', outSR: '4326', geometryPrecision: '6',
+                resultOffset: String(off), resultRecordCount: '2000', f: 'geojson' });
+              const r = await fetch(FEMA_BLD + '/query?' + q); if (!r.ok) break; const j = await r.json(); if (!my.alive) return;
+              const f = j.features || []; feats.push(...f); if (f.length < 2000) break; }
+            BLDCACHE.set(key, feats); } catch (e){ if (!feats.length) continue; } }
         if (!my.alive) return;
-        const htOf = t => { let h = parseFloat(t.height); if (t.height && /'|ft/.test(t.height)) h *= .3048; if (!(h > 0)){ const lv = parseFloat(t['building:levels']); h = lv > 0 ? lv * 3.2 + 1 : 6; } return Math.min(h, 450); };
-        const pos = []; let n = 0;
-        for (const el of (js.elements || [])){ if (!el.geometry || el.geometry.length < 4 || n >= 40000) continue;
-          const pts = el.geometry.map(g => P.toXZ([g.lat, g.lon])); if (pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop(); if (pts.length < 3) continue;
-          const base = Math.min(...pts.map(p => hAt(p[0], p[1]))) - 1, top = base + 1 + htOf(el.tags || {}); n++;
-          for (let i = 0; i < pts.length; i++){ const a = pts[i], b = pts[(i + 1) % pts.length];
-            pos.push(a[0], base, a[1], b[0], base, b[1], b[0], top, b[1], a[0], base, a[1], b[0], top, b[1], a[0], top, a[1]); }
-          let tri; try { tri = THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), []); } catch (e){ tri = []; }
-          tri.forEach(t => t.forEach(k => pos.push(pts[k][0], top, pts[k][1]))); }
+        const pos = [], col = [], cM = new THREE.Color(0xe2ddd2), cS = new THREE.Color(0xb9b4aa); let n = 0, nH = 0;
+        for (const f of feats){ const g = f.geometry; if (!g) continue; const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+          const pr = f.properties || {}, hM = pr.HEIGHT > 0 ? Math.min(450, pr.HEIGHT) : null, ht = hM || STYL[pr.OCC_CLS] || 6, cc = hM ? cM : cS; if (hM) nH++;
+          for (const pl of polys){ const ring = pl[0]; if (!ring || ring.length < 4) continue;
+            const pts = ring.map(([lon, lat]) => P.toXZ([lat, lon])); if (pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop(); if (pts.length < 3) continue;
+            const base = Math.min(...pts.map(p => hAt(p[0], p[1]))) - 1, top = base + 1 + ht; n++;
+            for (let i = 0; i < pts.length; i++){ const a2 = pts[i], b3 = pts[(i + 1) % pts.length];
+              pos.push(a2[0], base, a2[1], b3[0], base, b3[1], b3[0], top, b3[1], a2[0], base, a2[1], b3[0], top, b3[1], a2[0], top, a2[1]); for (let k = 0; k < 6; k++) col.push(cc.r, cc.g, cc.b); }
+            let tri; try { tri = THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), []); } catch (e){ tri = []; }
+            tri.forEach(t => t.forEach(k => { pos.push(pts[k][0], top, pts[k][1]); col.push(cc.r, cc.g, cc.b); })); } }
         if (!pos.length) continue;
-        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-        const mat = new THREE.MeshLambertMaterial({ color: 0xd9d3c7, side: THREE.DoubleSide, transparent: true, opacity: 0 });
-        const mesh = new THREE.Mesh(g, mat); world.add(mesh); BLD.set(key, n);
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+        const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0 });
+        world.add(new THREE.Mesh(g, mat)); BLD.set(key, { n, nH });
         const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade); else { mat.transparent = false; mat.needsUpdate = true; } }; fade(); }
       my.buildings = [...BLD.values()];
     })();
