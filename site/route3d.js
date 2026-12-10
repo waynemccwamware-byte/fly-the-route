@@ -198,7 +198,8 @@
       const g = new THREE.BufferGeometry(), y = q.map(p => hAt(p[0], p[1]) + 4); g.setAttribute('position', new THREE.Float32BufferAttribute(q.flatMap((p, i) => [p[0], y[i], p[1]]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
       world.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x3b3f45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 })));
       // v0.56 (Wayne): white markings, stylized: dashed centerline (120 ft stripes, 80 ft gaps), edge stripes, threshold bars and piano keys
-      const mk = [], quad = (a0, a1, c0, c1) => { const P4 = [[a0, c0], [a1, c0], [a1, c1], [a0, c1]].map(([al, cr]) => { const x = A[0] + ux * al - uz * cr, z = A[1] + uz * al + ux * cr; return [x, hAt(x, z) + 4.6, z]; });
+      const mk = [], quad = (a0, a1, c0, c1) => { const P4 = [[a0, c0], [a1, c0], [a1, c1], [a0, c1]].map(([al, cr]) => { const x = A[0] + ux * al - uz * cr, z = A[1] + uz * al + ux * cr, t = al / L, v = (w - cr) / (2 * w);   // v0.70: on the runway's own plane (its 4 corners), not the terrain under each mark, which let marks sink below the surface
+          return [x, (y[0] * (1 - t) + y[1] * t) * (1 - v) + (y[3] * (1 - t) + y[2] * t) * v + .6, z]; });
         [0, 1, 2, 0, 2, 3].forEach(i => mk.push(...P4[i])); };
       const sw = Math.max(1.2, w * .06), FTm = .3048;
       for (let a = 150 * FTm; a < L - 150 * FTm - 120 * FTm; a += 200 * FTm) quad(a, a + 120 * FTm, -sw / 2, sw / 2);   // centerline
