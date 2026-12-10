@@ -226,10 +226,9 @@
   .v3-alert[hidden]{ display:none; }
   @media (max-width:600px){ .v3-alert{ bottom:118px; font-size:12px; } }
   /* v0.5: in-flight profile strip (above the play bar), Spotlight tag and button */
-  .v3-prof{ position:absolute; left:8px; right:8px; bottom:66px; height:96px; width:calc(100% - 16px); z-index:2; border-radius:8px; pointer-events:none; }
+  .map3d canvas.v3-prof{ position:absolute; left:8px; right:8px; bottom:66px; height:96px; width:calc(100% - 16px); z-index:2; border-radius:8px; pointer-events:none; }
   .v3-prof[hidden]{ display:none; }
-  .map3d.has-prof .v3-alert{ bottom:170px; }
-  @media (max-width:600px){ .v3-prof{ bottom:112px; height:78px; } .map3d.has-prof .v3-alert{ bottom:198px; } }
+  @media (max-width:600px){ .map3d canvas.v3-prof{ height:78px; } }
   .v3-spot{ position:absolute; left:50%; transform:translateX(-50%); top:44px; z-index:3; max-width:calc(100% - 140px); padding:6px 12px; border-radius:8px; background:#fff; color:#10141a; font:600 12.5px/1.35 'IBM Plex Sans', sans-serif; text-align:center; pointer-events:none; box-shadow:0 4px 14px rgba(0,0,0,.4); }
   .v3-spot[hidden]{ display:none; }
   .v3-fbar button.spotb{ color:#ffd27a; border-color:#7a5a1e; -webkit-user-select:none; user-select:none; touch-action:none; }
@@ -243,7 +242,7 @@
 <div class="rig">
   <div class="title-row">
     <h1>Fly the Route — Airspace in 3-D</h1>
-    <span class="ver mono">v0.5 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.51 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 

@@ -246,7 +246,7 @@
         w[0].opacity = w[1] * f + (pk ? Math.max(0, (pk === 'enter' ? .35 : .25) - w[1] * f) * pw : 0);
         c[0].opacity = c[1] * f; l[0].opacity = l[1] * Math.max(.35, f) + (pk ? (1 - l[1]) * pw : 0); });
       spotTag.hidden = !(flying && SPOT);
-      if (flying && SPOT){ const names = [...tg.spot]; const t = names.length ? names.map(n => { const a = D.ASP.find(q => q.name === n); return a ? `${n} · ${a.band}` : n; }).join('  |  ') : 'No airspace in or ahead within 3 NM';
+      if (flying && SPOT){ const names = [...tg.spot]; const t = names.length ? names.map(n => `${n} · ${tg.band.get(n) || ''}`).join('  |  ') : 'No airspace you are in or nearing within 3 NM';
         if (spotTag.textContent !== t) spotTag.textContent = t; }
     }
 
@@ -539,10 +539,11 @@
     const SKIMS = (D.skims || []);
     const insideNames = sv => new Set((D.cross ? D.cross.ins : []).filter(I => sv >= I.s0 && sv <= I.s1).map(I => I.a.name));
     function targetsAt(sv){
-      const spot = insideNames(sv), pulse = new Map();
-      ENTRIES.forEach(e => { if (sv >= e.s0 - 3 * NM && sv < e.s0) spot.add(e.name); if (sv >= e.s0 - 2 * NM && sv < e.s0 + .3 * NM) pulse.set(e.name, 'enter'); });
-      SKIMS.forEach(k => { if (sv >= k.s0 - NM && sv <= k.s1 + .3 * NM){ spot.add(k.a.name); if (!pulse.has(k.a.name)) pulse.set(k.a.name, 'skim'); } });
-      return { spot, pulse };
+      const spot = insideNames(sv), pulse = new Map(), band = new Map();
+      (D.cross ? D.cross.ins : []).forEach(I => { if (sv >= I.s0 && sv <= I.s1) band.set(I.a.name, 'in, ' + I.a.band); });
+      ENTRIES.forEach(e => { if (sv >= e.s0 - 3 * NM && sv < e.s0){ spot.add(e.name); if (!band.has(e.name)) band.set(e.name, `${e.band} ahead in ${((e.s0 - sv) / NM).toFixed(1)} NM`); } if (sv >= e.s0 - 2 * NM && sv < e.s0 + .3 * NM) pulse.set(e.name, 'enter'); });
+      SKIMS.forEach(k => { if (sv >= k.s0 - NM && sv <= k.s1 + .3 * NM){ spot.add(k.a.name); if (!band.has(k.a.name)) band.set(k.a.name, k.a.band + (k.kind === 'below' ? ', you pass under it' : k.kind === 'above' ? ', you pass over it' : ', you pass beside it')); if (!pulse.has(k.a.name)) pulse.set(k.a.name, 'skim'); } });
+      return { spot, pulse, band };
     }
     function autoRate(sv){
       if (sv < s400 || sv >= sLast400) return 1;
@@ -588,7 +589,7 @@
       return `<button type="button" class="pp" data-pp="1">❚❚</button><span class="v3-ft"></span><input type="range" min="0" max="1000" value="0" aria-label="Position along the route">
         <div class="v3-grp">${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
         <div class="v3-grp">${b('cam', 'chase', 'Chase')}${b('cam', 'orbit', 'Orbit')}${b('cam', 'pilot', 'Pilot')}</div>
-        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><button type="button" class="spotb" data-spot="1" title="Hold to spotlight the airspace you're in or nearing (or hold A)">Spotlight airspace</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-end="1">Exit</button>`;
+        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><button type="button" class="spotb" data-spot="1" title="Hold to spotlight the airspace you're in or nearing (or hold A)">Spotlight</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-end="1">Exit</button>`;
     }
     function syncBar(){
       const pp = bar.querySelector('.pp'); if (!pp) return; pp.textContent = F.play ? '❚❚' : '▶';
@@ -762,6 +763,7 @@
       { const bn = bannerFor(s.s); alertEl.hidden = !bn; if (bn){ const t = bn.txt + (FP.rate ? '' : bn.leave ? '' : ' · slowed to 4×');
           if (alertEl.textContent !== t) alertEl.textContent = t; alertEl.style.borderColor = bn.obs ? '#ff5a4a' : (CSS[bn.e.kind] || '#4a8ae8'); alertEl.classList.toggle('leave', !!bn.leave); } }
       F.sNow = s.s;
+      { const bh = bar.offsetHeight + 14; if (F.bh !== bh){ F.bh = bh; strip.style.bottom = bh + 'px'; } alertEl.style.bottom = (bh + (strip.hidden ? 0 : strip.offsetHeight + 8)) + 'px'; }
       if (now - F.miniT > 90){ F.miniT = now; drawMini(s); if (!strip.hidden) drawStrip(s); }
       if (!F.evT || now - F.evT > 150){ F.evT = now; window.dispatchEvent(new CustomEvent('ftr-fly', { detail: { on: true, s: s.s, altFt: s.altFt, leg: s.leg } })); }
       syncBar();
