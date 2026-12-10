@@ -214,7 +214,11 @@
           return [x, (y[0] * (1 - t) + y[1] * t) * (1 - v) + (y[3] * (1 - t) + y[2] * t) * v + .6, z]; });
         [0, 1, 2, 0, 2, 3].forEach(i => mk.push(...P4[i])); };
       const sw = Math.max(1.2, w * .06), FTm = .3048;
-      for (let a = 150 * FTm; a < L - 150 * FTm - 120 * FTm; a += 200 * FTm) quad(a, a + 120 * FTm, -sw / 2, sw / 2);   // centerline
+      // v0.75 (Wayne): the centerline runs between the two designation markings (AC 150/5340-1M para 2.4: "spaced between the runway landing
+      // designation markings", Fig. A-1), from 40 ft past each one's far edge; designation = 60 ft numerals, a second 60 ft row for L/C/R
+      const dLen = id => (/[LCR]$/i.test(String(id || '')) ? 120 : 60) * FTm * 1.25, dAt = 6 + 150 * FTm + 15;
+      const c0 = dAt + dLen(rw.idA) + 40 * FTm, c1 = L - (dAt + dLen(rw.idB) + 40 * FTm);
+      for (let a = c0; a + 120 * FTm <= c1; a += 200 * FTm) quad(a, a + 120 * FTm, -sw / 2, sw / 2);   // centerline
       quad(0, L, w - sw, w - sw * .2); quad(0, L, -w + sw * .2, -w + sw);   // edges
       [[0, 1], [L, -1]].forEach(([e, d]) => { quad(Math.min(e, e + d * 3), Math.max(e, e + d * 3), -w + sw, w - sw);   // threshold bar
         const n = 4, kw = (w - 3 * sw) / (n * 2); for (let k = 0; k < n; k++) [1, -1].forEach(sd => { const c0 = sd * (1.5 * sw + k * 2 * kw), c1 = c0 + sd * kw;   // piano keys
@@ -227,7 +231,7 @@
         ctx.fillStyle = '#f2f2ee'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 230px "IBM Plex Sans", Arial, sans-serif';
         ctx.fillText(m[1], 128, 150); if (two) ctx.fillText(m[2].toUpperCase(), 128, 390);
         const tex = new THREE.CanvasTexture(c); tex.anisotropy = aniso;
-        const len = (two ? 120 : 60) * FTm * 1.25, wid = Math.min(2 * (w - 2 * sw), len * c.width / c.height), at = 6 + 150 * FTm + 15 + len / 2;
+        const len = dLen(id), wid = Math.min(2 * (w - 2 * sw), len * c.width / c.height), at = dAt + len / 2;
         const g2 = new THREE.PlaneGeometry(wid, len); g2.rotateX(-Math.PI / 2); g2.rotateY(Math.atan2(-ux * d, -uz * d));
         const x = A[0] + ux * (e + d * at), z = A[1] + uz * (e + d * at), t = (e + d * at) / L;
         const yy = (y[0] * (1 - t) + y[1] * t + y[3] * (1 - t) + y[2] * t) / 2 + .6;
@@ -320,12 +324,21 @@
       const sOfU = u => { const L = u * tot; let lo = 0, hi = cum.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (cum[m] <= L) lo = m; else hi = m; }
         const f = cum[hi] > cum[lo] ? (L - cum[lo]) / (cum[hi] - cum[lo]) : 0; return cur[lo].s + (cur[hi].s - cur[lo].s) * f; };
       const nv = tube.attributes.position.count, tS = new Float32Array(nv); for (let k = 0; k < nv; k++) tS[k] = sOfU(Math.floor(k / (RAD + 1)) / segs);
+      // v0.75 (Wayne): near the runways the see-through course tube fades out (below ~400 ft AGL, gone under ~80 ft): each vertex gets its height above ground
+      { const sA = cur.map(p => p.s), aglAt = sv => { let lo = 0, hi = sA.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (sA[m] <= sv) lo = m; else hi = m; }
+          const f = sA[hi] > sA[lo] ? Math.min(1, Math.max(0, (sv - sA[lo]) / (sA[hi] - sA[lo]))) : 0, a = cur[lo].alt - cur[lo].gnd, b = cur[hi].alt - cur[hi].gnd; return a + (b - a) * f; };
+        const ag = new Float32Array(nv); for (let k = 0; k < nv; k++) ag[k] = aglAt(tS[k]); tube.setAttribute('aAgl', new THREE.BufferAttribute(ag, 1)); }
       tube.setAttribute('color', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
       // v0.2 (Wayne): dashed and see-through, like Mexican Airstrips' pattern and visual-approach lines: an alpha stripe texture
       // along the tube (its u runs 0 → 1 along the route), about 600 m dashes and 400 m gaps
       const dc = document.createElement('canvas'); dc.width = 64; dc.height = 4; const dx = dc.getContext('2d'); dx.fillStyle = '#000'; dx.fillRect(0, 0, 64, 4); dx.fillStyle = '#fff'; dx.fillRect(0, 0, 38, 4);
       const dashTex = new THREE.CanvasTexture(dc); dashTex.wrapS = THREE.RepeatWrapping; dashTex.magFilter = THREE.NearestFilter; dashTex.repeat.set(Math.max(1, tot / 1000), 1);
-      const tubeMesh = new THREE.Mesh(tube, nearFade(new THREE.MeshBasicMaterial({ vertexColors: true, alphaMap: dashTex, transparent: true, opacity: .36, depthWrite: false })));
+      const tubeMat = nearFade(new THREE.MeshBasicMaterial({ vertexColors: true, alphaMap: dashTex, transparent: true, opacity: .36, depthWrite: false }));
+      { const nf = tubeMat.onBeforeCompile; tubeMat.onBeforeCompile = sh => { nf(sh);
+          sh.vertexShader = 'attribute float aAgl;\nvarying float vAgl;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vAgl = aAgl;');
+          sh.fragmentShader = 'varying float vAgl;\n' + sh.fragmentShader.replace(/}\s*$/, '  gl_FragColor.a *= smoothstep(25.0, 120.0, vAgl);\n}'); };
+        tubeMat.customProgramCacheKey = () => 'nearFadeAgl'; }
+      const tubeMesh = new THREE.Mesh(tube, tubeMat);
       tubeMesh.renderOrder = 7; world.add(tubeMesh);
       const lg = new THREE.BufferGeometry().setFromPoints(pts); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pts.length * 3), 3));
       const rLine = new THREE.Line(lg, nearFade(new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .25, depthWrite: false }), 60, 300)); rLine.renderOrder = 7; world.add(rLine);
