@@ -191,7 +191,7 @@
     // ---------- the planned path: amber line, light curtain to the ground, fix posts ----------
     { const pts = [], cur = []; Sm.forEach((p, i) => { if (i % 4 && i !== Sm.length - 1) return; pts.push(new THREE.Vector3(p.x, p.alt + 6, p.z)); cur.push(p); });
       const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0);
-      world.add(new THREE.Mesh(new THREE.TubeGeometry(curve, Math.min(4000, pts.length * 2), 28, 6, false), new THREE.MeshBasicMaterial({ color: ROUTE })));
+      world.add(new THREE.Mesh(new THREE.TubeGeometry(curve, Math.min(4000, pts.length * 2), 45, 6, false), new THREE.MeshBasicMaterial({ color: ROUTE })));
       world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: ROUTE })));
       const pc = [], ic = []; cur.forEach((p, i) => { pc.push(p.x, Math.min(p.alt, p.gnd), p.z, p.x, p.alt, p.z); if (i){ const a = (i - 1) * 2; ic.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pc, 3)); g.setIndex(ic);

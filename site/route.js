@@ -20,13 +20,18 @@
   let viaProxy = false;
   async function adds(svc, params){
     const qs = new URLSearchParams(Object.assign({ f: 'geojson', outSR: '4326' }, params)).toString();
-    if (!viaProxy){
-      try { const r = await fetch(ADDS + svc + '/FeatureServer/0/query?' + qs); if (r.ok){ const j = await r.json(); if (!j.error) return j; } }
-      catch (e){ viaProxy = true; }
+    // the FAA's service sometimes answers "Too many requests" (seen 10-Dec-2026): wait and try again, up to 4 times
+    let last = null;
+    for (let k = 0; k < 4; k++){
+      if (k) await new Promise(ok => setTimeout(ok, 1200 * k + Math.random() * 600));
+      try {
+        const r = viaProxy ? await fetch('/.netlify/functions/adds?svc=' + svc + '&' + qs) : await fetch(ADDS + svc + '/FeatureServer/0/query?' + qs);
+        if (!r.ok){ last = new Error('FAA data (' + svc + ') answered ' + r.status); continue; }
+        const j = await r.json(); if (!j.error) return j;
+        last = new Error('FAA data (' + svc + '): ' + (j.error.message || 'error'));
+      } catch (e){ if (!viaProxy){ viaProxy = true; k--; continue; } last = e; }   // refused by the browser (CORS): use the app's pass-through
     }
-    const r = await fetch('/.netlify/functions/adds?svc=' + svc + '&' + qs);
-    if (!r.ok) throw new Error('FAA data (' + svc + ') answered ' + r.status);
-    const j = await r.json(); if (j.error) throw new Error('FAA data (' + svc + '): ' + (j.error.message || 'error')); return j;
+    throw last;
   }
   // every page of a query (ADDS returns up to 2,000 features at a time)
   async function addsAll(svc, params){
@@ -109,8 +114,9 @@
   }
   // each end as a takeoff / landing direction: { id, T (threshold), O (other end), hdg (true) }
   const ends = rws => rws.flatMap(r => [{ id: r.idA, T: r.A, O: r.B, hdg: brg(r.A, r.B), rw: r }, { id: r.idB, T: r.B, O: r.A, hdg: brg(r.B, r.A), rw: r }]);
-  // default: the end best lined up with the direction of flight (ties to the longer runway)
-  const pickEnd = (es, hdg) => es.slice().sort((a, b) => (angDiff(a.hdg, hdg) - b.rw.lenFt / 2e4) - (angDiff(b.hdg, hdg) - a.rw.lenFt / 2e4))[0];
+  // default: of the ends within 30° of the best-aligned one, the longest runway (KSNA: 20R, not the 2,886 ft 20L)
+  const pickEnd = (es, hdg) => { const best = Math.min(...es.map(e => angDiff(e.hdg, hdg)));
+    return es.filter(e => angDiff(e.hdg, hdg) <= best + 30).sort((a, b) => b.rw.lenFt - a.rw.lenFt)[0]; };
 
   // ---------- airspace ----------
   // limits: { ft, ref: 'MSL' | 'SFC' | 'AGL', unl }
@@ -135,7 +141,7 @@
       const topFt = ceil.unl ? (kind === 'sua' ? 18000 : 10000) : Math.min(ceil.ft, 18000);
       let w = 1e9, e = -1e9, s = 1e9, n = -1e9; polys.forEach(pl => pl[0].forEach(q => { s = Math.min(s, q[0]); n = Math.max(n, q[0]); w = Math.min(w, q[1]); e = Math.max(e, q[1]); }));
       return { kind: k, name: p.NAME || (k + ' ' + (p.IDENT || '')), floor, ceil, topFt, polys, bb: { w, e, s, n },
-        times: kind === 'sua' ? (p.TIMESOFUSE || '') : (p.WKHR_CODE === 'NOTAM' || p.WKHR_RMK ? (p.WKHR_RMK || 'part-time (by NOTAM)') : ''),
+        times: kind === 'sua' ? (p.TIMESOFUSE || '') : p.WKHR_CODE === 'NOTAM' ? 'by NOTAM' : (p.WKHR_RMK || ''),   // FAA remark for NOTAM hours: "Legal description references NOTAM"
         agent: p.CONT_AGENT || '', band: limTxt(floor) + '–' + limTxt(ceil) };
     };
     return cls.map(f => norm(f, 'cls')).concat(sua.map(f => norm(f, 'sua'))).filter(Boolean);
