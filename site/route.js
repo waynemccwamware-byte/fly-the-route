@@ -116,7 +116,7 @@
   const ends = rws => rws.flatMap(r => [{ id: r.idA, T: r.A, O: r.B, hdg: brg(r.A, r.B), rw: r }, { id: r.idB, T: r.B, O: r.A, hdg: brg(r.B, r.A), rw: r }]);
   // default: of the ends within 30° of the best-aligned one, the longest runway (KSNA: 20R, not the 2,886 ft 20L)
   const pickEnd = (es, hdg) => { const best = Math.min(...es.map(e => angDiff(e.hdg, hdg)));
-    return es.filter(e => angDiff(e.hdg, hdg) <= best + 30).sort((a, b) => b.rw.lenFt - a.rw.lenFt)[0]; };
+    return es.filter(e => angDiff(e.hdg, hdg) <= best + 30).sort((a, b) => (b.rw.lenFt - a.rw.lenFt) || (angDiff(a.hdg, hdg) - angDiff(b.hdg, hdg)))[0]; };
 
   // ---------- airspace ----------
   // limits: { ft, ref: 'MSL' | 'SFC' | 'AGL', unl }
