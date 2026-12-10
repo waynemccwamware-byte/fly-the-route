@@ -749,7 +749,7 @@
         lay.bindTooltip(`<b>${esc(a.name)}</b><br>${KIND[a.kind]} · ${esc(a.band)}${a.times ? '<br>' + esc(a.times) : ''}`, { sticky: true }); });
     });
     ensureHatch();
-    const S = G.path.S, line = S.filter((p, i) => i % 4 === 0).map(p => [p.lat, p.lon]);
+    const S = G.path.S, line = S.map(p => [p.lat, p.lon]);   // v0.77: every path point (every 4th made the turns and airway legs look jagged); Leaflet simplifies per zoom
     (G.obs || []).forEach(o => L.marker(o.ll, { icon: L.divIcon({ className: '', html: `<div class="obs-ico${o.clr < 500 && !o.term ? ' close' : ''}"></div>`, iconSize: [12, 11], iconAnchor: [6, 11] }), keyboard: false })
       .addTo(layers).bindTooltip(`<b>${esc(o.type)}</b> ${fmt(o.amsl)}' MSL (${fmt(o.agl)}' AGL)<br>${o.clr < 0 ? 'above the path by ' + fmt(-o.clr) : fmt(o.clr) + ' ft below the path'}`, { direction: 'top', offset: [0, -10] }));
     // the planned route in ForeFlight's colour for legs ahead (cyan), with a dark edge
