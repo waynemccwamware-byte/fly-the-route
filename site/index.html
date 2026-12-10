@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.68 (10-Dec-2026, Wayne): inset map auto-highlight (airspace more than 500 ft above or below the aircraft dimmed, as ForeFlight does); Load sample route button (the sample is also what a first visit opens with). -->
 <!-- v0.67 (10-Dec-2026, Wayne): renamed "Fly the Route — thru 3D Airspace"; joins the GeezerGeek Pilot apps: ‹ All Apps › nav, shared footer v1.19 (master in the Control Panel repo), silent Tally open counter wamware/fly-the-route; on the Control Panel v1.49 in Time, Route & Fuel Planning. -->
 <!-- v0.66 (10-Dec-2026, Wayne): buildings in two rings — every building within 1.5 NM (up to 60,000), plus large ones (≥ 1,000 m² or ≥ 15 m) out to 5 NM. -->
 <!-- v0.65 (10-Dec-2026, Wayne): 3-D buildings within 1.5 NM of both airports from FEMA USA Structures; FEMA's measured height where it has one (lighter), else stylized by use (darker). -->
@@ -485,7 +486,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.67 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.68 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -504,6 +505,7 @@
           <label>Departure runway<select id="depRwy" class="fld rw"><option value="">Auto</option></select></label>
           <label>Arrival runway<select id="arrRwy" class="fld rw"><option value="">Auto</option></select></label>
           <button class="btn primary" id="go" type="button">Show route</button>
+          <button class="btn" id="sample" type="button" title="Put the sample route and settings back and show it">Load sample route</button>
         </div>
         <div class="wps" id="wps"></div>
         <div class="status" id="status"></div>
@@ -596,6 +598,15 @@
   $('clr').hidden = !$('route').value;
   $('route').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
   $('go').addEventListener('click', load);
+  // v0.68 (Wayne): the sample route (also what a first visit opens with), back at a tap; runways go back to Auto
+  const SAMPLE = { route: 'KSBA HENER/F055 VNY SMO SLI KSNA', initFt: '3500', climb: '500', desc: '500', gs: '120' };
+  $('sample').addEventListener('click', () => {
+    const cur = $('route').value.trim().toUpperCase().replace(/\s+/g, ' ');
+    if (cur && cur !== SAMPLE.route && !confirm('Replace your route with the sample route?')) return;
+    KEYS.forEach(k => { $(k).value = SAMPLE[k]; }); save(); $('clr').hidden = false;
+    ['KSBA', 'KSNA'].forEach(id => { delete RWP[id]; }); try { localStorage.setItem('ftrRwyPick', JSON.stringify(RWP)); } catch (e){}
+    ['depRwy', 'arrRwy'].forEach(k => { $(k).value = ''; RWL[k] = null; });
+    lookRunways(); load(); });
 
   let G = null;   // the loaded route: { wps, rwD, rwA, endsD, endsA, bbox, P, ASP, terr, magVar }
   const num = (id, d) => { const v = parseFloat(String($(id).value).replace(/,/g, '')); return isFinite(v) && v > 0 ? v : d; };

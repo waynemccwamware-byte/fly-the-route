@@ -157,7 +157,7 @@
       a.polys.forEach(pl => {
         const rings = pl.map(r => { const q = r.map(p => P.toXZ(p)); if (q.length > 2 && q[0][0] === q[q.length-1][0] && q[0][1] === q[q.length-1][1]) q.pop(); return q; }).filter(r => r.length >= 3);
         if (!rings.length) return;
-        asXZ.push({ kind: a.kind, rings }); FA.rings.push(rings);
+        asXZ.push({ kind: a.kind, rings, a }); FA.rings.push(rings);
         const fl = (x, z) => { const g = hAt(x, z); return a.floor.ref === 'SFC' ? g - 40 : a.floor.ref === 'AGL' ? g + a.floor.ft / FT : a.floor.ft / FT; };
         const cl = (x, z) => a.ceil.ref === 'AGL' && !a.ceil.unl ? hAt(x, z) + a.ceil.ft / FT : a.topFt / FT;
         FA.fl = fl; FA.cl = cl;
@@ -1152,10 +1152,15 @@
       if (mini.width !== w * dpr || mini.height !== h * dpr){ mini.width = w * dpr; mini.height = h * dpr; mini.style.height = h + 'px'; mini.style.width = port ? w + 'px' : ''; }
       const c = mini.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
       const half = 10 * NM, k = Math.min(w, h) / 2 / half, X = x => w / 2 + (x - s.x) * k, Z = z => h / 2 + (z - s.z) * k;
+      // v0.68 (Wayne): auto-highlight, as ForeFlight does: airspace whose floor is more than 500 ft above you or whose ceiling is more
+      // than 500 ft below you is dimmed; airspace at your altitude stays bright
+      const gFt = s.gnd * FT;
       asXZ.forEach(A => { const col = CSS[A.kind] || '#4a8ae8';
+        { const bd = RC.band(A.a, gFt), d = s.altFt > bd.hi ? s.altFt - bd.hi : s.altFt < bd.lo ? bd.lo - s.altFt : 0; c.globalAlpha = d > 500 ? .22 : 1; }
         A.rings.forEach(r => { if (!r.some(p => Math.abs(p[0] - s.x) < half * 1.6 && Math.abs(p[1] - s.z) < half * 1.6)) return;
           c.beginPath(); r.forEach((p, i) => i ? c.lineTo(X(p[0]), Z(p[1])) : c.moveTo(X(p[0]), Z(p[1]))); c.closePath();
           c.strokeStyle = col; c.lineWidth = A.kind === 'B' || A.kind === 'C' ? 1.6 : 1.2; c.setLineDash(A.kind === 'D' ? [5, 4] : A.kind === 'R' || A.kind === 'P' ? [2, 2] : []); c.stroke(); }); });
+      c.globalAlpha = 1;
       // the route in ForeFlight's leg colours: flown amber/yellow, active magenta, ahead cyan
       c.lineCap = 'round'; c.lineJoin = 'round';
       c.setLineDash([]); c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 4.5; c.beginPath(); Sm.forEach((p, i) => { if (i % 3) return; i ? c.lineTo(X(p.x), Z(p.z)) : c.moveTo(X(p.x), Z(p.z)); }); c.stroke();
