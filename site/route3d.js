@@ -250,15 +250,15 @@
       const flying = F.on && sv != null, tg = flying ? targetsAt(sv) : { spot: new Set(), pulse: new Map() }, pw = .5 + .5 * Math.sin(now / 1000 * 2 * Math.PI);
       FADE.forEach(FA => { const [w, c, l] = FA.mats, nm = FA.a.name, hatched = FA.a.kind === 'R' || FA.a.kind === 'P';
         if (!FA.col) FA.col = [w[0].color.clone(), c[0].color.clone(), l[0].color.clone()];
-        const pk = flying ? tg.pulse.get(nm) : null, pc = pk === 'skim' ? PULSE.close : pk ? PULSE.inside : null;
+        const pk = flying ? tg.pulse.get(FA.a) : null, pc = pk === 'skim' ? PULSE.close : pk ? PULSE.inside : null;
         [w, c, l].forEach((m, i) => { m[0].color.copy(FA.col[i]); if (pc && !(flying && SPOT)) m[0].color.lerp(pc, .85 * pw); });
-        if (flying && SPOT){ const on = tg.spot.has(nm);
+        if (flying && SPOT){ const on = tg.spot.has(FA.a);
           w[0].opacity = on ? (hatched ? .95 : .45) : w[1] * .2; c[0].opacity = on ? .3 : 0; l[0].opacity = on ? 1 : .25; return; }
         const f = flying ? FA.f : 1;
         w[0].opacity = w[1] * f + (pk && pk !== 'in' ? Math.max(0, (pk === 'enter' ? .35 : .25) - w[1] * f) * pw : 0);
         c[0].opacity = c[1] * f; l[0].opacity = l[1] * Math.max(.35, f) + (pk ? (1 - l[1]) * pw : 0); });
       spotTag.hidden = !(flying && SPOT);
-      if (flying && SPOT){ const names = [...tg.spot]; const t = names.length ? names.map(n => `${n} · ${tg.band.get(n) || ''}`).join('  |  ') : 'No airspace you are in or nearing within 3 NM';
+      if (flying && SPOT){ const as = [...tg.spot]; const t = as.length ? as.map(a => `${a.name} · ${tg.band.get(a) || ''}`).join('  |  ') : 'No airspace you are in or nearing within 3 NM';
         if (spotTag.textContent !== t) spotTag.textContent = t; }
     }
 
@@ -545,25 +545,36 @@
     // airspace entries: the "inside" spans, merged per airspace name where they run on (the LA Class B's shelves)
     const ENTRIES = [];
     (D.cross ? D.cross.ins : []).slice().sort((a, b) => a.s0 - b.s0).forEach(I => { const last = ENTRIES.find(e => e.name === I.a.name && I.s0 - e.s1 < NM);
-      if (last){ last.s1 = Math.max(last.s1, I.s1); } else ENTRIES.push({ name: I.a.name, kind: I.a.kind, band: I.a.band, s0: I.s0, s1: I.s1 }); });
+      if (last){ last.s1 = Math.max(last.s1, I.s1); } else ENTRIES.push({ name: I.a.name, kind: I.a.kind, band: I.a.band, s0: I.s0, s1: I.s1, a: I.a }); });
     // obstacles less than 500 ft below the path (or above it), away from the runways (inside 1 NM of the thresholds everything is close)
     const CLOSE = (D.obs || []).filter(o => o.clr < 500 && !o.term);
     // v0.5: skims (outside, but within 300 ft of a floor / ceiling or 0.5 NM beside)
     const SKIMS = (D.skims || []);
     const insideNames = sv => new Set((D.cross ? D.cross.ins : []).filter(I => sv >= I.s0 && sv <= I.s1).map(I => I.a.name));
+    // v0.54 (Wayne): the departure and arrival airports' own airspace (the one containing the field, all its sectors) doesn't pulse,
+    // banner or slow playback while you're in it for the takeoff or the landing: you'd be cleared for those
+    const HOME = (() => { const ins = (D.cross ? D.cross.ins : []).slice().sort((a, b) => a.s0 - b.s0), len = path.len;
+      const namesAt = p => new Set(p ? D.ASP.filter(a => RC.inAs([p.lat, p.lon], a)).map(a => a.name) : []);
+      const dep = namesAt(Sm[0]), arr = namesAt(Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]);
+      let depEnd = -1; ins.forEach(I => { if (dep.has(I.a.name) && I.s0 <= Math.max(0, depEnd) + NM) depEnd = Math.max(depEnd, I.s1); });
+      let arrStart = len + 1; ins.slice().reverse().forEach(I => { if (arr.has(I.a.name) && I.s1 >= Math.min(len, arrStart) - NM) arrStart = Math.min(arrStart, I.s0); });
+      return { dep, arr, depEnd, arrStart }; })();
+    const isHome = (a, sv) => (HOME.dep.has(a.name) && sv <= HOME.depEnd + .5 * NM) || (HOME.arr.has(a.name) && sv >= HOME.arrStart - 3 * NM);
+    // v0.54 (Wayne): targets are the individual sector (one Class B shelf), not every sector sharing the name
     function targetsAt(sv){
-      const spot = insideNames(sv), pulse = new Map(), band = new Map();
-      (D.cross ? D.cross.ins : []).forEach(I => { if (sv >= I.s0 && sv <= I.s1){ band.set(I.a.name, 'in, ' + I.a.band); pulse.set(I.a.name, 'in'); } });
-      ENTRIES.forEach(e => { if (sv >= e.s0 - 3 * NM && sv < e.s0){ spot.add(e.name); if (!band.has(e.name)) band.set(e.name, `${e.band} ahead in ${((e.s0 - sv) / NM).toFixed(1)} NM`); } if (sv >= e.s0 - 2 * NM && sv < e.s0 && !pulse.has(e.name)) pulse.set(e.name, 'enter'); });
-      SKIMS.forEach(k => { if (sv >= k.s0 - NM && sv <= k.s1 + .3 * NM){ spot.add(k.a.name); if (!band.has(k.a.name)) band.set(k.a.name, k.a.band + (k.kind === 'below' ? ', you pass under it' : k.kind === 'above' ? ', you pass over it' : ', you pass beside it')); if (!pulse.has(k.a.name)) pulse.set(k.a.name, 'skim'); } });
+      const spot = new Set(), pulse = new Map(), band = new Map();
+      (D.cross ? D.cross.ins : []).forEach(I => { if (sv >= I.s0 && sv <= I.s1){ spot.add(I.a); band.set(I.a, 'in, ' + I.a.band); if (!isHome(I.a, sv)) pulse.set(I.a, 'in'); } });
+      ENTRIES.forEach(e => { const a = e.a; if (sv >= e.s0 - 3 * NM && sv < e.s0){ spot.add(a); if (!band.has(a)) band.set(a, `${a.band} ahead in ${((e.s0 - sv) / NM).toFixed(1)} NM`); }
+        if (sv >= e.s0 - 2 * NM && sv < e.s0 && !pulse.has(a) && !isHome(a, sv)) pulse.set(a, 'enter'); });
+      SKIMS.forEach(k => { if (sv >= k.s0 - NM && sv <= k.s1 + .3 * NM){ spot.add(k.a); if (!band.has(k.a)) band.set(k.a, k.a.band + (k.kind === 'below' ? ', you pass under it' : k.kind === 'above' ? ', you pass over it' : ', you pass beside it')); if (!pulse.has(k.a) && !isHome(k.a, sv)) pulse.set(k.a, 'skim'); } });
       return { spot, pulse, band };
     }
     function autoRate(sv){
       if (sv < s400 || sv >= sLast400) return 1;
       if (sv >= path.sFF - 5 * NM) return 4;
-      if (ENTRIES.some(e => sv >= e.s0 - 2 * NM && sv <= e.s0 + NM && e.s0 > s400)) return 4;
+      if (ENTRIES.some(e => sv >= e.s0 - 2 * NM && sv <= e.s0 + NM && e.s0 > s400 && !isHome(e.a, e.s0))) return 4;
       if (CLOSE.some(o => sv >= o.s - NM && sv <= o.s + .3 * NM)) return 4;
-      if (SKIMS.some(k => sv >= k.s0 - NM && sv <= k.s1 + .3 * NM)) return 4;
+      if (SKIMS.some(k => sv >= k.s0 - NM && sv <= k.s1 + .3 * NM && !isHome(k.a, k.s0))) return 4;
       return 16;
     }
     // play time at Auto, for the panel's note
@@ -571,10 +582,10 @@
     function bannerFor(sv){
       const ob = CLOSE.find(o => sv >= o.s - NM && sv < o.s + .2 * NM);
       if (ob) return { e: { kind: 'OBS' }, obs: true, txt: `${ob.type[0] + ob.type.slice(1).toLowerCase()} ${fmt(ob.amsl)}' MSL, ${ob.clr < 0 ? 'ABOVE the path by ' + fmt(-ob.clr) + ' ft' : fmt(r10(ob.clr)) + ' ft below the path'}${sv < ob.s ? ', in ' + ((ob.s - sv) / NM).toFixed(1) + ' NM' : ''}` };
-      const sk = SKIMS.find(k => sv >= k.s0 - NM && sv <= k.s1 + .3 * NM);
+      const sk = SKIMS.find(k => sv >= k.s0 - NM && sv <= k.s1 + .3 * NM && !isHome(k.a, k.s0));
       if (sk){ const nm = sk.a.name, kt = sk.kind === 'below' ? `${fmt(r10(sk.min))} ft below ${nm} (floor ${fmt(sk.lim)})` : sk.kind === 'above' ? `${fmt(r10(sk.min))} ft above ${nm} (ceiling ${fmt(sk.lim)})` : `${sk.min.toFixed(1)} NM beside ${nm} (${sk.a.band})`;
         return { e: { kind: sk.a.kind }, txt: (sv < sk.s0 ? 'Close ahead: passing ' : 'Passing ') + kt }; }
-      for (const e of ENTRIES){ if (e.s0 <= s400) continue;
+      for (const e of ENTRIES){ if (e.s0 <= s400 || isHome(e.a, e.s0)) continue;
         if (sv >= e.s0 - 2 * NM && sv < e.s0) return { e, txt: `Entering ${e.name}, ${e.band}, in ${((e.s0 - sv) / NM).toFixed(1)} NM` };
         if (sv >= e.s0 && sv < e.s0 + .4 * NM) return { e, txt: `Entering ${e.name}, ${e.band}` };
         if (sv >= e.s1 && sv < e.s1 + NM) return { e, txt: `Leaving ${e.name}`, leave: true }; }
@@ -602,7 +613,7 @@
       return `<button type="button" class="pp" data-pp="1">❚❚</button><span class="v3-ft"></span><input type="range" min="0" max="1000" value="0" aria-label="Position along the route">
         <div class="v3-grp">${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
         <div class="v3-grp">${b('cam', 'chase', 'Chase')}${b('cam', 'orbit', 'Orbit')}${b('cam', 'pilot', 'Pilot')}</div>
-        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><button type="button" class="spotb" data-spot="1" title="Spotlight the airspace you're in or nearing, zoomed out so you can rotate around it (or press A)" aria-pressed="false">Spotlight</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-end="1">Exit</button>`;
+        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><span class="v3-grp v3-end"><button type="button" class="spotb" data-spot="1" title="Spotlight the airspace you're in or nearing, zoomed out so you can rotate around it (or press A)" aria-pressed="false">Spotlight</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-end="1">Exit</button></span>`;
     }
     function syncBar(){
       const pp = bar.querySelector('.pp'); if (!pp) return; pp.textContent = F.play ? '❚❚' : '▶';
@@ -630,16 +641,21 @@
     // Off: back to the view you were in (Chase, Orbit or Pilot) at its normal distance.
     function spotFrame(keepDir){
       // centred on the aircraft; out far enough to take in the spotlighted airspace near it (its points within 15 NM), 4–12 NM
-      const s = state(), names = [...targetsAt(s.s).spot]; let r = 4 * NM;
-      FADE.forEach(FA => { if (!names.includes(FA.a.name)) return; FA.rings.forEach(R => R[0].forEach(p => { const d = Math.hypot(p[0] - s.x, p[1] - s.z); if (d < 15 * NM) r = Math.max(r, d); })); });
+      const s = state(), tg = targetsAt(s.s); let r = 4 * NM;
+      FADE.forEach(FA => { if (!tg.spot.has(FA.a)) return; FA.rings.forEach(R => R[0].forEach(p => { const d = Math.hypot(p[0] - s.x, p[1] - s.z); if (d < 15 * NM) r = Math.max(r, d); })); });
       r = Math.min(12 * NM, r);
       const d = r * 1.1 / Math.tan(rad(camera.fov) / 2);
       let dir = V3(-Math.sin(s.h), 0, Math.cos(s.h));   // from behind the aircraft
       if (keepDir){ const o = camera.position.clone().sub(controls.target); o.y = 0; if (o.lengthSq() > 1) dir = o.normalize(); }
       controls.target.set(s.x, s.y, s.z);
       camera.position.set(s.x + dir.x * d * .72, s.y + d * .7, s.z + dir.z * d * .72);
-      F.spotKey = names.slice().sort().join('|'); F.prev = V3(s.x, s.y, s.z); controls.update();
+      F.spotKey = spotKeyOf(tg.spot); spotLabels(tg.spot); F.prev = V3(s.x, s.y, s.z); controls.update();
     }
+    const spotKeyOf = set => [...set].map(a => D.ASP.indexOf(a)).sort((p, q) => p - q).join('|');
+    // v0.54 (Wayne): while Spotlight is on, the only labels are the spotlighted sectors' (name and limits)
+    const SPOTL = new Map(); let spotOn = new Set();
+    function spotLabels(set){ spotOn = set; set.forEach(a => { if (SPOTL.has(a) || !a._label) return;
+      const L = label(a.name + ' ' + a.band, CSS[a.kind] || '#fff', a._label[0], a._label[2] + 60, a._label[1], .03); L.spotFor = a; L.s.visible = false; SPOTL.set(a, L); }); }
     function setSpot(on){
       if (!F.on || on === SPOT) return; SPOT = on;
       const sb = bar.querySelector('[data-spot]'); if (sb){ sb.classList.toggle('on', on); sb.setAttribute('aria-pressed', String(on)); }
@@ -647,7 +663,8 @@
         F.spotV = F.cam; if (F.cam === 'pilot' && F.model){ const U = F.model.userData; U.ext.visible = true; U.cock.visible = false; U.blades.visible = true; }
         camera.fov = 50; camera.near = 1; camera.updateProjectionMatrix();
         controls.enabled = true; controls.autoRotate = false; controls.enablePan = false; F.cam = 'spot'; spotFrame(false);
-      } else { const back = F.spotV || 'chase'; F.spotV = null; setCam(back); }
+        F.spotPlay = F.play; F.play = false;   // v0.54 (Wayne): Spotlight pauses; turning it off resumes if it was playing
+      } else { const back = F.spotV || 'chase'; F.spotV = null; setCam(back); if (F.spotPlay && F.t < path.T) F.play = true; F.spotPlay = false; }
       syncBar();
     }
     function setCam(c){
@@ -802,7 +819,7 @@
         if (bn){ const t = bn.txt + (FP.rate ? '' : bn.leave ? '' : ' · slowed to 4×');
           if (alertEl.textContent !== t) alertEl.textContent = t; alertEl.style.borderColor = bn.obs ? '#ff5a4a' : (CSS[bn.e.kind] || '#4a8ae8'); alertEl.classList.toggle('leave', !!bn.leave); } }
       F.sNow = s.s;
-      if (SPOT && F.cam === 'spot' && now - (F.spotT || 0) > 500){ F.spotT = now; const k = [...targetsAt(s.s).spot].sort().join('|'); if (k && k !== F.spotKey) spotFrame(true); }
+      if (SPOT && F.cam === 'spot' && now - (F.spotT || 0) > 500){ F.spotT = now; const k = spotKeyOf(targetsAt(s.s).spot); if (k && k !== F.spotKey) spotFrame(true); }
       { const bh = bar.offsetHeight + 14; if (F.bh !== bh){ F.bh = bh; strip.style.bottom = bh + 'px'; } alertEl.style.bottom = (bh + (strip.hidden ? 0 : strip.offsetHeight + 8)) + 'px'; }
       if (now - F.miniT > 90){ F.miniT = now; drawMini(s); if (!strip.hidden) drawStrip(s); }
       if (!F.evT || now - F.evT > 150){ F.evT = now; window.dispatchEvent(new CustomEvent('ftr-fly', { detail: { on: true, s: s.s, altFt: s.altFt, leg: s.leg } })); }
@@ -886,7 +903,7 @@
     const loop = (now) => { if (!my.alive) return;
       if (F.on) flyStep(now || performance.now());
       else { controls.update(); const g = Y(hAt(camera.position.x, camera.position.z)) + 30; if (camera.position.y < g) camera.position.y = g; }
-      labels.forEach(L => { L.s.visible = camera.position.distanceTo(L.s.position) < L.far * (F.on && F.cam !== 'spot' ? .35 : 1); });
+      labels.forEach(L => { L.s.visible = SPOT && F.on ? !!L.spotFor && spotOn.has(L.spotFor) : !L.spotFor && camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1); });
       if (obsPosts.length && !(++obsTick % 6)) obsPosts.forEach(m => { const d = camera.position.distanceTo(m.position), w = Math.max(3, Math.min(120, d * .004)); m.scale.x = m.scale.z = w; });
       if (F.on && !(obsTick % 9)) fadeAirspace(true);
       if (F.on) applyAirspace(now || performance.now(), F.sNow);
