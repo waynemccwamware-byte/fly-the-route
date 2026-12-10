@@ -324,8 +324,14 @@
       const grp = new THREE.Group(); grp.visible = false; grp.renderOrder = 6;
       FA.rings.forEach(R => R.forEach(r => [FA.fl, FA.cl].forEach(hf => {
         const pts = r.map(p => new THREE.Vector3(p[0], hf(p[0], p[1]), p[1])); if (pts.length < 3) return; pts.push(pts[0].clone());
-        const cp = new THREE.CurvePath(); for (let i = 1; i < pts.length; i++) if (pts[i].distanceToSquared(pts[i - 1]) > 1) cp.add(new THREE.LineCurve3(pts[i - 1], pts[i]));
-        if (!cp.curves.length) return; const m = new THREE.Mesh(new THREE.TubeGeometry(cp, Math.min(1500, cp.curves.length * 2), 60, 5, false), mat); m.renderOrder = 6; grp.add(m); })));
+        const V = pts.filter((p, i) => !i || p.distanceToSquared(pts[i - 1]) > 1); if (V.length < 3) return;
+        // v0.58: a polyline curve whose samples land exactly on the vertices (one tube segment per edge), so corners aren't cut
+        const n = V.length - 1, cv = new THREE.Curve();
+        cv.getPoint = (t, tgt = new THREE.Vector3()) => { const u = Math.min(n - 1e-9, Math.max(0, t * n)), i = Math.floor(u); return tgt.copy(V[i]).lerp(V[i + 1], u - i); };
+        cv.getPointAt = cv.getPoint;
+        cv.getTangentAt = (t, tgt = new THREE.Vector3()) => { const u = Math.min(n - 1e-9, Math.max(0, t * n)), i = Math.floor(u); return tgt.copy(V[i + 1]).sub(V[i]).normalize(); };
+        cv.getTangent = cv.getTangentAt;
+        const m = new THREE.Mesh(new THREE.TubeGeometry(cv, n, 60, 5, false), mat); m.renderOrder = 6; grp.add(m); })));
       asGroup.add(grp); FA.glow = { grp, mat }; return FA.glow;
     }
     function applyAirspace(now, sv){
