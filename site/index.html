@@ -706,6 +706,13 @@
   const shownAs = () => $('allAs').checked ? G.ASP : G.ASP.filter(a => relevant().has(a));
   $('allAs').addEventListener('change', () => { if (!G) return; drawMap(true); if (!$('map3d').hidden) open3d(); });
 
+  // v0.77: Douglas-Peucker on lat/lon points, tolerance in metres
+  function dpLL(pts, tol){ if (pts.length < 3) return pts; const k = Math.cos(pts[0][0] * Math.PI / 180), M = 111320;
+    const xy = pts.map(p => [p[1] * M * k, p[0] * M]), keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+    const st = [[0, pts.length - 1]]; while (st.length){ const [a, b] = st.pop(); const [ax, ay] = xy[a], [bx, by] = xy[b], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1; let md = 0, mi = -1;
+      for (let i = a + 1; i < b; i++){ const t = Math.max(0, Math.min(1, ((xy[i][0] - ax) * dx + (xy[i][1] - ay) * dy) / L2)), ex = ax + t * dx - xy[i][0], ey = ay + t * dy - xy[i][1], d = ex * ex + ey * ey; if (d > md){ md = d; mi = i; } }
+      if (mi > 0 && md > tol * tol){ keep[mi] = 1; st.push([a, mi], [mi, b]); } }
+    return pts.filter((p, i) => keep[i]); }
   // ---------- 2-D map ----------
   let map = null, layers = null, svgR = null;
   function drawMap(keepView){
@@ -749,7 +756,7 @@
         lay.bindTooltip(`<b>${esc(a.name)}</b><br>${KIND[a.kind]} · ${esc(a.band)}${a.times ? '<br>' + esc(a.times) : ''}`, { sticky: true }); });
     });
     ensureHatch();
-    const S = G.path.S, line = S.map(p => [p.lat, p.lon]);   // v0.77: every path point (every 4th made the turns and airway legs look jagged); Leaflet simplifies per zoom
+    const S = G.path.S, line = dpLL(S.map(p => [p.lat, p.lon]), 60);   // v0.77: the flown path's small wobbles smoothed out (Douglas-Peucker, 60 m) so legs draw straight and turns round
     (G.obs || []).forEach(o => L.marker(o.ll, { icon: L.divIcon({ className: '', html: `<div class="obs-ico${o.clr < 500 && !o.term ? ' close' : ''}"></div>`, iconSize: [12, 11], iconAnchor: [6, 11] }), keyboard: false })
       .addTo(layers).bindTooltip(`<b>${esc(o.type)}</b> ${fmt(o.amsl)}' MSL (${fmt(o.agl)}' AGL)<br>${o.clr < 0 ? 'above the path by ' + fmt(-o.clr) : fmt(o.clr) + ' ft below the path'}`, { direction: 'top', offset: [0, -10] }));
     // the planned route in ForeFlight's colour for legs ahead (cyan), with a dark edge
