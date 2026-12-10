@@ -176,6 +176,13 @@
   .v3-fbar .v3-grp{ gap:4px; }
   .v3-fbar .v3-end{ flex-wrap:nowrap; }
   /* v0.64 (Wayne, iPhone) */
+  #insList, #obsList{ overflow-x:auto; -webkit-overflow-scrolling:touch; }   /* wide tables scroll inside, not the page */
+  @media (max-width:600px){   /* phone width: use the full screen */
+    html, body{ overflow-x:hidden; }
+    body{ padding:10px 6px 40px; }
+    .step{ grid-template-columns:minmax(0,1fr); padding:10px 8px; gap:6px; }
+    .step-num{ display:none; }
+  }
   .profnote{ margin:0 0 6px; } .profnote summary{ cursor:pointer; font-size:12px; color:#7fd6ee; } .profnote .sub{ margin-top:4px; }
   .v3-fbar .cyc{ display:none; }
   .map3d .v3-fhud{ pointer-events:auto; cursor:pointer; }
