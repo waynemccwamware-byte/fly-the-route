@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.56 (10-Dec-2026, Wayne): runway centerline, edge stripes, threshold bars and piano keys; smaller Spotlight airspace label; the Spotlight marker is a 3-D yellow aircraft silhouette (level, turning and banking with the aircraft, constant size on screen); stylized 3-D buildings from OpenStreetMap within 1.5 NM of both airports. -->
 <!-- v0.55 (10-Dec-2026, Wayne): NM along the route under the full profile; tap an airspace layer on the profile to Spotlight it in 3-D; Fly scrolls (and if needed shortens the 3-D view) so the 3-D view and the full profile fit the window; while Spotlight is on, the aircraft is a fixed-size yellow icon with a drop line to the ground and its altitude; zoom-15 imagery (~4 m/pixel) around the departure and arrival airports. -->
 <!-- v0.54 (10-Dec-2026, Wayne): the departure and arrival airports' own airspace does not pulse, banner or slow playback during the takeoff and landing; Spotlight pauses (resumes when turned off if it was playing), shows only the spotlighted airspace's label, and targets the one sector (Class B shelf) you are in or about to enter; Spotlight, Profile and Exit stay together on the bar. -->
 <!-- v0.53 (10-Dec-2026, Wayne): Spotlight is a toggle (button or A): it zooms out to frame the airspace you are in or nearing, lets you rotate and zoom, follows to the next airspace, and returns to your view when turned off; airspace pulses amber where the path comes close and red where it is inside or about to enter; drag the aircraft along the vertical profile while flying; playback starts on Auto every flight and the speed is not saved. -->
@@ -252,7 +253,7 @@
 <div class="rig">
   <div class="title-row">
     <h1>Fly the Route — Airspace in 3-D</h1>
-    <span class="ver mono">v0.55 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.56 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -306,7 +307,7 @@
     </section>
   </div>
 
-  <p class="fine">Data: route fixes, runways, Class B / C / D airspace and the Prohibited and Restricted areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited and Restricted areas blue hatched.</p>
+  <p class="fine">Data: route fixes, runways, Class B / C / D airspace and the Prohibited and Restricted areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. 3-D buildings near the airports: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL), via the Overpass API; heights stylized where not mapped. Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited and Restricted areas blue hatched.</p>
 </div>
 
 <script>

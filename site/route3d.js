@@ -10,6 +10,7 @@
   const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js';
   const ORBIT_URL = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js';
   const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/';
+  const OVERPASS = 'https://overpass-api.de/api/interpreter';   // v0.56: OpenStreetMap buildings (© OpenStreetMap contributors, ODbL)
   const fmt = n => Math.round(n).toLocaleString('en-US'), r10 = n => Math.round(n / 10) * 10;
   // sectional-chart colours (the FAA prints inks, not web colours: these are close matches chosen to read on imagery)
   const COL = { B: 0x2f6fd0, C: 0xa8327f,   // v0.5: Class C the sectional's deeper magenta, apart from the active leg's hot magenta
@@ -24,7 +25,7 @@
   async function libs(){ if (!window.THREE) await loadScript(THREE_URL); if (!THREE.OrbitControls) await loadScript(ORBIT_URL); }
 
   // Esri imagery mosaic over a box at zoom z (one canvas, at most 4096 px a side)
-  const IT = new Map();
+  const IT = new Map(), BLDCACHE = new Map();
   function imageTile(z, x, y){
     const k = z + '/' + x + '/' + y; if (IT.has(k)) return IT.get(k);
     const p = new Promise(ok => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => { IT.delete(k); ok(null); }; im.src = `${ESRI}${z}/${y}/${x}`; });
@@ -191,7 +192,18 @@
     (D.rws || []).forEach(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, w = Math.max(20, rw.widthFt / FT) / 2;
       const q = [[A[0] - uz * w, A[1] + ux * w], [B[0] - uz * w, B[1] + ux * w], [B[0] + uz * w, B[1] - ux * w], [A[0] + uz * w, A[1] - ux * w]];
       const g = new THREE.BufferGeometry(), y = q.map(p => hAt(p[0], p[1]) + 4); g.setAttribute('position', new THREE.Float32BufferAttribute(q.flatMap((p, i) => [p[0], y[i], p[1]]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
-      world.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x3b3f45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }))); });
+      world.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x3b3f45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 })));
+      // v0.56 (Wayne): white markings, stylized: dashed centerline (120 ft stripes, 80 ft gaps), edge stripes, threshold bars and piano keys
+      const mk = [], quad = (a0, a1, c0, c1) => { const P4 = [[a0, c0], [a1, c0], [a1, c1], [a0, c1]].map(([al, cr]) => { const x = A[0] + ux * al - uz * cr, z = A[1] + uz * al + ux * cr; return [x, hAt(x, z) + 4.6, z]; });
+        [0, 1, 2, 0, 2, 3].forEach(i => mk.push(...P4[i])); };
+      const sw = Math.max(1.2, w * .06), FTm = .3048;
+      for (let a = 150 * FTm; a < L - 150 * FTm - 120 * FTm; a += 200 * FTm) quad(a, a + 120 * FTm, -sw / 2, sw / 2);   // centerline
+      quad(0, L, w - sw, w - sw * .2); quad(0, L, -w + sw * .2, -w + sw);   // edges
+      [[0, 1], [L, -1]].forEach(([e, d]) => { quad(Math.min(e, e + d * 3), Math.max(e, e + d * 3), -w + sw, w - sw);   // threshold bar
+        const n = 4, kw = (w - 3 * sw) / (n * 2); for (let k = 0; k < n; k++) [1, -1].forEach(sd => { const c0 = sd * (1.5 * sw + k * 2 * kw), c1 = c0 + sd * kw;   // piano keys
+          const a0 = e + d * 6, a1 = e + d * (6 + 150 * FTm); quad(Math.min(a0, a1), Math.max(a0, a1), Math.min(c0, c1), Math.max(c0, c1)); }); });
+      const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(mk, 3));
+      world.add(new THREE.Mesh(mg, new THREE.MeshBasicMaterial({ color: 0xf2f2ee, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -8 }))); });
 
     // ---------- v0.55 (Wayne): sharper imagery around the two airports ----------
     // Esri World Imagery at zoom 15 (~4 m a pixel at 34° N, against ~63 m at zoom 11) over about 4 NM around the departure runway
@@ -214,6 +226,37 @@
         const mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2 });
         world.add(new THREE.Mesh(g, mat));
         const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade); else { mat.transparent = false; mat.needsUpdate = true; } }; fade(); }
+    })();
+
+    // ---------- v0.56 (Wayne): stylized 3-D buildings around the two airports ----------
+    // OpenStreetMap building outlines within 1.5 NM of the departure runway and the arrival threshold, one Overpass query per airport
+    // (kept for this session). Height: the mapped height, else floors × 3.2 m + 1 m, else 6 m. A picture aid only: the FAA obstacles
+    // stay the source for clearance.
+    const BLD = new Map();
+    (async () => {
+      const spots = [Sm[0], Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]];
+      for (const c of spots){ if (!my.alive || !c) return;
+        const dLat = 1.5 / 60, dLon = dLat / Math.cos(c.lat * Math.PI / 180), key = c.lat.toFixed(3) + ',' + c.lon.toFixed(3);
+        const q = `[out:json][timeout:25];way["building"](${(c.lat - dLat).toFixed(5)},${(c.lon - dLon).toFixed(5)},${(c.lat + dLat).toFixed(5)},${(c.lon + dLon).toFixed(5)});out tags geom;`;
+        let js = BLDCACHE.get(key);
+        if (!js){ try { const r = await fetch(OVERPASS, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) });
+            if (!r.ok) continue; js = await r.json(); BLDCACHE.set(key, js); } catch (e){ continue; } }
+        if (!my.alive) return;
+        const htOf = t => { let h = parseFloat(t.height); if (t.height && /'|ft/.test(t.height)) h *= .3048; if (!(h > 0)){ const lv = parseFloat(t['building:levels']); h = lv > 0 ? lv * 3.2 + 1 : 6; } return Math.min(h, 450); };
+        const pos = []; let n = 0;
+        for (const el of (js.elements || [])){ if (!el.geometry || el.geometry.length < 4 || n >= 40000) continue;
+          const pts = el.geometry.map(g => P.toXZ([g.lat, g.lon])); if (pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop(); if (pts.length < 3) continue;
+          const base = Math.min(...pts.map(p => hAt(p[0], p[1]))) - 1, top = base + 1 + htOf(el.tags || {}); n++;
+          for (let i = 0; i < pts.length; i++){ const a = pts[i], b = pts[(i + 1) % pts.length];
+            pos.push(a[0], base, a[1], b[0], base, b[1], b[0], top, b[1], a[0], base, a[1], b[0], top, b[1], a[0], top, a[1]); }
+          let tri; try { tri = THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), []); } catch (e){ tri = []; }
+          tri.forEach(t => t.forEach(k => pos.push(pts[k][0], top, pts[k][1]))); }
+        if (!pos.length) continue;
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+        const mat = new THREE.MeshLambertMaterial({ color: 0xd9d3c7, side: THREE.DoubleSide, transparent: true, opacity: 0 });
+        const mesh = new THREE.Mesh(g, mat); world.add(mesh); BLD.set(key, n);
+        const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade); else { mat.transparent = false; mat.needsUpdate = true; } }; fade(); }
+      my.buildings = [...BLD.values()];
     })();
 
     // ---------- the planned path: amber line, light curtain to the ground, fix posts ----------
@@ -558,24 +601,32 @@
     // v0.55 (Wayne): while Spotlight is zoomed out, the aircraft is flagged: a fixed-size yellow icon pointing along the track,
     // a dashed line down to the ground, and its altitude
     const acMark = document.createElement('div'); acMark.className = 'v3-acmark'; acMark.hidden = true;
-    acMark.innerHTML = '<svg viewBox="-12 -12 24 24" width="30" height="30" aria-hidden="true"><path d="M0 -10 L1.8 -3 L10 1 L10 3 L1.8 1.5 L1.2 6.5 L4 8.5 L4 10 L-4 10 L-4 8.5 L-1.2 6.5 L-1.8 1.5 L-10 3 L-10 1 L-1.8 -3 Z" fill="#ffd200" stroke="#0b0f14" stroke-width="1.4" stroke-linejoin="round"/></svg><span></span>';
+    acMark.innerHTML = '<span></span>';
     box.appendChild(acMark);
-    const acSvg = acMark.querySelector('svg'), acAlt = acMark.querySelector('span');
+    const acAlt = acMark.querySelector('span');
+    // v0.56 (Wayne): the marker itself is 3-D: a yellow aircraft silhouette with a dark edge, level with the aircraft, turning and banking
+    // with it, and scaled to keep about the same size on screen; drawn over the terrain so it is never hidden
+    const acSil = new THREE.Group(); acSil.visible = false; scene.add(acSil);
+    { const O = [[0,-10],[1.8,-3],[10,1],[10,3],[1.8,1.5],[1.2,6.5],[4,8.5],[4,10],[-4,10],[-4,8.5],[-1.2,6.5],[-1.8,1.5],[-10,3],[-10,1],[-1.8,-3]];
+      const sh = new THREE.Shape(); O.forEach(([x, y], i) => i ? sh.lineTo(x, y) : sh.moveTo(x, y)); sh.closePath();
+      const eg = new THREE.ExtrudeGeometry(sh, { depth: 1.6, bevelEnabled: false }); eg.translate(0, 0, -.8);
+      const body = new THREE.Mesh(eg, new THREE.MeshBasicMaterial({ color: 0xffd200, depthTest: false, transparent: true, opacity: .96 }));
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(eg), new THREE.LineBasicMaterial({ color: 0x0b0f14, depthTest: false, transparent: true }));
+      [body, edge].forEach((o, i) => { o.rotation.x = Math.PI / 2; o.renderOrder = 13 + i; acSil.add(o); }); }
     const dropG = new THREE.BufferGeometry(); dropG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
     const drop = new THREE.Line(dropG, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 120, gapSize: 80, transparent: true, opacity: .9, depthTest: false }));
     drop.visible = false; drop.renderOrder = 12; drop.frustumCulled = false; scene.add(drop);
     const pv = new THREE.Vector3();
     function markAc(st){
-      const on = SPOT && F.on; acMark.hidden = !on; drop.visible = on; if (!on) return;
+      const on = SPOT && F.on; acMark.hidden = !on; drop.visible = on; acSil.visible = on; if (F.model) F.model.visible = !on; if (!on) return;
+      acSil.position.set(st.x, st.y, st.z); acSil.rotation.set(st.pitch, -st.h, -st.bank);
+      { const d = camera.position.distanceTo(acSil.position), px = renderer.domElement.clientHeight || 600; acSil.scale.setScalar(2 * d * Math.tan(rad(camera.fov) / 2) * 34 / px / 20); }
       const gy = Y(hAt(st.x, st.z)) + 1, A = dropG.attributes.position.array; A[0] = st.x; A[1] = st.y; A[2] = st.z; A[3] = st.x; A[4] = gy; A[5] = st.z;
       dropG.attributes.position.needsUpdate = true; drop.computeLineDistances();
       const r = renderer.domElement.getBoundingClientRect(), b0 = box.getBoundingClientRect();
       pv.set(st.x, st.y, st.z).project(camera); if (pv.z > 1){ acMark.hidden = true; return; }
       const sx = (pv.x + 1) / 2 * r.width + r.left - b0.left, sy = (1 - pv.y) / 2 * r.height + r.top - b0.top;
-      pv.set(st.x + Math.sin(st.h) * 800, st.y, st.z - Math.cos(st.h) * 800).project(camera);
-      const fx = (pv.x + 1) / 2 * r.width + r.left - b0.left, fy = (1 - pv.y) / 2 * r.height + r.top - b0.top;
-      acMark.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
-      acSvg.style.transform = `rotate(${(Math.atan2(fx - sx, -(fy - sy)) * 180 / Math.PI).toFixed(1)}deg)`;
+      acMark.style.transform = `translate(${(sx + 22).toFixed(1)}px, ${(sy - 10).toFixed(1)}px)`;
       const t = fmt(r10(st.altFt)) + "'"; if (acAlt.textContent !== t) acAlt.textContent = t;
     }
     let stripOn = (() => { try { return localStorage.getItem('ftrStrip') !== 'off'; } catch (e){ return true; } })();
@@ -703,7 +754,7 @@
     // v0.54 (Wayne): while Spotlight is on, the only labels are the spotlighted sectors' (name and limits)
     const SPOTL = new Map(); let spotOn = new Set();
     function spotLabels(set){ spotOn = set; set.forEach(a => { if (SPOTL.has(a) || !a._label) return;
-      const L = label(a.name + ' ' + a.band, CSS[a.kind] || '#fff', a._label[0], a._label[2] + 60, a._label[1], .03); L.spotFor = a; L.s.visible = false; SPOTL.set(a, L); }); }
+      const L = label(a.name + ' ' + a.band, CSS[a.kind] || '#fff', a._label[0], a._label[2] + 60, a._label[1], .018); L.spotFor = a; L.s.visible = false; SPOTL.set(a, L); }); }   // v0.56: smaller label (Wayne)
     function setSpot(on){
       if (!F.on || on === SPOT) return; SPOT = on;
       const sb = bar.querySelector('[data-spot]'); if (sb){ sb.classList.toggle('on', on); sb.setAttribute('aria-pressed', String(on)); }
