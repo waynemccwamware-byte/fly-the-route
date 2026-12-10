@@ -194,6 +194,12 @@
       world.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x3b3f45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }))); });
 
     // ---------- the planned path: amber line, light curtain to the ground, fix posts ----------
+    // v0.51 (Wayne: "course got opaque again"): in Chase the camera rides ~40 m behind the aircraft on the path, i.e. inside the
+    // route tubes; the tubes now fade out within ~600 m of the camera so they never wash the view
+    const nearFade = (m, d0 = 140, d1 = 600) => { m.onBeforeCompile = sh => {
+        sh.vertexShader = 'varying float vCamD;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vCamD = -mvPosition.z;');
+        sh.fragmentShader = 'varying float vCamD;\n' + sh.fragmentShader.replace(/}\s*$/, `  gl_FragColor.a *= smoothstep(${d0.toFixed(1)}, ${d1.toFixed(1)}, vCamD);\n}`); };
+      m.transparent = true; return m; };
     const routeCol = {};   // the tube and line, and each vertex's distance along the route, for the leg colours
     { const pts = [], cur = []; Sm.forEach((p, i) => { if (i % 4 && i !== Sm.length - 1) return; pts.push(new THREE.Vector3(p.x, p.alt + 6, p.z)); cur.push(p); });
       const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0), segs = Math.min(4000, pts.length * 2), RAD = 6;
@@ -208,10 +214,10 @@
       // along the tube (its u runs 0 → 1 along the route), about 600 m dashes and 400 m gaps
       const dc = document.createElement('canvas'); dc.width = 64; dc.height = 4; const dx = dc.getContext('2d'); dx.fillStyle = '#000'; dx.fillRect(0, 0, 64, 4); dx.fillStyle = '#fff'; dx.fillRect(0, 0, 38, 4);
       const dashTex = new THREE.CanvasTexture(dc); dashTex.wrapS = THREE.RepeatWrapping; dashTex.magFilter = THREE.NearestFilter; dashTex.repeat.set(Math.max(1, tot / 1000), 1);
-      const tubeMesh = new THREE.Mesh(tube, new THREE.MeshBasicMaterial({ vertexColors: true, alphaMap: dashTex, transparent: true, opacity: .36, depthWrite: false }));
+      const tubeMesh = new THREE.Mesh(tube, nearFade(new THREE.MeshBasicMaterial({ vertexColors: true, alphaMap: dashTex, transparent: true, opacity: .36, depthWrite: false })));
       tubeMesh.renderOrder = 7; world.add(tubeMesh);
       const lg = new THREE.BufferGeometry().setFromPoints(pts); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pts.length * 3), 3));
-      const rLine = new THREE.Line(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .25, depthWrite: false })); rLine.renderOrder = 7; world.add(rLine);
+      const rLine = new THREE.Line(lg, nearFade(new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .25, depthWrite: false }), 60, 300)); rLine.renderOrder = 7; world.add(rLine);
       Object.assign(routeCol, { tube, tS, lg, lS: cur.map(p => p.s) });
       const pc = [], ic = []; cur.forEach((p, i) => { pc.push(p.x, Math.min(p.alt, p.gnd), p.z, p.x, p.alt, p.z); if (i){ const a = (i - 1) * 2; ic.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pc, 3)); g.setIndex(ic);
@@ -262,8 +268,8 @@
       if (activeT){ activeT.forEach(m => { world.remove(m); m.geometry.dispose(); m.material.dispose(); }); activeT = null; }
       if (leg >= 0){ const pts = []; Sm.forEach((p, i) => { if (p.leg === leg && (i % 3 === 0)) pts.push(new THREE.Vector3(p.x, p.alt + 6, p.z)); });
         if (pts.length > 1){ const cv = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0), n = Math.min(1500, pts.length * 2);
-          const core = new THREE.Mesh(new THREE.TubeGeometry(cv, n, 26, 6, false), new THREE.MeshBasicMaterial({ color: RTE_CSS.active, transparent: true, opacity: .8, depthWrite: false }));
-          const edge = new THREE.Mesh(new THREE.TubeGeometry(cv, n, 40, 6, false), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .45, side: THREE.BackSide, depthWrite: false }));
+          const core = new THREE.Mesh(new THREE.TubeGeometry(cv, n, 26, 6, false), nearFade(new THREE.MeshBasicMaterial({ color: RTE_CSS.active, transparent: true, opacity: .8, depthWrite: false })));
+          const edge = new THREE.Mesh(new THREE.TubeGeometry(cv, n, 40, 6, false), nearFade(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .45, side: THREE.BackSide, depthWrite: false })));
           core.renderOrder = 9; edge.renderOrder = 8; world.add(edge, core); activeT = [core, edge]; } }
     }
     let activeT = null;
