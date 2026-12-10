@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.72 (10-Dec-2026, Wayne): 2-D map buttons as in Mexican Airstrips: Fit the whole route, Expand to the window (Esc to return), Peek under the drawing; the first fit waits for the map's real size so neither end is cut off. -->
 <!-- v0.71 (10-Dec-2026, Wayne): Fly the route button pulses an amber ring whenever a route is shown (first load, Show route, Load sample route) until it is tapped. -->
 <!-- v0.70 (10-Dec-2026, Wayne): runway markings (centerline, edges, threshold, piano keys) follow the runway surface itself; at KSBA the centerline had dropped below it. -->
 <!-- v0.69 (10-Dec-2026, Wayne): sample route departs KSBA 15L (most common); Load sample route sits beside Show route. -->
@@ -134,6 +135,14 @@
   .status.ok{ color:var(--teal); }
   .status.warn{ color:var(--alert); }
   .map{ width:100%; height:440px; background:#0c1015; border:1px solid var(--bezel); border-radius:8px; }
+  /* v0.72 (Wayne): map buttons as in Mexican Airstrips: fit the route, expand to the window, peek under the drawing */
+  .map .leaflet-bar a.fit-btn, .map .leaflet-bar a.big-btn, .map .leaflet-bar a.peek-btn{ display:flex; align-items:center; justify-content:center; }
+  .map .leaflet-bar a.big-btn.on, .map .leaflet-bar a.peek-btn.on{ background:#7fd6ee; color:#10141a; }
+  .map.big{ position:fixed !important; inset:0; width:100vw; height:100vh; height:100dvh; z-index:3000; border-radius:0; border:0; }
+  body.map-big{ overflow:hidden; }
+  @media (hover:hover){ .map .leaflet-bar a.peek-btn{ position:relative; }
+    .map .leaflet-bar a.peek-btn:hover::after{ content:attr(data-tip); position:absolute; left:calc(100% + 8px); top:-2px; width:max-content; max-width:240px;
+      white-space:normal; text-align:left; padding:6px 9px; border-radius:7px; background:rgba(16,20,26,.95); border:1px solid #3a4454; color:#fff; font:500 12px/1.35 'IBM Plex Sans', sans-serif; z-index:1000; pointer-events:none; box-shadow:0 2px 8px rgba(0,0,0,.4); } }
   .map .leaflet-control-layers{ background:var(--bg-panel); color:var(--text-primary); border:1px solid var(--bezel-hi); font:12.5px 'IBM Plex Sans', sans-serif; }
   .map .leaflet-control-attribution{ background:rgba(16,20,26,.8); color:var(--text-muted); font-size:10px; }
   .map .leaflet-control-attribution a{ color:var(--teal); }
@@ -493,7 +502,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.71 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.72 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -706,6 +715,15 @@
       base.Terrain.addTo(map); L.control.layers(base, null, { collapsed: true }).addTo(map); L.control.scale({ imperial: true, metric: false }).addTo(map);
       svgR = L.svg({ padding: .5 }); map.addLayer(svgR);
       layers = L.layerGroup().addTo(map);
+      // v0.72 (Wayne): Fit the route, Expand, Peek — under + / −, as in Mexican Airstrips
+      const btn = (cls, html, label, onClick) => map.addControl(new (L.Control.extend({ options: { position: 'topleft' }, onAdd(){
+        const bar = L.DomUtil.create('div', 'leaflet-bar'), a = L.DomUtil.create('a', cls, bar);
+        a.href = '#'; a.setAttribute('role', 'button'); a.title = label; a.setAttribute('aria-label', label); a.innerHTML = html;
+        L.DomEvent.disableClickPropagation(bar); L.DomEvent.on(a, 'click', e => { L.DomEvent.preventDefault(e); onClick(a); }); return bar; } }))());
+      btn('fit-btn', '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2"/></svg>', 'Fit the whole route', () => fitRoute());
+      btn('big-btn', ICON_BIG, 'Expand the map to fill the window', a => { bigBtn = a; setBig(!mapBig); });
+      btn('peek-btn', EYE, '', a => { peekBtn = a; setPeek(!peekOn); });
+      bigBtn = map.getContainer().querySelector('a.big-btn'); peekBtn = map.getContainer().querySelector('a.peek-btn'); setPeek(false);
     }
     layers.clearLayers();
     // hatching for Prohibited / Restricted areas, like the sectional's
@@ -735,7 +753,33 @@
     G.path.marks.forEach((m, i) => { const ll = G.P.toLL(m.p[0], m.p[1]);
       L.circleMarker(ll, { radius: 3.5, color: '#0b0f14', weight: 1.5, fillColor: '#ffffff', fillOpacity: 1 }).addTo(layers)
         .bindTooltip(m.id, { permanent: true, direction: 'right', offset: [6, 0], className: 'wp-lbl' }); });
-    if (!keepView){ const b = L.latLngBounds(line); map.fitBounds(b, { padding: [20, 20] }); }
+    if (!keepView) fitRoute();
+  }
+  // v0.72: the whole route in view, after Leaflet has the map's real size (the first fit sometimes ran before layout and cut off an end)
+  function fitRoute(){ if (!map || !G) return; const b = L.latLngBounds(G.path.S.map(p => [p.lat, p.lon]));
+    const go = () => { map.invalidateSize(); map.fitBounds(b, { padding: [36, 36] }); }; go(); setTimeout(go, 120); }
+  let mapBig = false, bigBtn = null, peekBtn = null, peekOn = false;
+  const ICON_BIG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
+  const ICON_SMALL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
+  const EYE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_OFF = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.9 17.9A10.4 10.4 0 0 1 12 19C5 19 1 12 1 12a18.5 18.5 0 0 1 5.1-5.9M9.9 5.2A9.1 9.1 0 0 1 12 5c7 0 11 7 11 7a18.4 18.4 0 0 1-2.2 3.2M1 1l22 22"/><path d="M14.1 14.1a3 3 0 1 1-4.2-4.2"/></svg>';
+  function setBig(on){
+    mapBig = on; const el = $('map');
+    // a card above the map makes position:fixed relative to itself, so the expanded map moves to <body> and back
+    if (on && el.parentElement !== document.body){ const ph = document.createElement('div'); ph.id = 'mapHome'; el.before(ph); document.body.appendChild(el); }
+    else if (!on && $('mapHome')){ $('mapHome').replaceWith(el); }
+    el.classList.toggle('big', on); document.body.classList.toggle('map-big', on);
+    if (bigBtn){ bigBtn.classList.toggle('on', on); bigBtn.innerHTML = on ? ICON_SMALL : ICON_BIG;
+      const t = on ? 'Back to the normal map size (Esc)' : 'Expand the map to fill the window'; bigBtn.title = t; bigBtn.setAttribute('aria-label', t); }
+    if (map) setTimeout(() => { fitRoute(); if (!on) el.scrollIntoView({ block: 'nearest' }); }, 60);
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && mapBig) setBig(false); });
+  function setPeek(on){
+    peekOn = on; if (!map) return;
+    if (on) map.removeLayer(layers); else if (!map.hasLayer(layers)) layers.addTo(map);
+    if (peekBtn){ peekBtn.innerHTML = on ? EYE_OFF : EYE; peekBtn.classList.toggle('on', on);
+      const lab = on ? 'Route and airspace hidden. Click to show them again.' : 'Peek: hide the route and airspace to see the map under them. Click to hide, click again to show.';
+      peekBtn.setAttribute('aria-label', lab); peekBtn.dataset.tip = lab; peekBtn.removeAttribute('title'); peekBtn.setAttribute('aria-pressed', String(on)); }
   }
 
   // ---------- vertical profile ----------
