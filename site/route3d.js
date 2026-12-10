@@ -63,7 +63,7 @@
 
   async function open(box, D){
     const keepBig = big3, pend = S ? { wantFly: S.wantFly, wantPick: S.wantPick, wantGoto: S.wantGoto } : {}; close(true);   // v0.56: a rebuild (obstacles arriving) keeps a pending Fly / pick
-    box.innerHTML = `<div class="v3-load">Loading 3-D…</div><div class="v3-cau"><b>Advisory only</b> · FAA airspace as published in ADDS · not for navigation</div>
+    box.innerHTML = `<div class="v3-load">Loading 3-D…</div><div class="v3-cau"><b>Advisory only</b> · ${(D.ASP || []).some(a => a.src === 'openAIP') ? 'FAA (ADDS) and openAIP airspace' : 'FAA airspace as published in ADDS'} · not for navigation</div>
       <div class="v3-ctl"><div class="v3-grp" role="group" aria-label="3-D view"><button data-v="route" aria-pressed="true">Route</button><button data-v="dep">Departure</button><button data-v="arr">Arrival</button></div>
       <div class="v3-grp" role="group" aria-label="Relief"><button data-ex="1" aria-pressed="true">1×</button><button data-ex="2" aria-pressed="false">2×</button><button data-ex="3" aria-pressed="false">3×</button></div></div>
       <div class="v3-hud"></div><button type="button" class="v3-big"></button><button type="button" class="v3-flybtn">Fly the route</button>
@@ -1004,7 +1004,7 @@
       if (FP.vOver === 'hud'){
         const k = Math.min(RW, RH) / 1080, pad = 24 * k;
         cx.fillStyle = 'rgba(244,180,60,.94)'; cx.fillRect(0, 0, RW, 40 * k); cx.fillStyle = '#1a1200'; cx.font = `600 ${20 * k}px "IBM Plex Sans", sans-serif`; cx.textBaseline = 'middle'; cx.textAlign = 'left';
-        cx.fillText('Advisory only · FAA airspace as published in ADDS · not for navigation', pad, 20 * k);
+        cx.fillText('Advisory only · ' + ((D.ASP || []).some(a => a.src === 'openAIP') ? 'FAA (ADDS) and openAIP airspace' : 'FAA airspace as published in ADDS') + ' · not for navigation', pad, 20 * k);
         // v0.63 (Wayne): drawn like the screen: rounded, see-through slate panel, its colours, the mini map on its own rounded dark tile
         const rr = (x, y, w, h, r) => { cx.beginPath(); if (cx.roundRect) cx.roundRect(x, y, w, h, r); else cx.rect(x, y, w, h); };
         const bCol = (() => { const b = fhudT.querySelector('b'); return b ? getComputedStyle(b).color : '#33d1ff'; })();

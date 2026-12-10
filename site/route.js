@@ -301,6 +301,8 @@
     return { ft, ref: ref === 0 ? 'AGL' : 'MSL', fl: u === 6 || ref === 2 }; }
   function normOaip(f){ const p = f.properties || {}, g = f.geometry; if (!g || !/Polygon/.test(g.type)) return null;
     const NOTCLS = new Set([10, 11, 12, 15, 16, 25, 27, 30, 31, 33, 34, 35]);   // FIR, UIR, ADIZ, airways, routes, ACC sectors, …: not drawn
+    // Canadian low- and high-level airways come in as "V23 AIRWAY", "T618 AIRWAY" (Class B/E corridors): not drawn, like the US airways (Wayne)
+    if (/\bAIRWAY\b/i.test(p.name || '')) return null;
     const k = p.type === 1 ? 'R' : p.type === 3 ? 'P' : NOTCLS.has(p.type) ? null : ({ 1: 'B', 2: 'C', 3: 'D' })[p.icaoClass];
     if (!k) return null;
     const polys = (g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]).map(poly => poly.map(ring => ring.map(c => [c[1], c[0]])));
