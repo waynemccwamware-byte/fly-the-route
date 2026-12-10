@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.77 (10-Dec-2026, Wayne): airways in the route, as ForeFlight writes them (VNY V186 PDZ; V, T, J and Q routes): flown along the FAA ADDS ATS_Route line, with its named points added in between (shown "· V186"). -->
 <!-- v0.76 (10-Dec-2026, Wayne, from AC 150/5340-1M Fig. A-1): runway numbers 40 ft past the threshold stripes, 60 ft characters with a 20 ft gap between the numerals and the L/C/R letter, centerline from 40 ft past the numerals. -->
 <!-- v0.75 (10-Dec-2026, Wayne): runway centerline starts past the runway numbers (between the designation markings, AC 150/5340-1M para 2.4); the see-through course tube fades out near the ground (below ~400 ft AGL). -->
 <!-- v0.74 (10-Dec-2026, Wayne): the 2-D map fits the route only once it has a real size (a fit on a hidden map zoomed all the way in). -->
@@ -506,7 +507,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.76 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.77 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -515,7 +516,7 @@
       <div class="step-num">1</div>
       <div class="step-body">
         <h2>Route</h2>
-        <p class="hint">Departure airport, fixes, arrival airport, as in a flight plan. <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
+        <p class="hint">Departure airport, fixes, arrival airport, as in a flight plan; airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
         <div class="rbox"><input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" value="KSBA HENER/F055 VNY SMO SLI KSNA"><button type="button" id="clr" class="clr" title="Clear the route" aria-label="Clear the route">✕</button></div>
         <div class="row">
           <label>Initial altitude (ft)<input id="initFt" class="fld num" inputmode="numeric" value="3500"></label>
@@ -643,7 +644,7 @@
     try {
       const wps = await RC.resolve(toks);
       $('wps').innerHTML = wps.map(w => w.bad ? `<span class="bad">${esc(w.id)}: ${esc(w.why || 'not understood')}</span>`
-        : `<span title="${esc(w.name || '')}"><b>${esc(w.id)}</b> ${w.kind === 'apt' ? 'airport' : w.kind === 'nav' ? esc((w.cls || 'navaid').replace(/^[A-Z]-/, '')) : 'fix'}${w.altFt ? ' → ' + fmt(w.altFt) + "'" : ''}</span>`).join('');
+        : `<span title="${esc(w.name || '')}"><b>${esc(w.id)}</b> ${w.kind === 'apt' ? 'airport' : w.kind === 'nav' ? esc((w.cls || 'navaid').replace(/^[A-Z]-/, '')) : 'fix'}${w.awy ? ' · ' + esc(w.awy) : ''}${w.altFt ? ' → ' + fmt(w.altFt) + "'" : ''}</span>`).join('');
       if (wps.some(w => w.bad)){ status('Some of the route wasn\'t found in the FAA data (see above). US airports, navaids and fixes only for now.', 'warn'); return; }
       if (wps[0].kind !== 'apt' || wps[wps.length - 1].kind !== 'apt'){ status('The route has to start and end at an airport.', 'warn'); return; }
       status('Loading runways, airspace and terrain…');
