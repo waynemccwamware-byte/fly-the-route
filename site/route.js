@@ -101,9 +101,10 @@
     const key = c => c[1].toFixed(4) + ',' + c[0].toFixed(4);
     const graphs = {};   // airway → { node key: { p:[lat,lon], nb:Set } }
     segs.forEach(f => { const g = graphs[f.properties.IDENT] = graphs[f.properties.IDENT] || {}, geo = f.geometry; if (!geo) return;
-      (geo.type === 'MultiLineString' ? geo.coordinates : [geo.coordinates]).forEach(line => line.forEach((c, i) => {
-        const k = key(c); g[k] = g[k] || { p: [c[1], c[0]], nb: new Set() };
-        if (i){ const k0 = key(line[i - 1]); g[k].nb.add(k0); g[k0].nb.add(k); } })); });
+      // each segment joins two of the airway's points; the vertices inside a segment are only its shape, so the graph uses the ends
+      const lines = geo.type === 'MultiLineString' ? geo.coordinates : [geo.coordinates], c0 = lines[0][0], c1 = lines[lines.length - 1][lines[lines.length - 1].length - 1];
+      const k0 = key(c0), k1 = key(c1); g[k0] = g[k0] || { p: [c0[1], c0[0]], nb: new Set() }; g[k1] = g[k1] || { p: [c1[1], c1[0]], nb: new Set() };
+      if (k0 !== k1){ g[k0].nb.add(k1); g[k1].nb.add(k0); } });
     // first the path of nodes for each airway leg, then names for the points along them
     const out = [], legs = []; let wi = 0;
     for (let i = 0; i < toksAll.length; i++){
@@ -133,9 +134,9 @@
       legs.forEach(w => { const hit = (arr, kind) => { let best = null, bd = .25 * NM; arr.forEach(f => { const d = distM(ll(f), w.p); if (d < bd){ bd = d; best = f; } });
           if (best){ w.id = best.properties.IDENT; w.kind = kind; if (kind === 'nav'){ w.name = best.properties.NAME_TXT; w.cls = best.properties.CLASS_TXT; } return true; } return false; };
         if (!hit(nav, 'nav')) hit(fix, 'fix');
-        if (!w.id) w.id = w.awy + '·' + w.p[0].toFixed(2) + '/' + w.p[1].toFixed(2); });
+        if (!w.id) w.id = ''; });
     }
-    return out;
+    return out.filter(w => w.bad || w.id);   // an unnamed airway point (rare: a changeover or border point) is left out; the line goes straight past it
   }
 
   // v0.4: one airport by identifier (KSNA or SNA), for the runway pull-downs before the route is shown
