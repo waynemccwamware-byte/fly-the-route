@@ -14,7 +14,8 @@
   // sectional-chart colours (the FAA prints inks, not web colours: these are close matches chosen to read on imagery)
   const COL = { B: 0x2f6fd0, C: 0xc8389a, D: 0x2f6fd0, R: 0x2f6fd0, P: 0x2f6fd0 };
   const CSS = { B: '#4a8ae8', C: '#e05ab4', D: '#4a8ae8', R: '#4a8ae8', P: '#4a8ae8' };
-  const ROUTE = 0xffb000;
+  // ForeFlight's route colours (Wayne, v0.2): flown legs amber/yellow, the active leg magenta, legs ahead cyan
+  const RTE_CSS = { flown: '#ffc72c', active: '#ff2bd6', ahead: '#29c5f6' };
   let S = null;
 
   const loadScript = src => new Promise((ok, bad) => { if ([...document.scripts].some(s => s.src === src)) return ok();
@@ -131,7 +132,7 @@
     // ---------- airspace volumes ----------
     let hatchTex = null;
     const hatch = () => { if (hatchTex) return hatchTex; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-      x.fillStyle = 'rgba(47,111,208,.10)'; x.fillRect(0, 0, 64, 64); x.strokeStyle = 'rgba(80,140,235,.85)'; x.lineWidth = 7;
+      x.fillStyle = 'rgba(47,111,208,.06)'; x.fillRect(0, 0, 64, 64); x.strokeStyle = 'rgba(80,140,235,.6)'; x.lineWidth = 5;
       for (let k = -64; k <= 128; k += 22){ x.beginPath(); x.moveTo(k, 64); x.lineTo(k + 64, 0); x.stroke(); }
       hatchTex = new THREE.CanvasTexture(c); hatchTex.wrapS = hatchTex.wrapT = THREE.RepeatWrapping; return hatchTex; };
     const asGroup = new THREE.Group(); world.add(asGroup);
@@ -139,9 +140,9 @@
     const ORDER = { R: 1, P: 1, D: 2, C: 3, B: 4 };
     D.ASP.forEach(a => {
       const col = COL[a.kind] || 0x2f6fd0, hatched = a.kind === 'R' || a.kind === 'P', dash = a.kind === 'D';
-      const wallMat = hatched ? new THREE.MeshBasicMaterial({ map: hatch(), transparent: true, opacity: .75, side: THREE.DoubleSide, depthWrite: false })
-        : new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: a.kind === 'D' ? .13 : .17, side: THREE.DoubleSide, depthWrite: false });
-      const capMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: a.kind === 'D' ? .07 : .10, side: THREE.DoubleSide, depthWrite: false });
+      const wallMat = hatched ? new THREE.MeshBasicMaterial({ map: hatch(), transparent: true, opacity: .6, side: THREE.DoubleSide, depthWrite: false })
+        : new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: a.kind === 'D' ? .08 : .12, side: THREE.DoubleSide, depthWrite: false });
+      const capMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: a.kind === 'D' ? .04 : .06, side: THREE.DoubleSide, depthWrite: false });
       const lineMat = dash ? new THREE.LineDashedMaterial({ color: CSS[a.kind] ? new THREE.Color(CSS[a.kind]) : col, dashSize: 900, gapSize: 600, transparent: true, opacity: .95 })
         : new THREE.LineBasicMaterial({ color: new THREE.Color(CSS[a.kind] || '#4a8ae8'), transparent: true, opacity: .9 });
       let labelAt = null, bestArea = -1;
@@ -189,17 +190,38 @@
       world.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x3b3f45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }))); });
 
     // ---------- the planned path: amber line, light curtain to the ground, fix posts ----------
+    const routeCol = {};   // the tube and line, and each vertex's distance along the route, for the leg colours
     { const pts = [], cur = []; Sm.forEach((p, i) => { if (i % 4 && i !== Sm.length - 1) return; pts.push(new THREE.Vector3(p.x, p.alt + 6, p.z)); cur.push(p); });
-      const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0);
-      world.add(new THREE.Mesh(new THREE.TubeGeometry(curve, Math.min(4000, pts.length * 2), 45, 6, false), new THREE.MeshBasicMaterial({ color: ROUTE })));
-      world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: ROUTE })));
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0), segs = Math.min(4000, pts.length * 2), RAD = 6;
+      const tube = new THREE.TubeGeometry(curve, segs, 45, RAD, false);
+      // tube vertex k lies on tubular segment floor(k / (RAD + 1)), at arc-length fraction i / segs; map that to the route's s
+      const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + pts[i].distanceTo(pts[i-1])); const tot = cum[cum.length - 1];
+      const sOfU = u => { const L = u * tot; let lo = 0, hi = cum.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (cum[m] <= L) lo = m; else hi = m; }
+        const f = cum[hi] > cum[lo] ? (L - cum[lo]) / (cum[hi] - cum[lo]) : 0; return cur[lo].s + (cur[hi].s - cur[lo].s) * f; };
+      const nv = tube.attributes.position.count, tS = new Float32Array(nv); for (let k = 0; k < nv; k++) tS[k] = sOfU(Math.floor(k / (RAD + 1)) / segs);
+      tube.setAttribute('color', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+      world.add(new THREE.Mesh(tube, new THREE.MeshBasicMaterial({ vertexColors: true })));
+      const lg = new THREE.BufferGeometry().setFromPoints(pts); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pts.length * 3), 3));
+      world.add(new THREE.Line(lg, new THREE.LineBasicMaterial({ vertexColors: true })));
+      Object.assign(routeCol, { tube, tS, lg, lS: cur.map(p => p.s) });
       const pc = [], ic = []; cur.forEach((p, i) => { pc.push(p.x, Math.min(p.alt, p.gnd), p.z, p.x, p.alt, p.z); if (i){ const a = (i - 1) * 2; ic.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pc, 3)); g.setIndex(ic);
-      const curtain = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: ROUTE, transparent: true, opacity: .13, side: THREE.DoubleSide, depthWrite: false })); curtain.renderOrder = 6; world.add(curtain);
+      const curtain = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .08, side: THREE.DoubleSide, depthWrite: false })); curtain.renderOrder = 6; world.add(curtain);
       path.marks.forEach(m => { const p = Sm.reduce((a, q) => Math.abs(q.s - m.s) < Math.abs(a.s - m.s) ? q : a, Sm[0]);
         const g2 = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p.x, hAt(p.x, p.z), p.z), new THREE.Vector3(p.x, p.alt, p.z)]);
         world.add(new THREE.Line(g2, new THREE.LineBasicMaterial({ color: 0xffffff })));
         label(m.id + ' ' + fmt(r10(p.altFt)) + "'", '#ffd27a', p.x, p.alt + 120, p.z, .03); }); }
+
+    // leg colours: before flying the whole route is ahead (cyan); while flying, flown / active / ahead by leg
+    const legAt = sv => { const L = path.legS; let k = 0; for (let i = 0; i < L.length; i++) if (L[i] != null && L[i] <= sv) k = i; return k; };
+    const C3 = { flown: new THREE.Color(RTE_CSS.flown), active: new THREE.Color(RTE_CSS.active), ahead: new THREE.Color(RTE_CSS.ahead) };
+    let colLeg = -2;
+    function colorRoute(leg){   // leg = -1: not flying
+      if (leg === colLeg) return; colLeg = leg;
+      const paint = (attr, sArr) => { const a = attr.array; for (let k = 0; k < sArr.length; k++){ const l = legAt(sArr[k]), c = leg < 0 ? C3.ahead : l < leg ? C3.flown : l === leg ? C3.active : C3.ahead; a[k*3] = c.r; a[k*3+1] = c.g; a[k*3+2] = c.b; } attr.needsUpdate = true; };
+      paint(routeCol.tube.attributes.color, routeCol.tS); paint(routeCol.lg.attributes.color, routeCol.lS);
+    }
+    colorRoute(-1);
 
     // ---------- views ----------
     let mid = [0, 0];
@@ -543,7 +565,7 @@
     function flyEnd(){
       if (!F.on) return; F.on = false; F.play = false; box.classList.remove('flying'); sndOff();
       if (F.model){ scene.remove(F.model); F.model.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); F.model = null; }
-      bar.hidden = true; fhud.hidden = true; ctl.hidden = false; hud.hidden = false;
+      bar.hidden = true; fhud.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1);
       controls.enabled = true; controls.autoRotate = false; controls.enablePan = true; controls.minDistance = 40; camera.fov = 50; camera.near = 5; camera.updateProjectionMatrix(); view('route');
     }
     function state(){
@@ -590,7 +612,7 @@
     function flyStep(now){
       const dt = Math.min(.1, (now - F.last) / 1000); F.last = now;
       if (F.play && !F.drag){ F.t += dt * FP.rate; if (F.t >= path.T){ F.t = path.T; F.play = false; } }
-      const s = state(), m = F.model;
+      const s = state(), m = F.model; colorRoute(s.leg);
       m.position.set(s.x, s.y, s.z); m.rotation.set(s.pitch, -s.h, -s.bank);
       { const U = m.userData, fd = U.flapDeg, agl = (s.alt - s.gnd) * FT;
         const want = s.ph === 'landing' ? fd[3] : s.ph === 'final' ? (s.s > path.sThr - 2 * NM ? fd[3] : fd[2]) : (s.ph === 'takeoff' || (s.ph === 'climb' && agl < 400)) ? fd[1] : 0;
@@ -640,10 +662,14 @@
         A.rings.forEach(r => { if (!r.some(p => Math.abs(p[0] - s.x) < half * 1.6 && Math.abs(p[1] - s.z) < half * 1.6)) return;
           c.beginPath(); r.forEach((p, i) => i ? c.lineTo(X(p[0]), Z(p[1])) : c.moveTo(X(p[0]), Z(p[1]))); c.closePath();
           c.strokeStyle = col; c.lineWidth = A.kind === 'B' || A.kind === 'C' ? 1.6 : 1.2; c.setLineDash(A.kind === 'D' ? [5, 4] : A.kind === 'R' || A.kind === 'P' ? [2, 2] : []); c.stroke(); }); });
-      c.setLineDash([5, 4]); c.strokeStyle = '#ffb000'; c.lineWidth = 1.5; c.beginPath();
-      Sm.forEach((p, i) => { if (i % 3) return; i ? c.lineTo(X(p.x), Z(p.z)) : c.moveTo(X(p.x), Z(p.z)); }); c.stroke(); c.setLineDash([]);
-      c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.lineCap = 'round'; c.beginPath(); let st = false;
-      for (let i = 0; i <= s.i; i += 3){ const p = Sm[i]; st ? c.lineTo(X(p.x), Z(p.z)) : c.moveTo(X(p.x), Z(p.z)); st = true; } c.lineTo(X(s.x), Z(s.z)); c.stroke();
+      // the route in ForeFlight's leg colours: flown amber/yellow, active magenta, ahead cyan
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      c.strokeStyle = 'rgba(0,0,0,.85)'; c.lineWidth = 5; c.beginPath(); Sm.forEach((p, i) => { if (i % 3) return; i ? c.lineTo(X(p.x), Z(p.z)) : c.moveTo(X(p.x), Z(p.z)); }); c.stroke();
+      c.lineWidth = 2.6; let kc = null, last = null;
+      for (let i = 0; i < Sm.length; i += 3){ const p = Sm[i], col = p.leg < s.leg ? RTE_CSS.flown : p.leg === s.leg ? RTE_CSS.active : RTE_CSS.ahead;
+        if (col !== kc){ if (kc){ c.lineTo(X(p.x), Z(p.z)); c.stroke(); } c.strokeStyle = col; kc = col; c.beginPath(); c.moveTo(last ? X(last.x) : X(p.x), last ? Z(last.z) : Z(p.z)); }
+        c.lineTo(X(p.x), Z(p.z)); last = p; }
+      c.stroke();
       c.font = '600 10px "IBM Plex Mono", monospace'; c.fillStyle = '#ffd27a'; c.textBaseline = 'middle';
       path.marks.forEach(m => { const q = m.p; if (Math.abs(q[0] - s.x) > half || Math.abs(q[1] - s.z) > half) return; c.fillRect(X(q[0]) - 2, Z(q[1]) - 2, 4, 4); c.fillText(m.id, X(q[0]) + 5, Z(q[1]) - 6); });
       c.save(); c.translate(w / 2, h / 2); c.rotate(s.h);

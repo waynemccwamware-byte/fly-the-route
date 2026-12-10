@@ -218,29 +218,40 @@
   function buildPath(plan, P, elevM){
     const { wps, dep, arr } = plan, gs = plan.gs * KT, depFt = wps[0].elevFt, arrFt = wps[wps.length - 1].elevFt;
     const X = ll => P.toXZ(ll), mid = wps.slice(1, -1);
-    // points: takeoff threshold, liftoff runway end, 1 NM straight out, the route's fixes, the 5 NM final fix, the landing threshold, rollout
-    const dA = X(dep.T), dB = X(dep.O), du = (() => { const L = Math.hypot(dB[0] - dA[0], dB[1] - dA[1]); return [(dB[0] - dA[0]) / L, (dB[1] - dA[1]) / L]; })();
+    // v0.2 (Wayne): runway heading to 400 ft AGL, then direct to the first fix; arrival joins a 3 NM final for the arrival runway.
+    // points: takeoff threshold, the turn (placed so the turn starts at 400 ft AGL), the route's fixes, the turn onto final
+    // (placed so the aircraft is lined up at 3 NM), the landing threshold, rollout
+    const dA = X(dep.T), dB = X(dep.O), du = (() => { const L = Math.hypot(dB[0] - dA[0], dB[1] - dA[1]); return [(dB[0] - dA[0]) / L, (dB[1] - dA[1]) / L, L]; })();
     const aT = X(arr.T), aO = X(arr.O), au = (() => { const L = Math.hypot(aO[0] - aT[0], aO[1] - aT[1]); return [(aO[0] - aT[0]) / L, (aO[1] - aT[1]) / L, L]; })();
-    const out1 = [dB[0] + du[0] * NM, dB[1] + du[1] * NM], FF = [aT[0] - au[0] * 5 * NM, aT[1] - au[1] * 5 * NM];
-    const rl = Math.min(au[2] * .7, 950), rollEnd = [aT[0] + au[0] * rl, aT[1] + au[1] * rl];
-    const pts = [dA, dB, out1, ...mid.map(w => X(w.p)), FF, aT, rollEnd];
-    const names = ['RWY ' + dep.id, 'RWY ' + dep.id, wps[0].id + ' departure', ...mid.map(w => w.id), '5 NM final', 'RWY ' + arr.id, 'rollout'];
-    const legOf = pts.slice(0, -1).map((_, i) => i);
     const r = gs / rad(3);   // standard-rate turn radius at the route's groundspeed
+    const ftPerM = rate => rate / (plan.gs * NM / 60);   // ft gained per meter flown at the route's groundspeed
+    const cG = ftPerM(plan.climb), dG = ftPerM(plan.desc), TAN3 = Math.tan(rad(3));
+    const sLO = Math.min(du[2] * .6, 420), d400 = sLO + 400 / cG;
+    const turnAngle = (u, from, to) => { const vx = to[0] - from[0], vz = to[1] - from[1], L = Math.hypot(vx, vz) || 1; return Math.acos(Math.max(-1, Math.min(1, (u[0] * vx + u[1] * vz) / L))); };
+    const mids = mid.map(w => X(w.p));
+    const FF = [aT[0] - au[0] * 3 * NM, aT[1] - au[1] * 3 * NM];
+    // departure turn: the fly-by arc starts t before its corner, so the corner sits t beyond the 400 ft point
+    let T4 = [dA[0] + du[0] * d400, dA[1] + du[1] * d400], V = T4;
+    for (let k = 0; k < 2; k++){ const th = Math.min(turnAngle(du, V, mids[0] || FF), rad(175)), t = r * Math.tan(th / 2); V = [T4[0] + du[0] * t, T4[1] + du[1] * t]; }
+    // turn onto final: the arc ends t past its corner, so the corner sits t outside the 3 NM point
+    const prevPt = mids.length ? mids[mids.length - 1] : V;
+    let W = FF; for (let k = 0; k < 2; k++){ const th = Math.min(turnAngle(au, prevPt, W), rad(175)), t = Math.min(3 * NM, r * Math.tan(th / 2)); W = [FF[0] - au[0] * t, FF[1] - au[1] * t]; }
+    const rl = Math.min(au[2] * .7, 950), rollEnd = [aT[0] + au[0] * rl, aT[1] + au[1] * rl];
+    const pts = [dA, V, ...mids, W, aT, rollEnd];
+    const names = ['RWY ' + dep.id, '400 ft AGL', ...mid.map(w => w.id), '3 NM final', 'RWY ' + arr.id, 'rollout'];
+    const legOf = pts.slice(0, -1).map((_, i) => i);
     const S = samplePath(pts, legOf, r, 30);
     const legs = pts.slice(0, -1).map((p, i) => ({ from: names[i], to: names[i + 1], A: p, B: pts[i + 1], crs: (deg(Math.atan2(pts[i+1][0] - p[0], -(pts[i+1][1] - p[1]))) + 360) % 360 }));
     // s at each named point: the sample nearest it
     const sAt = q => { let best = 0, bd = 1e18; S.forEach((p, i) => { const d = (p.x - q[0]) ** 2 + (p.z - q[1]) ** 2; if (d < bd){ bd = d; best = i; } }); return S[best].s; };
-    const sB = sAt(dB), sLO = Math.min(sB, 420), sThr = sAt(aT), sFF = sAt(FF), sEnd = S[S.length - 1].s;
+    const sThr = sAt(aT), sFF = sAt(FF), sEnd = S[S.length - 1].s;
     const marks = [{ id: wps[0].id, s: 0, p: dA }, ...mid.map(w => ({ id: w.id, s: sAt(X(w.p)), p: X(w.p), altFt: w.altFt })), { id: wps[wps.length - 1].id, s: sThr, p: aT }];
     // altitudes (ft): forward climb toward the initial altitude, then each fix's new altitude from that fix on;
-    // backward from the 5 NM fix (3° from 50 ft over the threshold) at the descent rate; the flight takes the lower
-    const ftPerM = rate => rate / (plan.gs * NM / 60);   // ft gained per meter flown at the route's groundspeed
-    const cG = ftPerM(plan.climb), dG = ftPerM(plan.desc), TAN3 = Math.tan(rad(3));
+    // backward from the 3 NM final (3° from 50 ft over the threshold) (3° from 50 ft over the threshold) at the descent rate; the flight takes the lower
     const cons = marks.filter(m => m.altFt).sort((a, b) => a.s - b.s);
     const tgtAt = s => { let t = plan.initFt; cons.forEach(c => { if (s >= c.s) t = c.altFt; }); return t; };
     let alt = depFt, prevS = 0;
-    const thrFt = arrFt + 50, ffFt = thrFt + 5 * NM * TAN3 * FT;
+    const thrFt = arrFt + 50, ffFt = thrFt + 3 * NM * TAN3 * FT;
     S.forEach(p => {
       const ds = p.s - prevS; prevS = p.s;
       if (p.s <= sLO) alt = depFt;
@@ -253,7 +264,7 @@
       p.altFt = a;
       p.alt = p.altFt / FT; const ll = P.toLL(p.x, p.z); p.lat = ll[0]; p.lon = ll[1]; p.gnd = elevM(ll[0], ll[1]);
     });
-    // speeds (m/s): ground roll to 60 kt, then up to the route groundspeed over 2 NM; slowing to 70 kt from the 5 NM fix to the threshold; rollout
+    // speeds (m/s): ground roll to 60 kt, then up to the route groundspeed over 2 NM; slowing to 70 kt from the 3 NM final to the threshold; rollout
     const VR = 60 * KT, VA = 70 * KT, aRoll = VR * VR / (2 * sLO);
     S.forEach(p => { let v;
       if (p.s <= sLO) v = Math.max(3, Math.sqrt(2 * aRoll * Math.max(1, p.s)));
@@ -272,7 +283,10 @@
       p.bankRaw = p.re ? p.sg * Math.min(rad(30), Math.atan(p.v * p.v / (G0 * p.re))) : 0; });
     { const W = 12; S.forEach((p, i) => { let a = 0, n = 0; for (let k = Math.max(0, i - W); k <= Math.min(S.length - 1, i + W); k++){ a += S[k].bankRaw; n++; } p.bank = a / n; }); }
     S.forEach(p => { p.ph = p.s <= sLO ? 'takeoff' : p.s > sThr ? 'landing' : p.s > sFF ? 'final' : p.vs > 150 ? 'climb' : p.vs < -150 ? 'descent' : 'cruise'; });
-    return { P, S, legs, marks, sThr, sFF, sLO, T: S[S.length - 1].t, len: sEnd, dep, arr };
+    S.forEach(p => { p.legName = legs[p.leg] ? legs[p.leg].to : ''; });
+    // s where each leg starts (for the leg colours)
+    const legS = legs.map((_, i) => { const q = S.find(p => p.leg === i); return q ? q.s : null; });
+    return { P, S, legs, legS, marks, sThr, sFF, sLO, FF, T: S[S.length - 1].t, len: sEnd, dep, arr };
   }
 
   // where the flown path is inside each airspace: [{ a, s0, s1, altLo, altHi }] and, along the path, laterally-inside spans for the profile

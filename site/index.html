@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.2 (10-Dec-2026, Wayne): ForeFlight route colours (flown legs amber/yellow, active leg magenta, legs ahead cyan; cyan before flying); quieter ForeFlight-like 2-D map (Esri World Terrain Base, thin sectional-ink airspace lines, only the airspace the route passes through / under / over unless "All airspace nearby"); profile marks where the path is inside airspace under the axis; Departure / Arrival runway fields in step 1 (auto or typed); departure: runway heading to 400 ft AGL, then direct; arrival: 3 NM final. -->
 <!-- Fly the Route — Airspace in 3-D v0.1 (10-Dec-2026), prototype on a Netlify preview, not on the Control Panel (Wayne).
      A route (departure, fixes, arrival) with its altitude plan, drawn over the FAA's Class B, C, D and regulatory special use
      airspace (Prohibited and Restricted areas, 14 CFR Part 73) from the FAA's ADDS open data: 2-D map, vertical profile with
@@ -168,7 +169,7 @@
   /* pilot's view: a glare shield, and the wing at the bottom (low wing) or top (high wing) corners */
   .v3-pit{ position:absolute; inset:0; z-index:1; pointer-events:none; }
   .v3-hud{ position:absolute; right:10px; top:44px; font:600 12px 'IBM Plex Mono', monospace; color:#fff; text-shadow:0 0 3px #000, 0 0 3px #000; pointer-events:none; z-index:2; }
-  .leaflet-tooltip.wp-lbl{ background:rgba(16,20,26,.85); border:0; box-shadow:none; color:#ffd27a; font:600 11px 'IBM Plex Mono', monospace; padding:1px 5px; }
+  .leaflet-tooltip.wp-lbl{ background:none; border:0; box-shadow:none; color:#14181e; font:700 12px 'IBM Plex Sans', sans-serif; padding:0 2px; text-shadow:0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff; }
   .leaflet-tooltip.wp-lbl::before{ display:none; }
   .leaflet-tooltip{ font:12px/1.4 'IBM Plex Sans', sans-serif; }
   /* Fly the Route */
@@ -182,11 +183,14 @@
   .wps span.bad{ border-color:var(--alert); color:var(--alert); }
   .legend{ display:flex; flex-wrap:wrap; gap:4px 14px; margin:8px 2px 0; font-size:12px; color:var(--text-muted); align-items:center; }
   .legend i{ display:inline-block; width:22px; height:10px; margin-right:5px; vertical-align:-1px; border-radius:2px; }
-  .lg-b{ border:2px solid #4a8ae8; background:rgba(47,111,208,.18); }
-  .lg-c{ border:2px solid #e05ab4; background:rgba(200,56,154,.18); }
-  .lg-d{ border:2px dashed #4a8ae8; background:rgba(47,111,208,.08); }
+  .lg-b{ border:1.5px solid #4a8ae8; background:rgba(47,111,208,.08); }
+  .lg-c{ border:1.5px solid #e05ab4; background:rgba(200,56,154,.08); }
+  .lg-d{ border:1.5px dashed #4a8ae8; }
   .lg-r{ border:2px solid #4a8ae8; background:repeating-linear-gradient(135deg, rgba(80,140,235,.85) 0 2px, transparent 2px 6px); }
-  .lg-rt{ height:4px !important; background:#ffb000; border-radius:2px; }
+  .lg-rt{ height:4px !important; background:#29c5f6; border-radius:2px; box-shadow:0 0 0 1px #0b0f14; }
+  .allas{ display:inline-flex; align-items:center; gap:6px; margin-left:auto; cursor:pointer; }
+  .allas input{ accent-color:#f5a623; }
+  .pm{ display:inline-block; width:10px; height:4px; margin-right:5px; vertical-align:2px; }
   .btns{ display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 0; }
   .prof-wrap{ position:relative; margin-top:10px; }
   .prof-wrap h3, .sec h3{ font-size:13.5px; font-weight:600; margin:0 0 2px; }
@@ -211,7 +215,7 @@
 <div class="rig">
   <div class="title-row">
     <h1>Fly the Route — Airspace in 3-D</h1>
-    <span class="ver mono">v0.1 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.2 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -220,13 +224,15 @@
       <div class="step-num">1</div>
       <div class="step-body">
         <h2>Route</h2>
-        <p class="hint">Departure airport, fixes, arrival airport, as in a flight plan. <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft.</p>
+        <p class="hint">Departure airport, fixes, arrival airport, as in a flight plan. <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: leave on auto, or type one (e.g. 25, 20R).</p>
         <input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" value="KSBA HENER/F055 VNY SMO SLI KSNA">
         <div class="row">
           <label>Initial altitude (ft)<input id="initFt" class="fld num" inputmode="numeric" value="3500"></label>
           <label>Climb (fpm)<input id="climb" class="fld num" inputmode="numeric" value="500"></label>
           <label>Descent (fpm)<input id="desc" class="fld num" inputmode="numeric" value="500"></label>
           <label>Groundspeed (kt)<input id="gs" class="fld num" inputmode="numeric" value="120"></label>
+          <label>Departure runway<input id="depRwy" class="fld num" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="auto"></label>
+          <label>Arrival runway<input id="arrRwy" class="fld num" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="auto"></label>
           <button class="btn primary" id="go" type="button">Show route</button>
         </div>
         <div class="wps" id="wps"></div>
@@ -238,13 +244,9 @@
       <div class="step-num">2</div>
       <div class="step-body">
         <h2>Route and airspace</h2>
-        <div class="row" style="margin-top:2px">
-          <label>Departure runway<select id="depRw" class="fld"></select></label>
-          <label>Arrival runway<select id="arrRw" class="fld"></select></label>
-        </div>
-        <div style="margin-top:8px"><div id="map" class="map"></div><div id="map3d" class="map3d" hidden></div></div>
+        <div style="margin-top:4px"><div id="map" class="map"></div><div id="map3d" class="map3d" hidden></div></div>
         <div class="btns"><button class="btn primary" id="b3d" type="button">3-D view</button><button class="btn" id="bfly" type="button">Fly the route</button></div>
-        <div class="legend"><span><i class="lg-b"></i>Class B</span><span><i class="lg-c"></i>Class C</span><span><i class="lg-d"></i>Class D</span><span><i class="lg-r"></i>Prohibited / Restricted</span><span><i class="lg-rt"></i>Route</span></div>
+        <div class="legend"><span><i class="lg-b"></i>Class B</span><span><i class="lg-c"></i>Class C</span><span><i class="lg-d"></i>Class D</span><span><i class="lg-r"></i>Prohibited / Restricted</span><span><i class="lg-rt"></i>Route</span><label class="allas"><input type="checkbox" id="allAs"> All airspace nearby</label></div>
 
         <div class="prof-wrap">
           <h3>Vertical profile</h3>
@@ -263,7 +265,7 @@
     </section>
   </div>
 
-  <p class="fine">Data: route fixes, runways, Class B / C / D airspace and the Prohibited and Restricted areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. Maps: OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited and Restricted areas blue hatched.</p>
+  <p class="fine">Data: route fixes, runways, Class B / C / D airspace and the Prohibited and Restricted areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited and Restricted areas blue hatched.</p>
 </div>
 
 <script>
@@ -276,10 +278,22 @@
   const status = (t, cls) => { const el = $('status'); el.className = 'status' + (cls ? ' ' + cls : ''); el.innerHTML = t || ''; };
 
   // inputs remembered on this device
-  const KEYS = ['route', 'initFt', 'climb', 'desc', 'gs'];
+  const KEYS = ['route', 'initFt', 'climb', 'desc', 'gs', 'depRwy', 'arrRwy'];
   try { const s = JSON.parse(localStorage.getItem('ftrPlan') || '{}'); KEYS.forEach(k => { if (s[k] != null) $(k).value = s[k]; }); } catch (e){}
   const save = () => { try { const s = {}; KEYS.forEach(k => s[k] = $(k).value); localStorage.setItem('ftrPlan', JSON.stringify(s)); } catch (e){} };
-  KEYS.forEach(k => $(k).addEventListener('change', () => { save(); if (k !== 'route' && G) recompute(); }));
+  KEYS.forEach(k => $(k).addEventListener('change', () => { if (k === 'depRwy' || k === 'arrRwy') $(k).dataset.auto = ''; save(); if (k !== 'route' && G) recompute(); }));
+  // a runway the app filled in (auto) is picked again for the next route; one you typed is kept
+  ['depRwy', 'arrRwy'].forEach(k => { try { if (JSON.parse(localStorage.getItem('ftrAutoRwy') || '{}')[k]) $(k).dataset.auto = '1'; } catch (e){} });
+  const saveAuto = () => { try { localStorage.setItem('ftrAutoRwy', JSON.stringify({ depRwy: $('depRwy').dataset.auto === '1', arrRwy: $('arrRwy').dataset.auto === '1' })); } catch (e){} };
+  const rwyKey = v => String(v || '').toUpperCase().replace(/^RWY\s*|^RW\s*/, '').replace(/^0(?=\d[LRC]?$)/, '').trim();
+  // the runway end for a field: what's typed, if that runway exists; else the default
+  function endFor(k, es, def){
+    const el = $(k), want = el.dataset.auto === '1' ? '' : rwyKey(el.value);
+    if (!want){ el.value = def.id; el.dataset.auto = '1'; saveAuto(); return { e: def }; }
+    const hit = es.find(e => rwyKey(e.id) === want);
+    if (hit){ el.value = hit.id; return { e: hit }; }
+    return { e: def, bad: `RWY ${el.value} isn't at this airport (${es.map(e => e.id).join(', ')}); using ${def.id}.` };
+  }
   $('route').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
   $('go').addEventListener('click', load);
 
@@ -310,40 +324,46 @@
       const endsD = RC.ends(rwD), endsA = RC.ends(arr === dep ? rwD : rwA);
       const next = wps[1], prev = wps[wps.length - 2];
       const dDef = RC.pickEnd(endsD, RC.brg(dep.p, next.p)), aDef = RC.pickEnd(endsA, RC.brg(prev.p, arr.p));
-      $('depRw').innerHTML = endsD.map((x, i) => `<option value="${i}"${x === dDef ? ' selected' : ''}>${esc(dep.id)} RWY ${esc(x.id)} (${fmt(x.rw.lenFt)}')</option>`).join('');
-      $('arrRw').innerHTML = endsA.map((x, i) => `<option value="${i}"${x === aDef ? ' selected' : ''}>${esc(arr.id)} RWY ${esc(x.id)} (${fmt(x.rw.lenFt)}')</option>`).join('');
       let magVar = 0; try { magVar = window.WMM ? WMM.declination(C[0], C[1], new Date()) : 0; } catch (e2){}
-      G = { wps, rwD, rwA, endsD, endsA, bbox, P, ASP, terr, magVar };
+      G = { wps, rwD, rwA, endsD, endsA, dDef, aDef, bbox, P, ASP, terr, magVar };
       $('step2').hidden = false;
       recompute();
       const nB = new Set(ASP.filter(a => a.kind === 'B').map(a => a.name)).size, nC = new Set(ASP.filter(a => a.kind === 'C').map(a => a.name)).size, nD = new Set(ASP.filter(a => a.kind === 'D').map(a => a.name)).size, nRP = new Set(ASP.filter(a => a.kind === 'R' || a.kind === 'P').map(a => a.name)).size;
-      status(`${fmt(G.path.len / NM)} NM · ${fmtT(G.path.T)} at ${num('gs', 120)} kt · airspace within 12 NM of the route: ${nB} Class B, ${nC} Class C, ${nD} Class D, ${nRP} Prohibited / Restricted${terr.missing ? ` · ${terr.missing} terrain tiles missing` : ''}${RC.viaProxy() ? ' · FAA data via the app\'s server' : ''}`, 'ok');
+      status(`${G.rwyNote ? '<span style="color:var(--alert)">' + esc(G.rwyNote) + '</span> · ' : ''}${fmt(G.path.len / NM)} NM · ${fmtT(G.path.T)} at ${num('gs', 120)} kt · airspace within 12 NM of the route: ${nB} Class B, ${nC} Class C, ${nD} Class D, ${nRP} Prohibited / Restricted${terr.missing ? ` · ${terr.missing} terrain tiles missing` : ''}${RC.viaProxy() ? ' · FAA data via the app\'s server' : ''}`, 'ok');
     } catch (err){
       status('Couldn\'t load the route: ' + esc(err && err.message || err), 'warn');
     } finally { $('go').disabled = false; }
   }
   const fmtT = s => { const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); return (h ? h + ' h ' : '') + m + ' min'; };
-  $('depRw').addEventListener('change', recompute); $('arrRw').addEventListener('change', recompute);
 
   function recompute(){
     if (!G) return;
-    const plan = { wps: G.wps, dep: G.endsD[+$('depRw').value || 0], arr: G.endsA[+$('arrRw').value || 0], initFt: num('initFt', 3500), climb: num('climb', 500), desc: num('desc', 500), gs: num('gs', 120) };
+    const dR = endFor('depRwy', G.endsD, G.dDef), aR = endFor('arrRwy', G.endsA, G.aDef); G.rwyNote = [dR.bad, aR.bad].filter(Boolean).join(' ');
+    const plan = { wps: G.wps, dep: dR.e, arr: aR.e, initFt: num('initFt', 3500), climb: num('climb', 500), desc: num('desc', 500), gs: num('gs', 120) };
     G.plan = plan; G.path = RC.buildPath(plan, G.P, G.terr.elevM); G.cross = RC.crossings(G.path, G.ASP);
     drawMap(); drawProfile(); drawList();
     if (!$('map3d').hidden) open3d();
   }
 
+  // ForeFlight's route colours (Wayne, 10-Dec-2026): flown legs amber/yellow, the active leg magenta, legs ahead cyan
+  const RTE = { flown: '#ffc72c', active: '#ff2bd6', ahead: '#29c5f6' };
+  // the airspace drawn: what the route passes through, under or over, or everything nearby
+  const relevant = () => new Set(G.cross.lat.map(L => L.a));
+  const shownAs = () => $('allAs').checked ? G.ASP : G.ASP.filter(a => relevant().has(a));
+  $('allAs').addEventListener('change', () => { if (!G) return; drawMap(true); if (!$('map3d').hidden) open3d(); });
+
   // ---------- 2-D map ----------
   let map = null, layers = null, svgR = null;
-  function drawMap(){
+  function drawMap(keepView){
     if (!map){
       map = L.map('map', { zoomControl: true, zoomSnap: .25 });
       const base = {
+        'Terrain': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 17, maxNativeZoom: 13, attribution: 'Sources: Esri, USGS, NOAA' }),
         'Topo': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, subdomains: 'abc', attribution: '© OpenStreetMap contributors, SRTM · style © <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA)' }),
         'Satellite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community' }),
         'Map': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }),
       };
-      base.Topo.addTo(map); L.control.layers(base, null, { collapsed: true }).addTo(map); L.control.scale({ imperial: true, metric: false }).addTo(map);
+      base.Terrain.addTo(map); L.control.layers(base, null, { collapsed: true }).addTo(map); L.control.scale({ imperial: true, metric: false }).addTo(map);
       svgR = L.svg({ padding: .5 }); map.addLayer(svgR);
       layers = L.layerGroup().addTo(map);
     }
@@ -352,24 +372,28 @@
     const ensureHatch = () => { const svg = svgR._container; if (!svg || svg.querySelector('#ftrHatch')) return;
       const ns = 'http://www.w3.org/2000/svg', defs = document.createElementNS(ns, 'defs'), pt = document.createElementNS(ns, 'pattern');
       pt.setAttribute('id', 'ftrHatch'); pt.setAttribute('patternUnits', 'userSpaceOnUse'); pt.setAttribute('width', '7'); pt.setAttribute('height', '7'); pt.setAttribute('patternTransform', 'rotate(45)');
-      const ln = document.createElementNS(ns, 'rect'); ln.setAttribute('width', '2.5'); ln.setAttribute('height', '7'); ln.setAttribute('fill', 'rgba(74,138,232,.55)'); pt.appendChild(ln); defs.appendChild(pt); svg.insertBefore(defs, svg.firstChild); };
+      const ln = document.createElementNS(ns, 'rect'); ln.setAttribute('width', '2.5'); ln.setAttribute('height', '7'); ln.setAttribute('fill', 'rgba(31,91,184,.45)'); pt.appendChild(ln); defs.appendChild(pt); svg.insertBefore(defs, svg.firstChild); };
     const order = { R: 0, P: 0, D: 1, C: 2, B: 3 };
-    G.ASP.slice().sort((a, b) => order[a.kind] - order[b.kind]).forEach(a => {
-      const st = a.kind === 'B' ? { color: CSS.B, weight: 2, fillColor: CSS.B, fillOpacity: .06 }
-        : a.kind === 'C' ? { color: CSS.C, weight: 2, fillColor: CSS.C, fillOpacity: .07 }
-        : a.kind === 'D' ? { color: CSS.D, weight: 1.6, dashArray: '7 5', fillColor: CSS.D, fillOpacity: .03 }
-        : { color: CSS.R, weight: 1.6, fillColor: 'url(#ftrHatch)', fillOpacity: 1 };
+    // v0.2 (Wayne: "way too loud"): ForeFlight-like restraint on the light terrain map: sectional-ink colours, thin lines,
+    // a whisper of fill, and only the airspace the route passes through, under or over unless "All airspace nearby" is on
+    const MAPC = { B: '#1f5bb8', C: '#a8327f', D: '#1f5bb8', R: '#1f5bb8', P: '#1f5bb8' };
+    shownAs().slice().sort((a, b) => order[a.kind] - order[b.kind]).forEach(a => {
+      const st = a.kind === 'B' ? { color: MAPC.B, weight: 1.4, fillColor: MAPC.B, fillOpacity: .04 }
+        : a.kind === 'C' ? { color: MAPC.C, weight: 1.4, fillColor: MAPC.C, fillOpacity: .04 }
+        : a.kind === 'D' ? { color: MAPC.D, weight: 1.2, dashArray: '6 4', fillOpacity: 0 }
+        : { color: MAPC.R, weight: 1.2, fillColor: 'url(#ftrHatch)', fillOpacity: .7 };
       a.polys.forEach(pl => { const lay = L.polygon(pl, Object.assign({ renderer: svgR }, st)).addTo(layers);
         lay.bindTooltip(`<b>${esc(a.name)}</b><br>${KIND[a.kind]} · ${esc(a.band)}${a.times ? '<br>' + esc(a.times) : ''}`, { sticky: true }); });
     });
     ensureHatch();
     const S = G.path.S, line = S.filter((p, i) => i % 4 === 0).map(p => [p.lat, p.lon]);
-    L.polyline(line, { color: '#10141a', weight: 6, opacity: .7, interactive: false }).addTo(layers);
-    L.polyline(line, { color: '#ffb000', weight: 3.2, interactive: false }).addTo(layers);
+    // the planned route in ForeFlight's colour for legs ahead (cyan), with a dark edge
+    L.polyline(line, { color: '#0b0f14', weight: 6, opacity: .85, interactive: false }).addTo(layers);
+    L.polyline(line, { color: RTE.ahead, weight: 3.4, interactive: false }).addTo(layers);
     G.path.marks.forEach((m, i) => { const ll = G.P.toLL(m.p[0], m.p[1]);
-      L.circleMarker(ll, { radius: 4.5, color: '#10141a', weight: 1.5, fillColor: '#ffd27a', fillOpacity: 1 }).addTo(layers)
+      L.circleMarker(ll, { radius: 3.5, color: '#0b0f14', weight: 1.5, fillColor: '#ffffff', fillOpacity: 1 }).addTo(layers)
         .bindTooltip(m.id, { permanent: true, direction: 'right', offset: [6, 0], className: 'wp-lbl' }); });
-    const b = L.latLngBounds(line); map.fitBounds(b, { padding: [20, 20] });
+    if (!keepView){ const b = L.latLngBounds(line); map.fitBounds(b, { padding: [20, 20] }); }
   }
 
   // ---------- vertical profile ----------
@@ -381,9 +405,9 @@
     const maxAlt = Math.max(...S.map(p => p.altFt)), maxG = Math.max(...S.map(p => p.gnd * FT));
     const asTop = Math.max(0, ...G.cross.lat.map(Lr => Lr.a.ceil.unl ? 0 : Math.min(12000, Lr.a.topFt)));   // show the airspace ceilings up to 12,000
     const top = Math.min(18000, Math.max(8000, asTop + 1000, Math.ceil((Math.max(maxAlt, maxG) + 3500) / 1000) * 1000));
-    const L0 = 46, R0 = 10, T0 = 10, B0 = 34, X = s => L0 + s / path.len * (w - L0 - R0), Yf = ft => h - B0 - Math.max(0, ft) / top * (h - B0 - T0);
+    const L0 = 46, R0 = 10, T0 = 10, B0 = 40, X = s => L0 + s / path.len * (w - L0 - R0), Yf = ft => h - B0 - Math.max(0, ft) / top * (h - B0 - T0);
     PR = { X, Yf, top, L0, R0, w, h };
-    $('profSub').textContent = `Planned altitudes over the terrain under the path, with the airspace the path passes through or under (to ${fmt(top)}'). Tap or hover for details.`;
+    $('profSub').textContent = `Planned altitudes over the terrain under the path, with the airspace the path passes through or under (to ${fmt(top)}'). Coloured marks under the axis: where the path is inside that airspace. Tap or hover for details.`;
     // grid
     c.font = '11px "IBM Plex Mono", monospace'; c.fillStyle = '#8b93a1'; c.strokeStyle = 'rgba(139,147,161,.16)'; c.lineWidth = 1; c.textAlign = 'right'; c.textBaseline = 'middle';
     const stepY = top > 12000 ? 2000 : 1000;
@@ -404,14 +428,15 @@
     // terrain
     c.beginPath(); c.moveTo(X(0), Yf(0)); S.forEach((p, i) => { if (i % 3 === 0) c.lineTo(X(p.s), Yf(p.gnd * FT)); }); c.lineTo(X(path.len), Yf(0)); c.closePath();
     c.fillStyle = '#5a4630'; c.fill(); c.strokeStyle = '#8c6c45'; c.lineWidth = 1; c.stroke();
-    // the path; thicker where it's inside airspace
-    c.strokeStyle = '#10141a'; c.lineWidth = 5; c.beginPath(); S.forEach((p, i) => { if (i % 2 === 0) i ? c.lineTo(X(p.s), Yf(p.altFt)) : c.moveTo(X(p.s), Yf(p.altFt)); }); c.stroke();
-    c.strokeStyle = '#ffb000'; c.lineWidth = 2.4; c.stroke();
-    G.cross.ins.forEach(I => { c.strokeStyle = CSS[I.a.kind]; c.lineWidth = 4; c.beginPath(); let st = false; S.forEach(p => { if (p.s < I.s0 || p.s > I.s1) return; st ? c.lineTo(X(p.s), Yf(p.altFt)) : c.moveTo(X(p.s), Yf(p.altFt)); st = true; }); c.stroke(); });
+    // the path in the route colour for legs ahead (v0.2: ForeFlight colours), with a dark edge
+    c.strokeStyle = '#0b0f14'; c.lineWidth = 5; c.beginPath(); S.forEach((p, i) => { if (i % 2 === 0) i ? c.lineTo(X(p.s), Yf(p.altFt)) : c.moveTo(X(p.s), Yf(p.altFt)); }); c.stroke();
+    c.strokeStyle = RTE.ahead; c.lineWidth = 2.4; c.stroke();
+    // where the path is inside airspace: marks in the airspace's colour just under the axis (v0.2, so the route keeps its own colour)
+    G.cross.ins.forEach(I => { c.fillStyle = CSS[I.a.kind]; c.fillRect(X(I.s0), h - B0 + 2, Math.max(2, X(I.s1) - X(I.s0)), 4); });
     // fixes along the bottom
     c.textAlign = 'center'; c.textBaseline = 'top'; c.font = '600 10.5px "IBM Plex Mono", monospace';
     path.marks.forEach(m => { const x = X(m.s); c.strokeStyle = 'rgba(255,210,122,.35)'; c.setLineDash([2, 3]); c.beginPath(); c.moveTo(x, T0); c.lineTo(x, h - B0); c.stroke(); c.setLineDash([]);
-      c.fillStyle = '#ffd27a'; c.fillText(m.id, Math.min(w - R0 - 16, Math.max(L0 + 16, x)), h - B0 + 4); });
+      c.fillStyle = '#ffd27a'; c.fillText(m.id, Math.min(w - R0 - 16, Math.max(L0 + 16, x)), h - B0 + 10); });
     c.fillStyle = '#8b93a1'; c.font = '10.5px "IBM Plex Mono", monospace'; c.textAlign = 'right'; c.fillText(fmt(path.len / NM) + ' NM', w - R0, h - 14);
     c.textAlign = 'left'; c.fillText('ft MSL', 4, h - 14);
   }
@@ -424,7 +449,7 @@
     const leg = G.path.legs[Math.min(G.path.legs.length - 1, p.leg)];
     tip.innerHTML = `${(p.s / NM).toFixed(1)} NM · ${esc(leg.from)} → ${esc(leg.to)}<br>${fmt(r10(p.altFt))}' MSL · terrain ${fmt(r10(gFt))}'${here.length ? '<br>' + here.join('<br>') : ''}`;
     tip.hidden = false; const tw = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(r.width - tw, x + 12 - (x > r.width / 2 ? tw + 24 : 0))) + 'px'; tip.style.top = '8px';
-    drawProfile(); const c = cv.getContext('2d'); c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, 10); c.lineTo(x, PR.h - 34); c.stroke();
+    drawProfile(); const c = cv.getContext('2d'); c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, 10); c.lineTo(x, PR.h - 40); c.stroke();
     c.fillStyle = '#fff'; c.beginPath(); c.arc(x, PR.Yf(p.altFt), 4, 0, 7); c.fill();
   }
   cv.addEventListener('pointermove', e => tipAt(e.clientX)); cv.addEventListener('pointerdown', e => tipAt(e.clientX));
@@ -442,7 +467,7 @@
 
   // ---------- 3-D ----------
   function open3d(){
-    const D = { path: G.path, ASP: G.ASP, cross: G.cross, bbox: G.bbox, elevM: G.terr.elevM, magVar: G.magVar, gs: G.plan.gs, rws: G.rwD.concat(G.rwA), imgZ: RC.tileRange(G.bbox, 11).list.length > 320 ? 10 : 11 };
+    const D = { path: G.path, ASP: shownAs(), cross: G.cross, bbox: G.bbox, elevM: G.terr.elevM, magVar: G.magVar, gs: G.plan.gs, rws: G.rwD.concat(G.rwA), imgZ: RC.tileRange(G.bbox, 11).list.length > 320 ? 10 : 11 };
     Route3D.open($('map3d'), D);
   }
   $('b3d').addEventListener('click', () => { if (!G) return; const on = $('map3d').hidden;
