@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.3 (10-Dec-2026, Wayne): Fly the route playback Auto (default): 1× from the takeoff roll to 400 ft AGL, 16× en route, 4× from 2 NM before to 1 NM inside each airspace the path enters (with an Entering / Leaving banner; no pause), 4× from 5 NM before joining the 3 NM final, 1× for the last 400 ft above the threshold; fixed 1× / 4× / 16× / 64× still there. v0.21: 3-D route dashed and see-through. -->
 <!-- v0.2 (10-Dec-2026, Wayne): ForeFlight route colours (flown legs amber/yellow, active leg magenta, legs ahead cyan; cyan before flying); quieter ForeFlight-like 2-D map (Esri World Terrain Base, thin sectional-ink airspace lines, only the airspace the route passes through / under / over unless "All airspace nearby"); profile marks where the path is inside airspace under the axis; Departure / Arrival runway fields in step 1 (auto or typed); departure: runway heading to 400 ft AGL, then direct; arrival: 3 NM final. -->
 <!-- Fly the Route — Airspace in 3-D v0.1 (10-Dec-2026), prototype on a Netlify preview, not on the Control Panel (Wayne).
      A route (departure, fixes, arrival) with its altitude plan, drawn over the FAA's Class B, C, D and regulatory special use
@@ -206,6 +207,12 @@
   .k{ display:inline-block; min-width:22px; text-align:center; font:600 11px 'IBM Plex Mono', monospace; padding:1px 5px; border-radius:4px; color:#10141a; }
   .k-B, .k-D, .k-R, .k-P{ background:#4a8ae8; } .k-C{ background:#e05ab4; }
   .v3-fhud .mut{ color:#9fb0c2; }
+  /* v0.3: airspace banner while flying (Auto slows to 4× around it) */
+  .v3-alert{ position:absolute; left:50%; transform:translateX(-50%); bottom:74px; z-index:3; max-width:calc(100% - 24px); padding:7px 14px; border-radius:8px; border:2px solid #4a8ae8;
+    background:rgba(10,12,16,.86); color:#fff; font:600 13px/1.35 'IBM Plex Sans', sans-serif; text-align:center; pointer-events:none; }
+  .v3-alert.leave{ font-weight:500; color:#c9d2dc; border-width:1px; }
+  .v3-alert[hidden]{ display:none; }
+  @media (max-width:600px){ .v3-alert{ bottom:118px; font-size:12px; } }
   .adv{ margin:10px 0 0; padding:8px 12px; border:1px solid var(--amber-dim); border-left:3px solid var(--amber); border-radius:8px; background:rgba(245,166,35,.07); font-size:12.5px; line-height:1.45; color:var(--text-muted); }
   .adv b{ color:var(--amber); }
   @media (max-width:600px){ #prof{ height:230px; } .row .fld.num{ width:88px; } }
@@ -215,7 +222,7 @@
 <div class="rig">
   <div class="title-row">
     <h1>Fly the Route — Airspace in 3-D</h1>
-    <span class="ver mono">v0.21 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.3 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 

@@ -454,25 +454,51 @@
     // v1.41 (Wayne): a stylized HSI in the lower half of the Pilot view's display: compass card turning with magnetic heading
     // (WMM-2025 at the airstrip, from the page), the course pointer on the chosen runway's final course, and a deviation bar
     // off the extended centerline (full scale 1 NM, narrowing to 0.3 NM over the last 2 NM, like GPS approach scaling). Advisory only.
-    const FP = { ac: 'low', rate: 16 };
-    try { Object.assign(FP, JSON.parse(localStorage.getItem('ftrFly') || '{}')); } catch (e){}
-    const saveFP = () => { try { localStorage.setItem('ftrFly', JSON.stringify(FP)); } catch (e){} };
+    const FP = { ac: 'low', rate: 0 };   // rate 0 = Auto (v0.3)
+    try { Object.assign(FP, JSON.parse(localStorage.getItem('ftrFly3') || '{}')); } catch (e){}
+    const saveFP = () => { try { localStorage.setItem('ftrFly3', JSON.stringify(FP)); } catch (e){} };
     const F = { look: { yaw: 0, pitch: 0 }, on: false, play: false, t: 0, cam: 'chase', model: null, prev: null, prevH: null, drag: false, flap: 0, miniT: 0 };
     const panel = document.createElement('div'); panel.className = 'v3-fp'; panel.hidden = true; box.appendChild(panel);
     const bar = document.createElement('div'); bar.className = 'v3-fbar'; bar.hidden = true; bar.setAttribute('data-ggp-fab-avoid', ''); box.appendChild(bar);
     const fhud = document.createElement('div'); fhud.className = 'v3-fhud'; fhud.hidden = true; box.appendChild(fhud);
     fhud.innerHTML = '<div class="v3-fh-t"></div><canvas class="v3-mini" width="10" height="10"></canvas>';
     const fhudT = fhud.querySelector('.v3-fh-t'), mini = fhud.querySelector('.v3-mini');
+    const alertEl = document.createElement('div'); alertEl.className = 'v3-alert'; alertEl.hidden = true; box.appendChild(alertEl);
     const fmtT = s => { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), q = Math.floor(s % 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(q).padStart(2, '0'); };
     const PH = { takeoff: 'takeoff', climb: 'climb', cruise: 'cruise', descent: 'descent', final: 'final', landing: 'landing' };
-    const RATES = [1, 4, 16, 64];
+    const RATES = [0, 1, 4, 16, 64], rateTxt = r => r ? r + '×' : 'Auto';
+    // ---- v0.3 (Wayne): Auto playback ("smart speeds"): 1× from the takeoff roll to 400 ft AGL; 16× en route; 4× from 2 NM before
+    // to 1 NM inside each airspace the path enters, with a banner; 4× from 5 NM before joining the 3 NM final; 1× for the last
+    // 400 ft above the threshold through the rollout. Rate changes ease in over about a second.
+    const fieldFt = Sm[0].altFt, arrFt = Sm[Sm.length - 1].altFt;
+    const s400 = (Sm.find(p => p.s > path.sLO && p.altFt - fieldFt >= 400) || Sm[0]).s;
+    const sLast400 = (Sm.find(p => p.s > path.sFF && p.altFt - arrFt <= 400) || Sm[Sm.length - 1]).s;
+    // airspace entries: the "inside" spans, merged per airspace name where they run on (the LA Class B's shelves)
+    const ENTRIES = [];
+    (D.cross ? D.cross.ins : []).slice().sort((a, b) => a.s0 - b.s0).forEach(I => { const last = ENTRIES.find(e => e.name === I.a.name && I.s0 - e.s1 < NM);
+      if (last){ last.s1 = Math.max(last.s1, I.s1); } else ENTRIES.push({ name: I.a.name, kind: I.a.kind, band: I.a.band, s0: I.s0, s1: I.s1 }); });
+    function autoRate(sv){
+      if (sv < s400 || sv >= sLast400) return 1;
+      if (sv >= path.sFF - 5 * NM) return 4;
+      if (ENTRIES.some(e => sv >= e.s0 - 2 * NM && sv <= e.s0 + NM && e.s0 > s400)) return 4;
+      return 16;
+    }
+    // play time at Auto, for the panel's note
+    const autoT = (() => { let T = 0; for (let i = 1; i < Sm.length; i++) T += (Sm[i].t - Sm[i-1].t) / autoRate(Sm[i].s); return T; })();
+    function bannerFor(sv){
+      for (const e of ENTRIES){ if (e.s0 <= s400) continue;
+        if (sv >= e.s0 - 2 * NM && sv < e.s0) return { e, txt: `Entering ${e.name}, ${e.band}, in ${((e.s0 - sv) / NM).toFixed(1)} NM` };
+        if (sv >= e.s0 && sv < e.s0 + .4 * NM) return { e, txt: `Entering ${e.name}, ${e.band}` };
+        if (sv >= e.s1 && sv < e.s1 + NM) return { e, txt: `Leaving ${e.name}`, leave: true }; }
+      return null;
+    }
 
     function panelHtml(){
       const b = (k, v, t) => `<button type="button" data-k="${k}" data-v="${v}" aria-pressed="${String(FP[k]) === String(v)}">${t}</button>`;
       return `<div class="v3-fp-box"><h3>Fly the route</h3>
         <div class="v3-fp-row"><span>Aircraft</span>${b('ac', 'low', 'Low wing')}${b('ac', 'high', 'High wing')}</div>
-        <div class="v3-fp-row"><span>Playback</span>${RATES.map(r => b('rate', r, r + '×')).join('')}</div>
-        <p class="v3-fp-note">${fmt(path.len / NM)} NM at ${D.gs} kt groundspeed (calm wind): about ${fmtT(path.T)} of flying; at ${FP.rate}× it plays in ${fmtT(path.T / FP.rate)}. Standard-rate turns at each fix; climbs and descents at the profile's rates.</p>
+        <div class="v3-fp-row"><span>Playback</span>${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
+        <p class="v3-fp-note">${fmt(path.len / NM)} NM at ${D.gs} kt groundspeed (calm wind): about ${fmtT(path.T)} of flying; ${FP.rate ? `at ${FP.rate}× it plays in ${fmtT(path.T / FP.rate)}` : `on Auto it plays in about ${fmtT(autoT)} (1× for takeoff and the last 400 ft, 4× near airspace and the final, 16× en route)`}. Standard-rate turns at each fix; climbs and descents at the profile's rates.</p>
         <p class="v3-fp-adv"><b>Advisory only.</b> A picture of the planned path through the FAA's published airspace, not navigation or ATC guidance.</p>
         <div class="v3-fp-act"><button type="button" data-x="cancel">Cancel</button><button type="button" class="go" data-x="fly">Fly</button></div></div>`;
     }
@@ -486,13 +512,13 @@
     function barHtml(){
       const b = (k, v, t) => `<button type="button" data-${k}="${v}" aria-pressed="false">${t}</button>`;
       return `<button type="button" class="pp" data-pp="1">❚❚</button><span class="v3-ft"></span><input type="range" min="0" max="1000" value="0" aria-label="Position along the route">
-        <div class="v3-grp">${RATES.map(r => b('rate', r, r + '×')).join('')}</div>
+        <div class="v3-grp">${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
         <div class="v3-grp">${b('cam', 'chase', 'Chase')}${b('cam', 'orbit', 'Orbit')}${b('cam', 'pilot', 'Pilot')}</div>
         <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><button type="button" data-end="1">Exit</button>`;
     }
     function syncBar(){
       const pp = bar.querySelector('.pp'); if (!pp) return; pp.textContent = F.play ? '❚❚' : '▶';
-      bar.querySelector('.v3-ft').textContent = fmtT(F.t) + ' / ' + fmtT(path.T);
+      bar.querySelector('.v3-ft').textContent = fmtT(F.t) + ' / ' + fmtT(path.T) + (FP.rate ? '' : ' · ' + Math.round(F.rate || 1) + '×');
       const r = bar.querySelector('input[type=range]'); if (!F.drag) r.value = Math.round(F.t / path.T * 1000);
       bar.querySelectorAll('[data-rate]').forEach(q => q.setAttribute('aria-pressed', String(+q.dataset.rate === FP.rate)));
       bar.querySelectorAll('[data-cam]').forEach(q => q.setAttribute('aria-pressed', String(q.dataset.cam === F.cam)));
@@ -561,7 +587,7 @@
     const sndOff = () => { if (SND.ctx){ SND.g = 0; SND.master.gain.setTargetAtTime(0, SND.ctx.currentTime, .12); } };
 
     function flyStart(){
-      F.t = 0; F.play = true; F.on = true; SND.g = 0; sndInit();
+      F.t = 0; F.play = true; F.on = true; F.rate = 0; SND.g = 0; sndInit();
       if (F.model){ scene.remove(F.model); }
       F.model = aircraft(FP.ac); scene.add(F.model);
       ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml();
@@ -570,7 +596,7 @@
     function flyEnd(){
       if (!F.on) return; F.on = false; F.play = false; box.classList.remove('flying'); sndOff();
       if (F.model){ scene.remove(F.model); F.model.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); F.model = null; }
-      bar.hidden = true; fhud.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1);
+      bar.hidden = true; fhud.hidden = true; alertEl.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1);
       controls.enabled = true; controls.autoRotate = false; controls.enablePan = true; controls.minDistance = 40; camera.fov = 50; camera.near = 5; camera.updateProjectionMatrix(); view('route');
     }
     function state(){
@@ -616,12 +642,13 @@
     const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(0, 0, 0, 'YXZ'), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
     function flyStep(now){
       const dt = Math.min(.1, (now - F.last) / 1000); F.last = now;
-      if (F.play && !F.drag){ F.t += dt * FP.rate; if (F.t >= path.T){ F.t = path.T; F.play = false; } }
+      { const tgt = FP.rate || autoRate(state().s); if (F.snap || !F.rate) F.rate = tgt; else F.rate += (tgt - F.rate) * (1 - Math.exp(-dt / .45)); }
+      if (F.play && !F.drag){ F.t += dt * F.rate; if (F.t >= path.T){ F.t = path.T; F.play = false; } }
       const s = state(), m = F.model; colorRoute(s.leg);
       m.position.set(s.x, s.y, s.z); m.rotation.set(s.pitch, -s.h, -s.bank);
       { const U = m.userData, fd = U.flapDeg, agl = (s.alt - s.gnd) * FT;
         const want = s.ph === 'landing' ? fd[3] : s.ph === 'final' ? (s.s > path.sThr - 2 * NM ? fd[3] : fd[2]) : (s.ph === 'takeoff' || (s.ph === 'climb' && agl < 400)) ? fd[1] : 0;
-        F.flap += Math.sign(want - F.flap) * Math.min(Math.abs(want - F.flap), 8 * dt * FP.rate);
+        F.flap += Math.sign(want - F.flap) * Math.min(Math.abs(want - F.flap), 8 * dt * F.rate);
         U.flaps.forEach(f => { f.piv.rotation.x = rad(F.flap); });
         const da = Math.max(-.26, Math.min(.26, s.bank * .35)); U.ails.forEach(f => { f.piv.rotation.x = -f.side * da; });
         U.elev.rotation.x = -Math.max(0, Math.min(rad(14), ((s.pitch - (s.gam || 0)) - rad(2)) * 2.5));
@@ -651,6 +678,8 @@
       const asTxt = inn.length ? inn.map(I => `<span style="color:${CSS[I.a.kind]}">In ${esc(short(I.a))} ${esc(I.a.band)}</span>`).join('<br>')
         : nx ? `<span class="mut">Next: ${esc(short(nx.a))} in ${((nx.s0 - s.s) / NM).toFixed(1)} NM</span>` : '<span class="mut">Clear of B, C, D, P, R ahead</span>';
       fhudT.innerHTML = `<b>${esc(leg.from)} → ${esc(leg.to)}</b> · ${PH[s.ph] || s.ph}<br>GS ${Math.round(s.v / KT)} kt · VS ${s.vs > -40 && s.vs < 40 ? 0 : fmt(r10(s.vs))} fpm<br>${fmt(r10(s.altFt))}' MSL · ${fmt(r10(Math.max(0, agl)))}' AGL<br>${asTxt}`;
+      { const bn = bannerFor(s.s); alertEl.hidden = !bn; if (bn){ const t = bn.txt + (FP.rate ? '' : bn.leave ? '' : ' · slowed to 4×');
+          if (alertEl.textContent !== t) alertEl.textContent = t; alertEl.style.borderColor = CSS[bn.e.kind] || '#4a8ae8'; alertEl.classList.toggle('leave', !!bn.leave); } }
       if (now - F.miniT > 90){ F.miniT = now; drawMini(s); }
       syncBar();
     }
