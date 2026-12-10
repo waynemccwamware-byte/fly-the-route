@@ -1047,7 +1047,8 @@
       scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); renderer.dispose(); };
   }
 
-  function close(keepBig){ if (!keepBig && big3 && S) setBig3(S.box, false); if (!S) return; S.alive = false; try { S.dispose && S.dispose(); } catch(e){} S.box.innerHTML = ''; S = null; }
+  function close(keepBig){ if (!keepBig && big3 && S) setBig3(S.box, false); if (!S) return; try { S.flyEnd && S.flyEnd(); } catch (e){}   // v0.59: a rebuild ends any flight cleanly (sound, classes, page profile)
+    S.alive = false; try { S.dispose && S.dispose(); } catch(e){} S.box.innerHTML = ''; S = null; }
   function flyPanel(){ if (S && S.flyPanel) S.flyPanel(); else if (S) S.wantFly = true; }
   function seek(sv, dragging){ if (S && S.seek) S.seek(sv, dragging); }
   function pick(a, sv){ if (S && S.pick) S.pick(a, sv); else if (S) S.wantPick = [a, sv]; }
