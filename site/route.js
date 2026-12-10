@@ -88,6 +88,45 @@
     return out;
   }
 
+  // v0.4: one airport by identifier (KSNA or SNA), for the runway pull-downs before the route is shown
+  const aptCache = {};
+  async function airport(id){
+    id = String(id || '').toUpperCase(); if (!/^[A-Z0-9]{3,4}$/.test(id)) return null; if (aptCache[id]) return aptCache[id];
+    const lid = id.length === 4 && id[0] === 'K' ? id.slice(1) : id;
+    const fs = await addsAll('US_Airport', { where: `ICAO_ID = '${id}' OR IDENT = '${lid}'`, outFields: 'GLOBAL_ID,IDENT,ICAO_ID,NAME,ELEVATION' });
+    const f = fs.find(q => q.properties.ICAO_ID === id) || fs[0]; if (!f) return null;
+    return aptCache[id] = { id, kind: 'apt', p: [f.geometry.coordinates[1], f.geometry.coordinates[0]], name: f.properties.NAME, elevFt: +f.properties.ELEVATION || 0, gid: f.properties.GLOBAL_ID };
+  }
+  const rwCache = {};
+  const runwaysCached = a => rwCache[a.gid] || (rwCache[a.gid] = runways(a).catch(e => { delete rwCache[a.gid]; throw e; }));
+
+  // v0.4 (Wayne): FAA Digital Obstacle File (ADDS) along the route: within 1 NM of the path (0.5 NM within 3 NM of either
+  // runway) and with a top no more than 1,000 ft below the planned altitude there. Queried in ~5 NM pieces of the route, each
+  // asking only for obstacles tall enough to matter at that piece's lowest planned altitude.
+  async function obstacles(path, onProg){
+    const S = path.S, P = path.P, out = new Map(), pieces = [], step = 5 * NM;
+    for (let s0 = 0; s0 < path.len; s0 += step){
+      const seg = S.filter(p => p.s >= s0 && p.s <= s0 + step); if (seg.length < 2) continue;
+      let lo = 1e9, w = 180, e = -180, so = 90, n = -90; seg.forEach(p => { lo = Math.min(lo, p.altFt); so = Math.min(so, p.lat); n = Math.max(n, p.lat); w = Math.min(w, p.lon); e = Math.max(e, p.lon); });
+      const dLat = 1 / 60, dLon = dLat / Math.cos(rad((so + n) / 2));
+      pieces.push({ seg, floor: Math.max(0, Math.floor(lo - 1000)), b: { s: so - dLat, n: n + dLat, w: w - dLon, e: e + dLon } });
+    }
+    const thrA = S[0], thrB = S.find(p => p.s >= path.sThr) || S[S.length - 1];
+    let done = 0;
+    await pool(pieces, 4, async pc => {
+      const fs = await addsAll('Digital_Obstacle_File', Object.assign({ where: `AMSL >= ${pc.floor}`, outFields: 'OAS_Number,Verified,Type_Code,Quantity,AGL,AMSL,Lighting,Lat_DD,Long_DD,City,State' }, env(pc.b)));
+      fs.forEach(f => { const q = f.properties, id = q.OAS_Number || (q.Lat_DD + ',' + q.Long_DD); if (out.has(id)) return;
+        const ll = f.geometry ? [f.geometry.coordinates[1], f.geometry.coordinates[0]] : [+q.Lat_DD, +q.Long_DD], xz = P.toXZ(ll);
+        let best = null, bd = 1e18; pc.seg.forEach(p => { const d = (p.x - xz[0]) ** 2 + (p.z - xz[1]) ** 2; if (d < bd){ bd = d; best = p; } });
+        const lat = Math.sqrt(bd), nearRwy = Math.hypot(thrA.x - xz[0], thrA.z - xz[1]) < 3 * NM || Math.hypot(thrB.x - xz[0], thrB.z - xz[1]) < 3 * NM;
+        if (lat > (nearRwy ? .5 : 1) * NM) return;
+        const clr = best.altFt - (+q.AMSL); if (clr > 1000) return;
+        out.set(id, { id, ll, xz, s: best.s, latNM: lat / NM, agl: +q.AGL, amsl: +q.AMSL, clr, type: String(q.Type_Code || 'OBSTACLE').trim(), lit: q.Lighting, verified: q.Verified, near: nearRwy });
+      });
+    }, () => { done++; onProg && onProg(done, pieces.length); });
+    return [...out.values()].sort((a, b) => a.s - b.s);
+  }
+
   // runways of an airport, as two ends each ({ A, B: [lat, lon], idA, idB, lenFt, widthFt })
   async function runways(airport){
     let fs = [];
@@ -310,5 +349,5 @@
     return { lat, ins, step };
   }
 
-  window.RC = { NM, FT, KT, G0, rad, deg, proj, distM, brg, angDiff, parseRoute, resolve, runways, ends, pickEnd, airspace, inAs, band, lim, limTxt, terrain, terrainTile, merc, pool, tileRange, buildPath, crossings, viaProxy: () => viaProxy };
+  window.RC = { airport, runwaysCached, obstacles, NM, FT, KT, G0, rad, deg, proj, distM, brg, angDiff, parseRoute, resolve, runways, ends, pickEnd, airspace, inAs, band, lim, limTxt, terrain, terrainTile, merc, pool, tileRange, buildPath, crossings, viaProxy: () => viaProxy };
 })();

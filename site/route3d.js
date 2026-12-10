@@ -138,18 +138,21 @@
     const asGroup = new THREE.Group(); world.add(asGroup);
     const asXZ = [];   // for the inset map: { kind, rings (xz) }
     const ORDER = { R: 1, P: 1, D: 2, C: 3, B: 4 };
+    const FADE = [];
     D.ASP.forEach(a => {
       const col = COL[a.kind] || 0x2f6fd0, hatched = a.kind === 'R' || a.kind === 'P', dash = a.kind === 'D';
       const wallMat = hatched ? new THREE.MeshBasicMaterial({ map: hatch(), transparent: true, opacity: .6, side: THREE.DoubleSide, depthWrite: false })
         : new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: a.kind === 'D' ? .08 : .12, side: THREE.DoubleSide, depthWrite: false });
-      const capMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: a.kind === 'D' ? .04 : .06, side: THREE.DoubleSide, depthWrite: false });
+      const capMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: a.kind === 'D' ? .02 : .03, side: THREE.DoubleSide, depthWrite: false });   // v0.4: ceilings lighter than the walls
       const lineMat = dash ? new THREE.LineDashedMaterial({ color: CSS[a.kind] ? new THREE.Color(CSS[a.kind]) : col, dashSize: 900, gapSize: 600, transparent: true, opacity: .95 })
         : new THREE.LineBasicMaterial({ color: new THREE.Color(CSS[a.kind] || '#4a8ae8'), transparent: true, opacity: .9 });
       let labelAt = null, bestArea = -1;
+      // v0.4 (Wayne): while flying, the airspace you're in or close to fades so it doesn't wash out the view
+      const FA = { a, mats: [[wallMat, wallMat.opacity], [capMat, capMat.opacity], [lineMat, lineMat.opacity]], rings: [], f: 1 }; FADE.push(FA);
       a.polys.forEach(pl => {
         const rings = pl.map(r => { const q = r.map(p => P.toXZ(p)); if (q.length > 2 && q[0][0] === q[q.length-1][0] && q[0][1] === q[q.length-1][1]) q.pop(); return q; }).filter(r => r.length >= 3);
         if (!rings.length) return;
-        asXZ.push({ kind: a.kind, rings });
+        asXZ.push({ kind: a.kind, rings }); FA.rings.push(rings);
         const fl = (x, z) => { const g = hAt(x, z); return a.floor.ref === 'SFC' ? g - 40 : a.floor.ref === 'AGL' ? g + a.floor.ft / FT : a.floor.ft / FT; };
         const cl = (x, z) => a.ceil.ref === 'AGL' && !a.ceil.unl ? hAt(x, z) + a.ceil.ft / FT : a.topFt / FT;
         const posW = [], uvW = [], idxW = [];
@@ -204,10 +207,10 @@
       // along the tube (its u runs 0 → 1 along the route), about 600 m dashes and 400 m gaps
       const dc = document.createElement('canvas'); dc.width = 64; dc.height = 4; const dx = dc.getContext('2d'); dx.fillStyle = '#000'; dx.fillRect(0, 0, 64, 4); dx.fillStyle = '#fff'; dx.fillRect(0, 0, 38, 4);
       const dashTex = new THREE.CanvasTexture(dc); dashTex.wrapS = THREE.RepeatWrapping; dashTex.magFilter = THREE.NearestFilter; dashTex.repeat.set(Math.max(1, tot / 1000), 1);
-      const tubeMesh = new THREE.Mesh(tube, new THREE.MeshBasicMaterial({ vertexColors: true, alphaMap: dashTex, transparent: true, opacity: .62, depthWrite: false }));
+      const tubeMesh = new THREE.Mesh(tube, new THREE.MeshBasicMaterial({ vertexColors: true, alphaMap: dashTex, transparent: true, opacity: .36, depthWrite: false }));
       tubeMesh.renderOrder = 7; world.add(tubeMesh);
       const lg = new THREE.BufferGeometry().setFromPoints(pts); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pts.length * 3), 3));
-      const rLine = new THREE.Line(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .45, depthWrite: false })); rLine.renderOrder = 7; world.add(rLine);
+      const rLine = new THREE.Line(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .25, depthWrite: false })); rLine.renderOrder = 7; world.add(rLine);
       Object.assign(routeCol, { tube, tS, lg, lS: cur.map(p => p.s) });
       const pc = [], ic = []; cur.forEach((p, i) => { pc.push(p.x, Math.min(p.alt, p.gnd), p.z, p.x, p.alt, p.z); if (i){ const a = (i - 1) * 2; ic.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pc, 3)); g.setIndex(ic);
@@ -216,6 +219,20 @@
         const g2 = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p.x, hAt(p.x, p.z), p.z), new THREE.Vector3(p.x, p.alt, p.z)]);
         world.add(new THREE.Line(g2, new THREE.LineBasicMaterial({ color: 0xffffff })));
         label(m.id + ' ' + fmt(r10(p.altFt)) + "'", '#ffd27a', p.x, p.alt + 120, p.z, .03); }); }
+
+    // fade factor per airspace: inside it (laterally and between its floor and ceiling) → 0.12; within 1 NM of its sides → rising to 1
+    const inR = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++){ const xi = r[i][0], zi = r[i][1], xj = r[j][0], zj = r[j][1];
+      if (((zi > z) !== (zj > z)) && (x < (xj - xi) * (z - zi) / (zj - zi) + xi)) c = !c; } return c; };
+    const segD = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L)); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); };
+    function fadeAirspace(on){
+      const x = camera.position.x, z = camera.position.z, hM = camera.position.y / EX, gFt = hAt(x, z) * FT, aFt = hM * FT;
+      FADE.forEach(FA => { let f = 1;
+        if (on){ const bd = RC.band(FA.a, gFt), within = aFt > bd.lo - 300 && aFt < bd.hi + 300;
+          FA.rings.forEach(rings => { const outer = rings[0];
+            if (within && inR(x, z, outer) && !rings.slice(1).some(h => inR(x, z, h))) f = Math.min(f, .12);
+            else { let d = 1e12; for (let i = 0; i < outer.length && d > 0; i++) d = Math.min(d, segD(x, z, outer[i], outer[(i + 1) % outer.length])); f = Math.min(f, .12 + .88 * Math.min(1, d / NM)); } }); }
+        if (Math.abs(f - FA.f) < .02) return; FA.f = f; FA.mats.forEach(([m, o]) => { m.opacity = o * (m === FA.mats[2][0] ? Math.max(.35, f) : f); }); });
+    }
 
     // leg colours: before flying the whole route is ahead (cyan); while flying, flown / active / ahead by leg
     const legAt = sv => { const L = path.legS; let k = 0; for (let i = 0; i < L.length; i++) if (L[i] != null && L[i] <= sv) k = i; return k; };
@@ -227,6 +244,18 @@
       paint(routeCol.tube.attributes.color, routeCol.tS); paint(routeCol.lg.attributes.color, routeCol.lS);
     }
     colorRoute(-1);
+
+    // ---------- v0.4: FAA obstacles near the path (posts from the ground to their top; red/white bands, as in Mexican Airstrips) ----------
+    let stripeTex = null;
+    const stripes = () => { if (stripeTex) return stripeTex; const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d');
+      x.fillStyle = '#f2f2f0'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#e8322b';
+      for (let k = -64; k < 128; k += 32){ x.beginPath(); x.moveTo(k, 0); x.lineTo(k + 16, 0); x.lineTo(k + 16 - 64, 64); x.lineTo(k - 64, 64); x.closePath(); x.fill(); }
+      stripeTex = new THREE.CanvasTexture(c); stripeTex.wrapS = stripeTex.wrapT = THREE.RepeatWrapping; stripeTex.repeat.set(1, 4); return stripeTex; };
+    const OBS = D.obs || [], obsPosts = [];
+    OBS.forEach(o => { const g = hAt(o.xz[0], o.xz[1]), top = o.amsl / FT, hgt = Math.max(15, top - g);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshBasicMaterial({ map: stripes(), color: o.clr < 500 ? 0xffffff : 0xb9bec6 }));
+      m.position.set(o.xz[0], g + hgt / 2, o.xz[1]); m.scale.set(1, hgt, 1); m.userData = { w: 1 }; world.add(m); obsPosts.push(m);
+      if (o.clr < 500) label(`${o.type.toLowerCase()} ${fmt(o.amsl)}'`, '#ff8a75', o.xz[0], top + 40, o.xz[1], .024, 25000); });
 
     // ---------- views ----------
     let mid = [0, 0];
@@ -477,15 +506,20 @@
     const ENTRIES = [];
     (D.cross ? D.cross.ins : []).slice().sort((a, b) => a.s0 - b.s0).forEach(I => { const last = ENTRIES.find(e => e.name === I.a.name && I.s0 - e.s1 < NM);
       if (last){ last.s1 = Math.max(last.s1, I.s1); } else ENTRIES.push({ name: I.a.name, kind: I.a.kind, band: I.a.band, s0: I.s0, s1: I.s1 }); });
+    // obstacles less than 500 ft below the path (or above it), away from the runways (inside 1 NM of the thresholds everything is close)
+    const CLOSE = (D.obs || []).filter(o => o.clr < 500 && o.s > s400 && o.s < path.sThr - NM);
     function autoRate(sv){
       if (sv < s400 || sv >= sLast400) return 1;
       if (sv >= path.sFF - 5 * NM) return 4;
       if (ENTRIES.some(e => sv >= e.s0 - 2 * NM && sv <= e.s0 + NM && e.s0 > s400)) return 4;
+      if (CLOSE.some(o => sv >= o.s - NM && sv <= o.s + .3 * NM)) return 4;
       return 16;
     }
     // play time at Auto, for the panel's note
     const autoT = (() => { let T = 0; for (let i = 1; i < Sm.length; i++) T += (Sm[i].t - Sm[i-1].t) / autoRate(Sm[i].s); return T; })();
     function bannerFor(sv){
+      const ob = CLOSE.find(o => sv >= o.s - NM && sv < o.s + .2 * NM);
+      if (ob) return { e: { kind: 'OBS' }, obs: true, txt: `${ob.type[0] + ob.type.slice(1).toLowerCase()} ${fmt(ob.amsl)}' MSL, ${ob.clr < 0 ? 'ABOVE the path by ' + fmt(-ob.clr) + ' ft' : fmt(r10(ob.clr)) + ' ft below the path'}${sv < ob.s ? ', in ' + ((ob.s - sv) / NM).toFixed(1) + ' NM' : ''}` };
       for (const e of ENTRIES){ if (e.s0 <= s400) continue;
         if (sv >= e.s0 - 2 * NM && sv < e.s0) return { e, txt: `Entering ${e.name}, ${e.band}, in ${((e.s0 - sv) / NM).toFixed(1)} NM` };
         if (sv >= e.s0 && sv < e.s0 + .4 * NM) return { e, txt: `Entering ${e.name}, ${e.band}` };
@@ -596,7 +630,7 @@
     function flyEnd(){
       if (!F.on) return; F.on = false; F.play = false; box.classList.remove('flying'); sndOff();
       if (F.model){ scene.remove(F.model); F.model.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); F.model = null; }
-      bar.hidden = true; fhud.hidden = true; alertEl.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1);
+      bar.hidden = true; fhud.hidden = true; alertEl.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1); fadeAirspace(false);
       controls.enabled = true; controls.autoRotate = false; controls.enablePan = true; controls.minDistance = 40; camera.fov = 50; camera.near = 5; camera.updateProjectionMatrix(); view('route');
     }
     function state(){
@@ -604,7 +638,7 @@
       while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Q[m].t <= t) lo = m; else hi = m; }
       const a = Q[lo], b = Q[hi], f = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0, l = k => a[k] + (b[k] - a[k]) * f;
       let dh = b.h - a.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-      return { i: lo, x: l('x'), z: l('z'), alt: l('alt'), altFt: l('altFt'), y: Y(l('alt')) + 1.5, h: a.h + dh * f, bank: l('bank'), pitch: l('pitch'), v: l('v'), vs: l('vs'), gnd: l('gnd'), s: l('s'), gam: l('gam'), leg: a.leg, ph: a.ph };
+      return { i: lo, x: l('x'), z: l('z'), alt: l('alt'), altFt: l('altFt'), y: Y(Math.max(l('alt'), hAt(l('x'), l('z')) + 4)) + 1.5, h: a.h + dh * f, bank: l('bank'), pitch: l('pitch'), v: l('v'), vs: l('vs'), gnd: l('gnd'), s: l('s'), gam: l('gam'), leg: a.leg, ph: a.ph };
     }
     const insideAt = s => (D.cross ? D.cross.ins : []).filter(I => s >= I.s0 && s <= I.s1);
     const nextIn = s => (D.cross ? D.cross.ins : []).find(I => I.s0 > s);
@@ -679,7 +713,7 @@
         : nx ? `<span class="mut">Next: ${esc(short(nx.a))} in ${((nx.s0 - s.s) / NM).toFixed(1)} NM</span>` : '<span class="mut">Clear of B, C, D, P, R ahead</span>';
       fhudT.innerHTML = `<b>${esc(leg.from)} → ${esc(leg.to)}</b> · ${PH[s.ph] || s.ph}<br>GS ${Math.round(s.v / KT)} kt · VS ${s.vs > -40 && s.vs < 40 ? 0 : fmt(r10(s.vs))} fpm<br>${fmt(r10(s.altFt))}' MSL · ${fmt(r10(Math.max(0, agl)))}' AGL<br>${asTxt}`;
       { const bn = bannerFor(s.s); alertEl.hidden = !bn; if (bn){ const t = bn.txt + (FP.rate ? '' : bn.leave ? '' : ' · slowed to 4×');
-          if (alertEl.textContent !== t) alertEl.textContent = t; alertEl.style.borderColor = CSS[bn.e.kind] || '#4a8ae8'; alertEl.classList.toggle('leave', !!bn.leave); } }
+          if (alertEl.textContent !== t) alertEl.textContent = t; alertEl.style.borderColor = bn.obs ? '#ff5a4a' : (CSS[bn.e.kind] || '#4a8ae8'); alertEl.classList.toggle('leave', !!bn.leave); } }
       if (now - F.miniT > 90){ F.miniT = now; drawMini(s); }
       syncBar();
     }
@@ -698,12 +732,12 @@
           c.strokeStyle = col; c.lineWidth = A.kind === 'B' || A.kind === 'C' ? 1.6 : 1.2; c.setLineDash(A.kind === 'D' ? [5, 4] : A.kind === 'R' || A.kind === 'P' ? [2, 2] : []); c.stroke(); }); });
       // the route in ForeFlight's leg colours: flown amber/yellow, active magenta, ahead cyan
       c.lineCap = 'round'; c.lineJoin = 'round';
-      c.strokeStyle = 'rgba(0,0,0,.85)'; c.lineWidth = 5; c.beginPath(); Sm.forEach((p, i) => { if (i % 3) return; i ? c.lineTo(X(p.x), Z(p.z)) : c.moveTo(X(p.x), Z(p.z)); }); c.stroke();
-      c.lineWidth = 2.6; let kc = null, last = null;
+      c.setLineDash([]); c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 4.5; c.beginPath(); Sm.forEach((p, i) => { if (i % 3) return; i ? c.lineTo(X(p.x), Z(p.z)) : c.moveTo(X(p.x), Z(p.z)); }); c.stroke();
+      c.setLineDash([]); c.globalAlpha = .7; c.lineWidth = 2.6; let kc = null, last = null;
       for (let i = 0; i < Sm.length; i += 3){ const p = Sm[i], col = p.leg < s.leg ? RTE_CSS.flown : p.leg === s.leg ? RTE_CSS.active : RTE_CSS.ahead;
         if (col !== kc){ if (kc){ c.lineTo(X(p.x), Z(p.z)); c.stroke(); } c.strokeStyle = col; kc = col; c.beginPath(); c.moveTo(last ? X(last.x) : X(p.x), last ? Z(last.z) : Z(p.z)); }
         c.lineTo(X(p.x), Z(p.z)); last = p; }
-      c.stroke();
+      c.stroke(); c.globalAlpha = 1;
       c.font = '600 10px "IBM Plex Mono", monospace'; c.fillStyle = '#ffd27a'; c.textBaseline = 'middle';
       path.marks.forEach(m => { const q = m.p; if (Math.abs(q[0] - s.x) > half || Math.abs(q[1] - s.z) > half) return; c.fillRect(X(q[0]) - 2, Z(q[1]) - 2, 4, 4); c.fillText(m.id, X(q[0]) + 5, Z(q[1]) - 6); });
       c.save(); c.translate(w / 2, h / 2); c.rotate(s.h);
@@ -730,11 +764,13 @@
     my.flyPanel = openPanel; my.flyEnd = flyEnd;
     if (my.wantFly){ my.wantFly = false; openPanel(); }
 
-    let raf = 0;
+    let raf = 0, obsTick = 0;
     const loop = (now) => { if (!my.alive) return;
       if (F.on) flyStep(now || performance.now());
       else { controls.update(); const g = Y(hAt(camera.position.x, camera.position.z)) + 30; if (camera.position.y < g) camera.position.y = g; }
       labels.forEach(L => { L.s.visible = camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1); });
+      if (obsPosts.length && !(++obsTick % 6)) obsPosts.forEach(m => { const d = camera.position.distanceTo(m.position), w = Math.max(3, Math.min(120, d * .004)); m.scale.x = m.scale.z = w; });
+      if (F.on && !(obsTick % 9)) fadeAirspace(true);
       hud.textContent = `eye ${fmt(camera.position.y / EX * FT)}' MSL`;
       { const dir = new THREE.Vector3(); camera.getWorldDirection(dir); north.style.transform = `rotate(${(-Math.atan2(dir.x, -dir.z)) * 180 / Math.PI}deg)`; }
       renderer.render(scene, camera); raf = requestAnimationFrame(loop); };

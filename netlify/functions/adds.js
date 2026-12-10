@@ -6,7 +6,7 @@
 // GET /.netlify/functions/adds?svc=Class_Airspace&<the ArcGIS query parameters>
 
 const BASE = 'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/';
-const OK = new Set(['Class_Airspace', 'Special_Use_Airspace', 'US_Airport', 'NAVAIDSystem', 'DesignatedPoints', 'Runways']);
+const OK = new Set(['Class_Airspace', 'Special_Use_Airspace', 'US_Airport', 'NAVAIDSystem', 'DesignatedPoints', 'Runways', 'Digital_Obstacle_File']);
 
 exports.handler = async (event) => {
   const q = Object.assign({}, (event && event.queryStringParameters) || {});
