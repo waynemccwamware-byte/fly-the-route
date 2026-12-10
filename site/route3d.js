@@ -680,7 +680,7 @@
       let depEnd = -1; ins.forEach(I => { if (dep.has(I.a.name) && I.s0 <= Math.max(0, depEnd) + NM) depEnd = Math.max(depEnd, I.s1); });
       let arrStart = len + 1; ins.slice().reverse().forEach(I => { if (arr.has(I.a.name) && I.s1 >= Math.min(len, arrStart) - NM) arrStart = Math.min(arrStart, I.s0); });
       return { dep, arr, depEnd, arrStart }; })();
-    const isHome = (a, sv) => (HOME.dep.has(a.name) && sv <= HOME.depEnd + .5 * NM) || (HOME.arr.has(a.name) && sv >= HOME.arrStart - 3 * NM);
+    const isHome = a => HOME.dep.has(a.name) || HOME.arr.has(a.name);   // v0.60 (Wayne): the two airports' own airspace never pulses, alerts or slows playback
     // v0.54 (Wayne): targets are the individual sector (one Class B shelf), not every sector sharing the name
     function targetsAt(sv){
       const spot = new Set(), pulse = new Map(), band = new Map();
