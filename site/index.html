@@ -533,7 +533,7 @@
   const nearAc = x => FLY && FLY.on && PR && Math.abs(x - (PR.L0 + FLY.s / G.path.len * (PR.w - PR.L0 - PR.R0))) < 18;
   let dragAc = false;
   cv.addEventListener('pointerdown', e => { const x = e.clientX - cv.getBoundingClientRect().left;
-    if (G && nearAc(x) && window.Route3D && Route3D.seek){ dragAc = true; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; e.preventDefault(); Route3D.seek(sAtX(x), true); }
+    if (G && nearAc(x) && window.Route3D && Route3D.seek){ dragAc = true; try { cv.setPointerCapture(e.pointerId); } catch (e2){} cv.style.cursor = 'grabbing'; e.preventDefault(); Route3D.seek(sAtX(x), true); }
     tipAt(e.clientX); });
   cv.addEventListener('pointermove', e => { const x = e.clientX - cv.getBoundingClientRect().left;
     if (dragAc){ Route3D.seek(sAtX(x), true); } else cv.style.cursor = G && nearAc(x) ? 'grab' : '';
