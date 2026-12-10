@@ -200,9 +200,14 @@
         const f = cum[hi] > cum[lo] ? (L - cum[lo]) / (cum[hi] - cum[lo]) : 0; return cur[lo].s + (cur[hi].s - cur[lo].s) * f; };
       const nv = tube.attributes.position.count, tS = new Float32Array(nv); for (let k = 0; k < nv; k++) tS[k] = sOfU(Math.floor(k / (RAD + 1)) / segs);
       tube.setAttribute('color', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
-      world.add(new THREE.Mesh(tube, new THREE.MeshBasicMaterial({ vertexColors: true })));
+      // v0.2 (Wayne): dashed and see-through, like Mexican Airstrips' pattern and visual-approach lines: an alpha stripe texture
+      // along the tube (its u runs 0 → 1 along the route), about 600 m dashes and 400 m gaps
+      const dc = document.createElement('canvas'); dc.width = 64; dc.height = 4; const dx = dc.getContext('2d'); dx.fillStyle = '#000'; dx.fillRect(0, 0, 64, 4); dx.fillStyle = '#fff'; dx.fillRect(0, 0, 38, 4);
+      const dashTex = new THREE.CanvasTexture(dc); dashTex.wrapS = THREE.RepeatWrapping; dashTex.magFilter = THREE.NearestFilter; dashTex.repeat.set(Math.max(1, tot / 1000), 1);
+      const tubeMesh = new THREE.Mesh(tube, new THREE.MeshBasicMaterial({ vertexColors: true, alphaMap: dashTex, transparent: true, opacity: .62, depthWrite: false }));
+      tubeMesh.renderOrder = 7; world.add(tubeMesh);
       const lg = new THREE.BufferGeometry().setFromPoints(pts); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pts.length * 3), 3));
-      world.add(new THREE.Line(lg, new THREE.LineBasicMaterial({ vertexColors: true })));
+      const rLine = new THREE.Line(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .45, depthWrite: false })); rLine.renderOrder = 7; world.add(rLine);
       Object.assign(routeCol, { tube, tS, lg, lS: cur.map(p => p.s) });
       const pc = [], ic = []; cur.forEach((p, i) => { pc.push(p.x, Math.min(p.alt, p.gnd), p.z, p.x, p.alt, p.z); if (i){ const a = (i - 1) * 2; ic.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pc, 3)); g.setIndex(ic);
