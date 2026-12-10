@@ -238,36 +238,44 @@
     // stylized by the building's use. A picture aid only: the FAA obstacles stay the source for clearance.
     const BLD = new Map();
     const STYL = { Residential: 6, Commercial: 10, Industrial: 9, Government: 10, Education: 9, Assembly: 10, Agriculture: 5, 'Utility and Misc': 4 };
+    // v0.66 (Wayne): two rings: every building within 1.5 NM, plus the large ones (footprint ≥ 1,000 m² or measured height ≥ 15 m)
+    // out to 5 NM; up to 60,000 nearby per airport (dense fields such as SMO have ~37,000 within 1.5 NM)
+    async function femaAll(c, nm, where, cap){
+      const dLat = nm / 60, dLon = dLat / Math.cos(c.lat * Math.PI / 180), key = c.lat.toFixed(3) + ',' + c.lon.toFixed(3) + '|' + nm + '|' + where;
+      if (BLDCACHE.has(key)) return BLDCACHE.get(key); const feats = [];
+      try { for (let off = 0; off < cap; off += 2000){
+          const q = new URLSearchParams({ where, geometry: `${(c.lon - dLon).toFixed(5)},${(c.lat - dLat).toFixed(5)},${(c.lon + dLon).toFixed(5)},${(c.lat + dLat).toFixed(5)}`,
+            geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'OBJECTID,HEIGHT,OCC_CLS', outSR: '4326', geometryPrecision: '6',
+            resultOffset: String(off), resultRecordCount: '2000', f: 'geojson' });
+          const r = await fetch(FEMA_BLD + '/query?' + q); if (!r.ok) break; const j = await r.json(); if (!my.alive) return feats;
+          const f = j.features || []; feats.push(...f); if (f.length < 2000) break; }
+        BLDCACHE.set(key, feats); } catch (e){}
+      return feats;
+    }
+    const cM = new THREE.Color(0xe2ddd2), cS = new THREE.Color(0xb9b4aa), seen = new Set();
+    function addBuildings(feats, tag){
+      const pos = [], col = []; let n = 0, nH = 0;
+      for (const f of feats){ const id = f.id != null ? f.id : (f.properties || {}).OBJECTID; if (id != null){ if (seen.has(id)) continue; seen.add(id); }
+        const g = f.geometry; if (!g) continue; const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+        const pr = f.properties || {}, hM = pr.HEIGHT > 0 ? Math.min(450, pr.HEIGHT) : null, ht = hM || STYL[pr.OCC_CLS] || 6, cc = hM ? cM : cS; if (hM) nH++;
+        for (const pl of polys){ const ring = pl[0]; if (!ring || ring.length < 4) continue;
+          const pts = ring.map(([lon, lat]) => P.toXZ([lat, lon])); if (pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop(); if (pts.length < 3) continue;
+          const base = Math.min(...pts.map(p => hAt(p[0], p[1]))) - 1, top = base + 1 + ht; n++;
+          for (let i = 0; i < pts.length; i++){ const a2 = pts[i], b3 = pts[(i + 1) % pts.length];
+            pos.push(a2[0], base, a2[1], b3[0], base, b3[1], b3[0], top, b3[1], a2[0], base, a2[1], b3[0], top, b3[1], a2[0], top, a2[1]); for (let k = 0; k < 6; k++) col.push(cc.r, cc.g, cc.b); }
+          let tri; try { tri = THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), []); } catch (e){ tri = []; }
+          tri.forEach(t => t.forEach(k => { pos.push(pts[k][0], top, pts[k][1]); col.push(cc.r, cc.g, cc.b); })); } }
+      if (!pos.length) return;
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+      const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0 });
+      world.add(new THREE.Mesh(g, mat)); BLD.set(tag, { n, nH });
+      const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade); else { mat.transparent = false; mat.needsUpdate = true; } }; fade();
+    }
     (async () => {
-      const spots = [Sm[0], Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]];
-      for (const c of spots){ if (!my.alive || !c) return;
-        const dLat = 1.5 / 60, dLon = dLat / Math.cos(c.lat * Math.PI / 180), key = c.lat.toFixed(3) + ',' + c.lon.toFixed(3);
-        let feats = BLDCACHE.get(key);
-        if (!feats){ feats = [];
-          try { for (let off = 0; off < 40000; off += 2000){
-              const q = new URLSearchParams({ where: '1=1', geometry: `${(c.lon - dLon).toFixed(5)},${(c.lat - dLat).toFixed(5)},${(c.lon + dLon).toFixed(5)},${(c.lat + dLat).toFixed(5)}`,
-                geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'HEIGHT,OCC_CLS', outSR: '4326', geometryPrecision: '6',
-                resultOffset: String(off), resultRecordCount: '2000', f: 'geojson' });
-              const r = await fetch(FEMA_BLD + '/query?' + q); if (!r.ok) break; const j = await r.json(); if (!my.alive) return;
-              const f = j.features || []; feats.push(...f); if (f.length < 2000) break; }
-            BLDCACHE.set(key, feats); } catch (e){ if (!feats.length) continue; } }
-        if (!my.alive) return;
-        const pos = [], col = [], cM = new THREE.Color(0xe2ddd2), cS = new THREE.Color(0xb9b4aa); let n = 0, nH = 0;
-        for (const f of feats){ const g = f.geometry; if (!g) continue; const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
-          const pr = f.properties || {}, hM = pr.HEIGHT > 0 ? Math.min(450, pr.HEIGHT) : null, ht = hM || STYL[pr.OCC_CLS] || 6, cc = hM ? cM : cS; if (hM) nH++;
-          for (const pl of polys){ const ring = pl[0]; if (!ring || ring.length < 4) continue;
-            const pts = ring.map(([lon, lat]) => P.toXZ([lat, lon])); if (pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop(); if (pts.length < 3) continue;
-            const base = Math.min(...pts.map(p => hAt(p[0], p[1]))) - 1, top = base + 1 + ht; n++;
-            for (let i = 0; i < pts.length; i++){ const a2 = pts[i], b3 = pts[(i + 1) % pts.length];
-              pos.push(a2[0], base, a2[1], b3[0], base, b3[1], b3[0], top, b3[1], a2[0], base, a2[1], b3[0], top, b3[1], a2[0], top, a2[1]); for (let k = 0; k < 6; k++) col.push(cc.r, cc.g, cc.b); }
-            let tri; try { tri = THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), []); } catch (e){ tri = []; }
-            tri.forEach(t => t.forEach(k => { pos.push(pts[k][0], top, pts[k][1]); col.push(cc.r, cc.g, cc.b); })); } }
-        if (!pos.length) continue;
-        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-        const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0 });
-        world.add(new THREE.Mesh(g, mat)); BLD.set(key, { n, nH });
-        const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade); else { mat.transparent = false; mat.needsUpdate = true; } }; fade(); }
-      my.buildings = [...BLD.values()];
+      const spots = [Sm[0], Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]].filter(Boolean);
+      for (const c of spots){ if (!my.alive) return; addBuildings(await femaAll(c, 1.5, '1=1', 60000), 'near ' + c.lat.toFixed(3)); }   // nearby first, at both airports
+      for (const c of spots){ if (!my.alive) return; addBuildings(await femaAll(c, 5, 'SQMETERS >= 1000 OR HEIGHT >= 15', 20000), 'large ' + c.lat.toFixed(3)); }
+      my.buildings = [...BLD.entries()];
     })();
 
     // ---------- the planned path: amber line, light curtain to the ground, fix posts ----------

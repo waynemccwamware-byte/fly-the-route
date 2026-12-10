@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.66 (10-Dec-2026, Wayne): buildings in two rings — every building within 1.5 NM (up to 60,000), plus large ones (≥ 1,000 m² or ≥ 15 m) out to 5 NM. -->
 <!-- v0.65 (10-Dec-2026, Wayne): 3-D buildings within 1.5 NM of both airports from FEMA USA Structures; FEMA's measured height where it has one (lighter), else stylized by use (darker). -->
 <!-- v0.64 (10-Dec-2026, Wayne, iPhone): phone landscape — readout and inset map a third smaller; phone portrait — 3-D view 85% of the screen while flying, readout with the inset map beside it, speed and view as single tap-to-change buttons; tap the readout to hide / show the inset map; the vertical-profile notes fold away (closed by default on phones); the in-flight profile strip is off by default on phones. -->
 <!-- v0.63 (10-Dec-2026, Wayne): Highlights also trims the middle of long stretches inside airspace (keeps each layer's entry and exit); Download video closes the message; video overlays drawn like the screen (rounded, see-through slate, their colours). -->
@@ -290,7 +291,7 @@
 <div class="rig">
   <div class="title-row">
     <h1>Fly the Route — Airspace in 3-D</h1>
-    <span class="ver mono">v0.65 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.66 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -344,7 +345,7 @@
     </section>
   </div>
 
-  <p class="fine">Data: route fixes, runways, Class B / C / D airspace and the Prohibited and Restricted areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. 3-D buildings near the airports: FEMA <a href="https://gis-fema.hub.arcgis.com/pages/usa-structures" target="_blank" rel="noopener">USA Structures</a> (FEMA / Oak Ridge National Laboratory, public domain); measured heights where FEMA has them (lighter), otherwise stylized by building use (darker). Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited and Restricted areas blue hatched.</p>
+  <p class="fine">Data: route fixes, runways, Class B / C / D airspace and the Prohibited and Restricted areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. 3-D buildings near the airports (all within 1.5 NM; the larger ones out to 5 NM): FEMA <a href="https://gis-fema.hub.arcgis.com/pages/usa-structures" target="_blank" rel="noopener">USA Structures</a> (FEMA / Oak Ridge National Laboratory, public domain); measured heights where FEMA has them (lighter), otherwise stylized by building use (darker). Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited and Restricted areas blue hatched.</p>
 </div>
 
 <script>
