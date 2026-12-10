@@ -59,7 +59,7 @@
   document.addEventListener('keyup', e => { if (S && S.alive && S.space) S.space(e, true); if (S && S.alive && S.keyA) S.keyA(e, true); });
 
   async function open(box, D){
-    const keepBig = big3, pend = S ? { wantFly: S.wantFly, wantPick: S.wantPick } : {}; close(true);   // v0.56: a rebuild (obstacles arriving) keeps a pending Fly / pick
+    const keepBig = big3, pend = S ? { wantFly: S.wantFly, wantPick: S.wantPick, wantGoto: S.wantGoto } : {}; close(true);   // v0.56: a rebuild (obstacles arriving) keeps a pending Fly / pick
     box.innerHTML = `<div class="v3-load">Loading 3-D…</div><div class="v3-cau"><b>Advisory only</b> · FAA airspace as published in ADDS · not for navigation</div>
       <div class="v3-ctl"><div class="v3-grp" role="group" aria-label="3-D view"><button data-v="route" aria-pressed="true">Route</button><button data-v="dep">Departure</button><button data-v="arr">Arrival</button></div>
       <div class="v3-grp" role="group" aria-label="Relief"><button data-ex="1" aria-pressed="true">1×</button><button data-ex="2" aria-pressed="false">2×</button><button data-ex="3" aria-pressed="false">3×</button></div></div>
@@ -68,7 +68,7 @@
     { const bb = box.querySelector('.v3-big'); bb.addEventListener('click', e => { e.stopPropagation(); setBig3(box, !big3); }); setBig3(box, keepBig);
       box.querySelector('.v3-flybtn').addEventListener('click', e => { e.stopPropagation(); flyPanel(); }); }
     const status = t => { const el = box.querySelector('.v3-load'); if (el){ el.hidden = !t; el.textContent = t || ''; } };
-    const my = S = { box, alive: true, wantFly: pend.wantFly, wantPick: pend.wantPick };
+    const my = S = { box, alive: true, wantFly: pend.wantFly, wantPick: pend.wantPick, wantGoto: pend.wantGoto };
     try {
       status('Loading the 3-D library…'); await libs();
       const img = await imagery(D.bbox, D.imgZ || 11, (d, n) => my.alive && status(`Loading imagery… ${d} of ${n}`));
@@ -318,13 +318,14 @@
       const flying = F.on && sv != null, tg = flying ? targetsAt(sv) : { spot: new Set(), pulse: new Map() }, pw = .5 + .5 * Math.sin(now / 1000 * 2 * Math.PI);
       FADE.forEach(FA => { const [w, c, l] = FA.mats, nm = FA.a.name, hatched = FA.a.kind === 'R' || FA.a.kind === 'P';
         if (!FA.col) FA.col = [w[0].color.clone(), c[0].color.clone(), l[0].color.clone()];
-        const pk = flying ? tg.pulse.get(FA.a) : null, pc = pk === 'skim' ? PULSE.close : pk ? PULSE.inside : null;
-        [w, c, l].forEach((m, i) => { m[0].color.copy(FA.col[i]); if (pc && !(flying && SPOT)) m[0].color.lerp(pc, .85 * pw); });
+        // v0.57 (Wayne): only the outline edges pulse: amber when nearing (about to enter, or passing close), red when inside
+        const pk = flying ? tg.pulse.get(FA.a) : null, pc = pk === 'in' ? PULSE.inside : pk ? PULSE.close : null;
+        [w, c, l].forEach((m, i) => m[0].color.copy(FA.col[i])); if (pc && !(flying && SPOT)) l[0].color.lerp(pc, .25 + .75 * pw);
         if (flying && SPOT){ const on = tg.spot.has(FA.a);
           w[0].opacity = on ? (hatched ? .95 : .45) : w[1] * .2; c[0].opacity = on ? .3 : 0; l[0].opacity = on ? 1 : .25; return; }
         const f = flying ? FA.f : 1;
-        w[0].opacity = w[1] * f + (pk && pk !== 'in' ? Math.max(0, (pk === 'enter' ? .35 : .25) - w[1] * f) * pw : 0);
-        c[0].opacity = c[1] * f; l[0].opacity = l[1] * Math.max(.35, f) + (pk ? (1 - l[1]) * pw : 0); });
+        w[0].opacity = w[1] * f; c[0].opacity = c[1] * f;
+        l[0].opacity = pk ? .55 + .45 * pw : l[1] * Math.max(.35, f); });
       spotTag.hidden = !(flying && SPOT);
       if (flying && SPOT){ const as = [...tg.spot]; const t = as.length ? as.map(a => `${a.name} · ${tg.band.get(a) || ''}`).join('  |  ') : 'No airspace you are in or nearing within 3 NM';
         if (spotTag.textContent !== t) spotTag.textContent = t; }
@@ -1002,9 +1003,12 @@
     // pressing play goes back to following whatever is ahead
     my.pick = (a, sv) => { if (!panel.hidden) panel.hidden = true; if (!F.on){ flyStart(); F.play = false; }
       my.seek(sv, false); F.spotForce = a; if (SPOT){ F.play = false; F.snap = true; } else setSpot(true); syncBar(); };
+    // v0.57 (Wayne): click the route line on the page's profile to move the aircraft there (opens the flight there, paused, if not flying)
+    my.goto = sv => { if (!panel.hidden) panel.hidden = true; if (!F.on){ flyStart(); F.play = false; } my.seek(sv, false); syncBar(); };
     my.flyPanel = openPanel; my.flyEnd = flyEnd;
     if (my.wantFly){ my.wantFly = false; openPanel(); }
     if (my.wantPick){ const [a, sv] = my.wantPick; my.wantPick = null; my.pick(a, sv); }
+    if (my.wantGoto != null){ const sv = my.wantGoto; my.wantGoto = null; my.goto(sv); }
 
     let raf = 0, obsTick = 0;
     const loop = (now) => { if (!my.alive) return;
@@ -1026,5 +1030,6 @@
   function flyPanel(){ if (S && S.flyPanel) S.flyPanel(); else if (S) S.wantFly = true; }
   function seek(sv, dragging){ if (S && S.seek) S.seek(sv, dragging); }
   function pick(a, sv){ if (S && S.pick) S.pick(a, sv); else if (S) S.wantPick = [a, sv]; }
-  window.Route3D = { open, close, flyPanel, seek, pick };
+  function goto(sv){ if (S && S.goto) S.goto(sv); else if (S) S.wantGoto = sv; }
+  window.Route3D = { open, close, flyPanel, seek, pick, goto };
 })();
