@@ -68,7 +68,7 @@
     const [apt, nav, fix] = await Promise.all([
       addsAll('US_Airport', { where: `ICAO_ID IN (${sqlList(icao.length ? icao : ['-'])}) OR IDENT IN (${sqlList(lid)})`, outFields: 'GLOBAL_ID,IDENT,ICAO_ID,NAME,ELEVATION,SERVCITY,STATE' }),
       addsAll('NAVAIDSystem', { where: `IDENT IN (${sqlList(ids)})`, outFields: 'IDENT,NAME_TXT,CLASS_TXT,STATUS,STATE' }),
-      addsAll('DesignatedPoints', { where: `IDENT IN (${sqlList(ids.filter(i => i.length === 5))})`, outFields: 'IDENT,TYPE_CODE,STATE,MAGVAR' }),
+      addsAll('DesignatedPoints', { where: `IDENT IN (${sqlList(ids.filter(i => i.length === 5).length ? ids.filter(i => i.length === 5) : ['-'])})`, outFields: 'IDENT,TYPE_CODE,STATE,MAGVAR' }),
     ]);
     const ll = f => [f.geometry.coordinates[1], f.geometry.coordinates[0]];
     const aptOf = id => apt.filter(f => f.properties.ICAO_ID === id || f.properties.IDENT === id || (id.length === 4 && id[0] === 'K' && f.properties.IDENT === id.slice(1)));
@@ -116,12 +116,15 @@
       if (!g || !Object.keys(g).length){ fail('airway not found in FAA data'); continue; }
       const near = p => { let best = null, bd = 1e18; for (const k in g){ const d = distM(g[k].p, p); if (d < bd){ bd = d; best = k; } } return { k: best, d: bd }; };
       const na = near(a.p), nb = near(b.p);
-      if (na.d > 2 * NM){ fail(`${a.id} isn't on ${t.id}`); continue; }
-      if (nb.d > 2 * NM){ fail(`${b.id} isn't on ${t.id}`); continue; }
+      // an airport next to an airway (KSBA V27 RZS) joins it at its nearest point; any other point must be on it
+      if (na.d > 2 * NM && a.kind !== 'apt'){ fail(`${a.id} isn't on ${t.id}`); continue; }
+      if (nb.d > 2 * NM && b.kind !== 'apt'){ fail(`${b.id} isn't on ${t.id}`); continue; }
+      const joinA = na.d > 2 * NM, joinB = nb.d > 2 * NM;
       const from = {}, q = [na.k]; from[na.k] = null;
       while (q.length && !(nb.k in from)){ const k = q.shift(); g[k].nb.forEach(n => { if (!(n in from)){ from[n] = k; q.push(n); } }); }
       if (!(nb.k in from)){ fail(`no way along ${t.id} from ${a.id} to ${b.id}`); continue; }
       const path = []; for (let k = from[nb.k]; k && k !== na.k; k = from[k]) path.unshift(k);
+      if (joinA) path.unshift(na.k); if (joinB && nb.k !== na.k) path.push(nb.k);
       const pts = path.map(k => ({ id: '', kind: 'fix', p: g[k].p, name: 'on ' + t.id, altFt: null, awy: t.id }));
       legs.push(...pts); out.push(...pts);
     }
