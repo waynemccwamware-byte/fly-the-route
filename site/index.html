@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.77 (10-Dec-2026, Wayne): airways in the route, as ForeFlight writes them (VNY V186 PDZ; V, T, J and Q routes): flown along the FAA ADDS ATS_Route line, with its named points added in between (shown "· V186"). -->
 <!-- v0.76 (10-Dec-2026, Wayne, from AC 150/5340-1M Fig. A-1): runway numbers 40 ft past the threshold stripes, 60 ft characters with a 20 ft gap between the numerals and the L/C/R letter, centerline from 40 ft past the numerals. -->
 <!-- v0.75 (10-Dec-2026, Wayne): runway centerline starts past the runway numbers (between the designation markings, AC 150/5340-1M para 2.4); the see-through course tube fades out near the ground (below ~400 ft AGL). -->
 <!-- v0.74 (10-Dec-2026, Wayne): the 2-D map fits the route only once it has a real size (a fit on a hidden map zoomed all the way in). -->
@@ -506,7 +507,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.76 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.77 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -515,7 +516,7 @@
       <div class="step-num">1</div>
       <div class="step-body">
         <h2>Route</h2>
-        <p class="hint">Departure airport, fixes, arrival airport, as in a flight plan. <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
+        <p class="hint">Departure airport, fixes, arrival airport, as in a flight plan; airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
         <div class="rbox"><input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" value="KSBA HENER/F055 VNY SMO SLI KSNA"><button type="button" id="clr" class="clr" title="Clear the route" aria-label="Clear the route">✕</button></div>
         <div class="row">
           <label>Initial altitude (ft)<input id="initFt" class="fld num" inputmode="numeric" value="3500"></label>
@@ -643,7 +644,7 @@
     try {
       const wps = await RC.resolve(toks);
       $('wps').innerHTML = wps.map(w => w.bad ? `<span class="bad">${esc(w.id)}: ${esc(w.why || 'not understood')}</span>`
-        : `<span title="${esc(w.name || '')}"><b>${esc(w.id)}</b> ${w.kind === 'apt' ? 'airport' : w.kind === 'nav' ? esc((w.cls || 'navaid').replace(/^[A-Z]-/, '')) : 'fix'}${w.altFt ? ' → ' + fmt(w.altFt) + "'" : ''}</span>`).join('');
+        : `<span title="${esc(w.name || '')}"><b>${esc(w.id)}</b> ${w.kind === 'apt' ? 'airport' : w.kind === 'nav' ? esc((w.cls || 'navaid').replace(/^[A-Z]-/, '')) : 'fix'}${w.awy ? ' · ' + esc(w.awy) : ''}${w.altFt ? ' → ' + fmt(w.altFt) + "'" : ''}</span>`).join('');
       if (wps.some(w => w.bad)){ status('Some of the route wasn\'t found in the FAA data (see above). US airports, navaids and fixes only for now.', 'warn'); return; }
       if (wps[0].kind !== 'apt' || wps[wps.length - 1].kind !== 'apt'){ status('The route has to start and end at an airport.', 'warn'); return; }
       status('Loading runways, airspace and terrain…');
@@ -705,6 +706,13 @@
   const shownAs = () => $('allAs').checked ? G.ASP : G.ASP.filter(a => relevant().has(a));
   $('allAs').addEventListener('change', () => { if (!G) return; drawMap(true); if (!$('map3d').hidden) open3d(); });
 
+  // v0.77: Douglas-Peucker on lat/lon points, tolerance in metres
+  function dpLL(pts, tol){ if (pts.length < 3) return pts; const k = Math.cos(pts[0][0] * Math.PI / 180), M = 111320;
+    const xy = pts.map(p => [p[1] * M * k, p[0] * M]), keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+    const st = [[0, pts.length - 1]]; while (st.length){ const [a, b] = st.pop(); const [ax, ay] = xy[a], [bx, by] = xy[b], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1; let md = 0, mi = -1;
+      for (let i = a + 1; i < b; i++){ const t = Math.max(0, Math.min(1, ((xy[i][0] - ax) * dx + (xy[i][1] - ay) * dy) / L2)), ex = ax + t * dx - xy[i][0], ey = ay + t * dy - xy[i][1], d = ex * ex + ey * ey; if (d > md){ md = d; mi = i; } }
+      if (mi > 0 && md > tol * tol){ keep[mi] = 1; st.push([a, mi], [mi, b]); } }
+    return pts.filter((p, i) => keep[i]); }
   // ---------- 2-D map ----------
   let map = null, layers = null, svgR = null;
   function drawMap(keepView){
@@ -748,7 +756,7 @@
         lay.bindTooltip(`<b>${esc(a.name)}</b><br>${KIND[a.kind]} · ${esc(a.band)}${a.times ? '<br>' + esc(a.times) : ''}`, { sticky: true }); });
     });
     ensureHatch();
-    const S = G.path.S, line = S.filter((p, i) => i % 4 === 0).map(p => [p.lat, p.lon]);
+    const S = G.path.S, line = dpLL(S.map(p => [p.lat, p.lon]), 60);   // v0.77: the flown path's small wobbles smoothed out (Douglas-Peucker, 60 m) so legs draw straight and turns round
     (G.obs || []).forEach(o => L.marker(o.ll, { icon: L.divIcon({ className: '', html: `<div class="obs-ico${o.clr < 500 && !o.term ? ' close' : ''}"></div>`, iconSize: [12, 11], iconAnchor: [6, 11] }), keyboard: false })
       .addTo(layers).bindTooltip(`<b>${esc(o.type)}</b> ${fmt(o.amsl)}' MSL (${fmt(o.agl)}' AGL)<br>${o.clr < 0 ? 'above the path by ' + fmt(-o.clr) : fmt(o.clr) + ' ft below the path'}`, { direction: 'top', offset: [0, -10] }));
     // the planned route in ForeFlight's colour for legs ahead (cyan), with a dark edge

@@ -58,12 +58,17 @@
 
   // resolve every identifier: first and last as airports; in between NAVAIDs, then designated points, then airports,
   // and where an identifier has several matches, the one nearest the previous point
-  async function resolve(toks){
+  async function resolve(toksAll){
+    // v0.77 (Wayne): airways as ForeFlight writes them, "VNY V186 PDZ": a token like V186 / T278 / J65 / Q120 between two points is
+    // flown along that airway (FAA ADDS ATS_Route), adding the airway's points in between
+    const AWY = /^[VTJQ]\d{1,4}$/;
+    toksAll.forEach((t, i) => { t.awy = !t.bad && !t.altFt && i > 0 && i < toksAll.length - 1 && AWY.test(t.id); });
+    const toks = toksAll.filter(t => !t.awy);
     const ids = [...new Set(toks.map(t => t.id))], icao = ids.filter(i => i.length === 4), lid = ids.map(i => i.length === 4 && i[0] === 'K' ? i.slice(1) : i);
     const [apt, nav, fix] = await Promise.all([
       addsAll('US_Airport', { where: `ICAO_ID IN (${sqlList(icao.length ? icao : ['-'])}) OR IDENT IN (${sqlList(lid)})`, outFields: 'GLOBAL_ID,IDENT,ICAO_ID,NAME,ELEVATION,SERVCITY,STATE' }),
       addsAll('NAVAIDSystem', { where: `IDENT IN (${sqlList(ids)})`, outFields: 'IDENT,NAME_TXT,CLASS_TXT,STATUS,STATE' }),
-      addsAll('DesignatedPoints', { where: `IDENT IN (${sqlList(ids.filter(i => i.length === 5))})`, outFields: 'IDENT,TYPE_CODE,STATE,MAGVAR' }),
+      addsAll('DesignatedPoints', { where: `IDENT IN (${sqlList(ids.filter(i => i.length === 5).length ? ids.filter(i => i.length === 5) : ['-'])})`, outFields: 'IDENT,TYPE_CODE,STATE,MAGVAR' }),
     ]);
     const ll = f => [f.geometry.coordinates[1], f.geometry.coordinates[0]];
     const aptOf = id => apt.filter(f => f.properties.ICAO_ID === id || f.properties.IDENT === id || (id.length === 4 && id[0] === 'K' && f.properties.IDENT === id.slice(1)));
@@ -85,7 +90,56 @@
       }
       const w = Object.assign({ id: t.id, altFt: t.altFt }, c); out.push(w); prev = w;
     });
-    return out;
+    if (!toksAll.some(t => t.awy)) return out;
+    return expandAirways(toksAll, out);
+  }
+
+  // v0.77: put each airway's points in between the two points around it
+  async function expandAirways(toksAll, wps){
+    const names = [...new Set(toksAll.filter(t => t.awy).map(t => t.id))];
+    const segs = await addsAll('ATS_Route', { where: `IDENT IN (${sqlList(names)})`, outFields: 'IDENT' });
+    const key = c => c[1].toFixed(4) + ',' + c[0].toFixed(4);
+    const graphs = {};   // airway → { node key: { p:[lat,lon], nb:Set } }
+    segs.forEach(f => { const g = graphs[f.properties.IDENT] = graphs[f.properties.IDENT] || {}, geo = f.geometry; if (!geo) return;
+      // each segment joins two of the airway's points; the vertices inside a segment are only its shape, so the graph uses the ends
+      const lines = geo.type === 'MultiLineString' ? geo.coordinates : [geo.coordinates], c0 = lines[0][0], c1 = lines[lines.length - 1][lines[lines.length - 1].length - 1];
+      const k0 = key(c0), k1 = key(c1); g[k0] = g[k0] || { p: [c0[1], c0[0]], nb: new Set() }; g[k1] = g[k1] || { p: [c1[1], c1[0]], nb: new Set() };
+      if (k0 !== k1){ g[k0].nb.add(k1); g[k1].nb.add(k0); } });
+    // first the path of nodes for each airway leg, then names for the points along them
+    const out = [], legs = []; let wi = 0;
+    for (let i = 0; i < toksAll.length; i++){
+      const t = toksAll[i];
+      if (!t.awy){ out.push(wps[wi++]); continue; }
+      const a = out[out.length - 1], b = wps[wi], g = graphs[t.id];
+      const fail = why => { out.push({ id: t.id, bad: true, why }); };
+      if (!a || !b || a.bad || b.bad){ fail('needs a point on each side'); continue; }
+      if (!g || !Object.keys(g).length){ fail('airway not found in FAA data'); continue; }
+      const near = p => { let best = null, bd = 1e18; for (const k in g){ const d = distM(g[k].p, p); if (d < bd){ bd = d; best = k; } } return { k: best, d: bd }; };
+      const na = near(a.p), nb = near(b.p);
+      // an airport next to an airway (KSBA V27 RZS) joins it at its nearest point; any other point must be on it
+      if (na.d > 2 * NM && a.kind !== 'apt'){ fail(`${a.id} isn't on ${t.id}`); continue; }
+      if (nb.d > 2 * NM && b.kind !== 'apt'){ fail(`${b.id} isn't on ${t.id}`); continue; }
+      const joinA = na.d > 2 * NM, joinB = nb.d > 2 * NM;
+      const from = {}, q = [na.k]; from[na.k] = null;
+      while (q.length && !(nb.k in from)){ const k = q.shift(); g[k].nb.forEach(n => { if (!(n in from)){ from[n] = k; q.push(n); } }); }
+      if (!(nb.k in from)){ fail(`no way along ${t.id} from ${a.id} to ${b.id}`); continue; }
+      const path = []; for (let k = from[nb.k]; k && k !== na.k; k = from[k]) path.unshift(k);
+      if (joinA) path.unshift(na.k); if (joinB && nb.k !== na.k) path.push(nb.k);
+      const pts = path.map(k => ({ id: '', kind: 'fix', p: g[k].p, name: 'on ' + t.id, altFt: null, awy: t.id }));
+      legs.push(...pts); out.push(...pts);
+    }
+    if (legs.length){
+      let b = { s: 90, n: -90, w: 180, e: -180 }; legs.forEach(w => { b = { s: Math.min(b.s, w.p[0]), n: Math.max(b.n, w.p[0]), w: Math.min(b.w, w.p[1]), e: Math.max(b.e, w.p[1]) }; });
+      b = { s: b.s - .02, n: b.n + .02, w: b.w - .02, e: b.e + .02 };
+      const [nav, fix] = await Promise.all([addsAll('NAVAIDSystem', Object.assign({ where: '1=1', outFields: 'IDENT,NAME_TXT,CLASS_TXT' }, env(b))),
+        addsAll('DesignatedPoints', Object.assign({ where: '1=1', outFields: 'IDENT' }, env(b)))]);
+      const ll = f => [f.geometry.coordinates[1], f.geometry.coordinates[0]];
+      legs.forEach(w => { const hit = (arr, kind) => { let best = null, bd = .25 * NM; arr.forEach(f => { const d = distM(ll(f), w.p); if (d < bd){ bd = d; best = f; } });
+          if (best){ w.id = best.properties.IDENT; w.kind = kind; if (kind === 'nav'){ w.name = best.properties.NAME_TXT; w.cls = best.properties.CLASS_TXT; } return true; } return false; };
+        if (!hit(nav, 'nav')) hit(fix, 'fix');
+        if (!w.id) w.id = ''; });
+    }
+    return out.filter(w => w.bad || w.id);   // an unnamed airway point (rare: a changeover or border point) is left out; the line goes straight past it
   }
 
   // v0.4: one airport by identifier (KSNA or SNA), for the runway pull-downs before the route is shown
