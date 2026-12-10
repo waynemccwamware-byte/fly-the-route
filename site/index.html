@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.53 (10-Dec-2026, Wayne): Spotlight is a toggle (button or A): it zooms out to frame the airspace you are in or nearing, lets you rotate and zoom, follows to the next airspace, and returns to your view when turned off; airspace pulses amber where the path comes close and red where it is inside or about to enter; drag the aircraft along the vertical profile while flying; playback starts on Auto every flight and the speed is not saved. -->
 <!-- v0.52 (10-Dec-2026, Wayne: "course got opaque again"): the route tubes and line fade out near the camera, so the Chase view no longer sits inside the active-leg tube and washes magenta. -->
 <!-- v0.5 (10-Dec-2026, Wayne): where the path comes close (within 300 ft below a floor / above a ceiling, or 0.5 NM beside at an altitude inside the limits) — table, profile marks, 3-D pulse, banner and Auto 4×; Spotlight airspace (hold the button or A) while flying; airspace being entered or skimmed pulses; active leg solid with a white edge, Class C deeper magenta in 3-D; aircraft and flown legs in the page profile and an in-flight profile strip in the 3-D view. v0.41: mute fixed. -->
 <!-- v0.4 (10-Dec-2026, Wayne): runway pull-downs (Auto + each end with length, filled as the airports are typed, last pick per airport remembered); ✕ clears the route; FAA Digital Obstacle File along the path (1 NM, 0.5 NM within 3 NM of the runways; tops within 1,000 ft of the planned altitude): map symbols, profile spikes, table of those within 500 ft, 3-D posts, Auto 4× + banner for those; course line fainter; airspace near the aircraft fades while flying; lighter airspace ceilings; inset route solid; aircraft never below the runway / terrain. -->
@@ -243,7 +244,7 @@
 <div class="rig">
   <div class="title-row">
     <h1>Fly the Route — Airspace in 3-D</h1>
-    <span class="ver mono">v0.52 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.53 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -279,7 +280,7 @@
         <div class="prof-wrap">
           <h3>Vertical profile</h3>
           <p class="sub" id="profSub"></p>
-          <canvas id="prof"></canvas>
+          <canvas id="prof" style="touch-action:pan-y"></canvas>
           <div class="tip" id="tip" hidden></div>
         </div>
 
@@ -471,7 +472,7 @@
     const top = Math.min(18000, Math.max(8000, asTop + 1000, Math.ceil((Math.max(maxAlt, maxG) + 3500) / 1000) * 1000));
     const L0 = 46, R0 = 10, T0 = 10, B0 = 40, X = s => L0 + s / path.len * (w - L0 - R0), Yf = ft => h - B0 - Math.max(0, ft) / top * (h - B0 - T0);
     PR = { X, Yf, top, L0, R0, w, h };
-    $('profSub').textContent = `Planned altitudes over the terrain under the path, with the airspace the path passes through or under (to ${fmt(top)}'). Coloured marks under the axis: where the path is inside that airspace; outlined marks and amber dots: where it comes close (within 300 ft of a floor or ceiling, or 0.5 NM beside). Tap or hover for details.`;
+    $('profSub').textContent = `Planned altitudes over the terrain under the path, with the airspace the path passes through or under (to ${fmt(top)}'). Coloured marks under the axis: where the path is inside that airspace; outlined marks and amber dots: where it comes close (within 300 ft of a floor or ceiling, or 0.5 NM beside). Tap or hover for details; while flying, drag the aircraft to move it along the route.`;
     // grid
     c.font = '11px "IBM Plex Mono", monospace'; c.fillStyle = '#8b93a1'; c.strokeStyle = 'rgba(139,147,161,.16)'; c.lineWidth = 1; c.textAlign = 'right'; c.textBaseline = 'middle';
     const stepY = top > 12000 ? 2000 : 1000;
@@ -527,7 +528,18 @@
     drawProfile(); const c = cv.getContext('2d'); c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, 10); c.lineTo(x, PR.h - 40); c.stroke();
     c.fillStyle = '#fff'; c.beginPath(); c.arc(x, PR.Yf(p.altFt), 4, 0, 7); c.fill();
   }
-  cv.addEventListener('pointermove', e => tipAt(e.clientX)); cv.addEventListener('pointerdown', e => tipAt(e.clientX));
+  // v0.53 (Wayne): while flying, drag the aircraft along the profile; the 3-D view and readouts follow, and playback carries on from where you let go
+  const sAtX = x => Math.max(0, Math.min(G.path.len, (x - PR.L0) / (PR.w - PR.L0 - PR.R0) * G.path.len));
+  const nearAc = x => FLY && FLY.on && PR && Math.abs(x - (PR.L0 + FLY.s / G.path.len * (PR.w - PR.L0 - PR.R0))) < 18;
+  let dragAc = false;
+  cv.addEventListener('pointerdown', e => { const x = e.clientX - cv.getBoundingClientRect().left;
+    if (G && nearAc(x) && window.Route3D && Route3D.seek){ dragAc = true; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; e.preventDefault(); Route3D.seek(sAtX(x), true); }
+    tipAt(e.clientX); });
+  cv.addEventListener('pointermove', e => { const x = e.clientX - cv.getBoundingClientRect().left;
+    if (dragAc){ Route3D.seek(sAtX(x), true); } else cv.style.cursor = G && nearAc(x) ? 'grab' : '';
+    tipAt(e.clientX); });
+  const dragEnd = e => { if (!dragAc) return; dragAc = false; cv.style.cursor = ''; Route3D.seek(sAtX(e.clientX - cv.getBoundingClientRect().left), false); };
+  cv.addEventListener('pointerup', dragEnd); cv.addEventListener('pointercancel', dragEnd);
   cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse'){ tip.hidden = true; if (G) drawProfile(); } });
   window.addEventListener('resize', () => { if (G && !$('step2').hidden) drawProfile(); });
   let FLY = null;

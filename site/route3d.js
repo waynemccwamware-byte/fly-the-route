@@ -242,14 +242,20 @@
     }
     // v0.5: each frame: Spotlight (held) makes the airspace you're in / about to enter / skimming nearly solid and dims the rest;
     // otherwise the fade above, with the airspace being entered (2 NM) or skimmed pulsing about once a second
+    // v0.53 (Wayne): pulses are amber where the path comes close (skims) and red where it is inside or about to enter (2 NM);
+    // inside, only the colour and outline pulse (no extra wall opacity), so the view around the aircraft isn't washed
     let SPOT = false;
+    const PULSE = { close: new THREE.Color(0xffb000), inside: new THREE.Color(0xff3030) };
     function applyAirspace(now, sv){
       const flying = F.on && sv != null, tg = flying ? targetsAt(sv) : { spot: new Set(), pulse: new Map() }, pw = .5 + .5 * Math.sin(now / 1000 * 2 * Math.PI);
       FADE.forEach(FA => { const [w, c, l] = FA.mats, nm = FA.a.name, hatched = FA.a.kind === 'R' || FA.a.kind === 'P';
+        if (!FA.col) FA.col = [w[0].color.clone(), c[0].color.clone(), l[0].color.clone()];
+        const pk = flying ? tg.pulse.get(nm) : null, pc = pk === 'skim' ? PULSE.close : pk ? PULSE.inside : null;
+        [w, c, l].forEach((m, i) => { m[0].color.copy(FA.col[i]); if (pc && !(flying && SPOT)) m[0].color.lerp(pc, .85 * pw); });
         if (flying && SPOT){ const on = tg.spot.has(nm);
           w[0].opacity = on ? (hatched ? .95 : .45) : w[1] * .2; c[0].opacity = on ? .3 : 0; l[0].opacity = on ? 1 : .25; return; }
-        const f = flying ? FA.f : 1, pk = tg.pulse.get(nm);
-        w[0].opacity = w[1] * f + (pk ? Math.max(0, (pk === 'enter' ? .35 : .25) - w[1] * f) * pw : 0);
+        const f = flying ? FA.f : 1;
+        w[0].opacity = w[1] * f + (pk && pk !== 'in' ? Math.max(0, (pk === 'enter' ? .35 : .25) - w[1] * f) * pw : 0);
         c[0].opacity = c[1] * f; l[0].opacity = l[1] * Math.max(.35, f) + (pk ? (1 - l[1]) * pw : 0); });
       spotTag.hidden = !(flying && SPOT);
       if (flying && SPOT){ const names = [...tg.spot]; const t = names.length ? names.map(n => `${n} · ${tg.band.get(n) || ''}`).join('  |  ') : 'No airspace you are in or nearing within 3 NM';
@@ -515,7 +521,8 @@
     // off the extended centerline (full scale 1 NM, narrowing to 0.3 NM over the last 2 NM, like GPS approach scaling). Advisory only.
     const FP = { ac: 'low', rate: 0 };   // rate 0 = Auto (v0.3)
     try { Object.assign(FP, JSON.parse(localStorage.getItem('ftrFly3') || '{}')); } catch (e){}
-    const saveFP = () => { try { localStorage.setItem('ftrFly3', JSON.stringify(FP)); } catch (e){} };
+    FP.rate = 0;   // v0.53 (Wayne): playback starts on Auto every time; a chosen speed lasts for that flight only (the aircraft is still remembered)
+    const saveFP = () => { try { localStorage.setItem('ftrFly3', JSON.stringify({ ac: FP.ac })); } catch (e){} };
     const F = { look: { yaw: 0, pitch: 0 }, on: false, play: false, t: 0, cam: 'chase', model: null, prev: null, prevH: null, drag: false, flap: 0, miniT: 0 };
     const panel = document.createElement('div'); panel.className = 'v3-fp'; panel.hidden = true; box.appendChild(panel);
     const bar = document.createElement('div'); bar.className = 'v3-fbar'; bar.hidden = true; bar.setAttribute('data-ggp-fab-avoid', ''); box.appendChild(bar);
@@ -546,8 +553,8 @@
     const insideNames = sv => new Set((D.cross ? D.cross.ins : []).filter(I => sv >= I.s0 && sv <= I.s1).map(I => I.a.name));
     function targetsAt(sv){
       const spot = insideNames(sv), pulse = new Map(), band = new Map();
-      (D.cross ? D.cross.ins : []).forEach(I => { if (sv >= I.s0 && sv <= I.s1) band.set(I.a.name, 'in, ' + I.a.band); });
-      ENTRIES.forEach(e => { if (sv >= e.s0 - 3 * NM && sv < e.s0){ spot.add(e.name); if (!band.has(e.name)) band.set(e.name, `${e.band} ahead in ${((e.s0 - sv) / NM).toFixed(1)} NM`); } if (sv >= e.s0 - 2 * NM && sv < e.s0 + .3 * NM) pulse.set(e.name, 'enter'); });
+      (D.cross ? D.cross.ins : []).forEach(I => { if (sv >= I.s0 && sv <= I.s1){ band.set(I.a.name, 'in, ' + I.a.band); pulse.set(I.a.name, 'in'); } });
+      ENTRIES.forEach(e => { if (sv >= e.s0 - 3 * NM && sv < e.s0){ spot.add(e.name); if (!band.has(e.name)) band.set(e.name, `${e.band} ahead in ${((e.s0 - sv) / NM).toFixed(1)} NM`); } if (sv >= e.s0 - 2 * NM && sv < e.s0 && !pulse.has(e.name)) pulse.set(e.name, 'enter'); });
       SKIMS.forEach(k => { if (sv >= k.s0 - NM && sv <= k.s1 + .3 * NM){ spot.add(k.a.name); if (!band.has(k.a.name)) band.set(k.a.name, k.a.band + (k.kind === 'below' ? ', you pass under it' : k.kind === 'above' ? ', you pass over it' : ', you pass beside it')); if (!pulse.has(k.a.name)) pulse.set(k.a.name, 'skim'); } });
       return { spot, pulse, band };
     }
@@ -595,7 +602,7 @@
       return `<button type="button" class="pp" data-pp="1">❚❚</button><span class="v3-ft"></span><input type="range" min="0" max="1000" value="0" aria-label="Position along the route">
         <div class="v3-grp">${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
         <div class="v3-grp">${b('cam', 'chase', 'Chase')}${b('cam', 'orbit', 'Orbit')}${b('cam', 'pilot', 'Pilot')}</div>
-        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><button type="button" class="spotb" data-spot="1" title="Hold to spotlight the airspace you're in or nearing (or hold A)">Spotlight</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-end="1">Exit</button>`;
+        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><button type="button" class="spotb" data-spot="1" title="Spotlight the airspace you're in or nearing, zoomed out so you can rotate around it (or press A)" aria-pressed="false">Spotlight</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-end="1">Exit</button>`;
     }
     function syncBar(){
       const pp = bar.querySelector('.pp'); if (!pp) return; pp.textContent = F.play ? '❚❚' : '▶';
@@ -613,12 +620,37 @@
       else if (q.dataset.snd){ SND.on = !SND.on; try { localStorage.setItem('ftrFlySnd', SND.on ? 'on' : 'off'); } catch (e2){} sndInit(); }
       else if (q.dataset.end){ flyEnd(); return; }
       else if (q.dataset.prof){ stripOn = !stripOn; try { localStorage.setItem('ftrStrip', stripOn ? 'on' : 'off'); } catch (e2){} strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn); q.setAttribute('aria-pressed', String(stripOn)); }
-      else if (q.dataset.spot) return;
+      else if (q.dataset.spot){ setSpot(!SPOT); return; }
       syncBar(); });
     bar.addEventListener('input', e => { if (e.target.type !== 'range') return; F.drag = true; F.t = e.target.value / 1000 * path.T; F.snap = true; });
     bar.addEventListener('change', e => { if (e.target.type === 'range') F.drag = false; });
 
+    // v0.53 (Wayne): Spotlight is a toggle. On: the camera pulls back (Orbit-style, no auto-rotate) to frame the spotlighted airspace with
+    // the aircraft, and you can rotate and zoom; it follows the aircraft and re-frames when the spotlight moves to the next airspace.
+    // Off: back to the view you were in (Chase, Orbit or Pilot) at its normal distance.
+    function spotFrame(keepDir){
+      const s = state(), names = [...targetsAt(s.s).spot]; let x0 = s.x, x1 = s.x, z0 = s.z, z1 = s.z;
+      FADE.forEach(FA => { if (!names.includes(FA.a.name)) return; FA.rings.forEach(R => R[0].forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); })); });
+      const half = Math.max(2.5 * NM, Math.hypot(x1 - x0, z1 - z0) / 2), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      const d = half * 1.15 / Math.tan(rad(camera.fov) / 2);
+      let dir = V3(-Math.sin(s.h), 0, Math.cos(s.h));   // from behind the aircraft
+      if (keepDir){ const o = camera.position.clone().sub(controls.target); o.y = 0; if (o.lengthSq() > 1) dir = o.normalize(); }
+      controls.target.set(cx, s.y, cz);
+      camera.position.set(cx + dir.x * d * .8, s.y + d * .6, cz + dir.z * d * .8);
+      F.spotKey = names.slice().sort().join('|'); F.prev = V3(s.x, s.y, s.z); controls.update();
+    }
+    function setSpot(on){
+      if (!F.on || on === SPOT) return; SPOT = on;
+      const sb = bar.querySelector('[data-spot]'); if (sb){ sb.classList.toggle('on', on); sb.setAttribute('aria-pressed', String(on)); }
+      if (on){
+        F.spotV = F.cam; if (F.cam === 'pilot' && F.model){ const U = F.model.userData; U.ext.visible = true; U.cock.visible = false; U.blades.visible = true; }
+        camera.fov = 50; camera.near = 1; camera.updateProjectionMatrix();
+        controls.enabled = true; controls.autoRotate = false; controls.enablePan = false; F.cam = 'spot'; spotFrame(false);
+      } else { const back = F.spotV || 'chase'; F.spotV = null; setCam(back); }
+      syncBar();
+    }
     function setCam(c){
+      if (SPOT && c !== 'spot'){ SPOT = false; F.spotV = null; const sb = bar.querySelector('[data-spot]'); if (sb){ sb.classList.remove('on'); sb.setAttribute('aria-pressed', 'false'); } }
       F.cam = c; const s = state();
       camera.fov = c === 'pilot' ? 62 : 50; camera.near = c === 'pilot' ? .05 : 1; camera.updateProjectionMatrix();
       if (F.model){ const U = F.model.userData; U.ext.visible = c !== 'pilot'; U.cock.visible = c === 'pilot'; U.blades.visible = c !== 'pilot'; U.disc.material.opacity = c === 'pilot' ? .07 : .16; }
@@ -671,13 +703,11 @@
     const sndOff = () => { if (SND.ctx){ SND.g = 0; SND.master.gain.setTargetAtTime(0, SND.ctx.currentTime, .12); } };
 
     function flyStart(){
-      F.t = 0; F.play = true; F.on = true; F.rate = 0; SND.g = 0; sndInit();
+      F.t = 0; F.play = true; F.on = true; F.rate = 0; FP.rate = 0; SND.g = 0; sndInit(); SPOT = false; F.spotV = null;
       if (F.model){ scene.remove(F.model); }
       F.model = aircraft(FP.ac); scene.add(F.model);
       ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml();
       strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn);
-      { const sb = bar.querySelector('[data-spot]'); const on = e => { e.preventDefault(); SPOT = true; sb.classList.add('on'); }, off = () => { SPOT = false; sb.classList.remove('on'); };
-        sb.addEventListener('pointerdown', on); ['pointerup', 'pointerleave', 'pointercancel'].forEach(k => sb.addEventListener(k, off)); sb.addEventListener('contextmenu', e => e.preventDefault()); }
       box.classList.add('flying'); setCam(F.cam || 'chase'); syncBar(); F.last = performance.now(); window.dispatchEvent(new Event('resize'));
     }
     function flyEnd(){
@@ -748,13 +778,14 @@
       tmpE.set(s.pitch, -s.h, -s.bank, 'YXZ'); tmpQ.setFromEuler(tmpE);
       if (F.cam !== 'pilot'){
         const p = V3(s.x, s.y, s.z);
+        if (F.snap && F.cam === 'spot'){ spotFrame(true); F.snap = false; }   // v0.53: a jump (dragged on the profile) re-frames the spotlight
         if (F.prev && !F.snap){ const dv = p.clone().sub(F.prev); camera.position.add(dv); controls.target.add(dv); }
         else if (F.snap){ const off = camera.position.clone().sub(controls.target); controls.target.copy(p); camera.position.copy(p).add(off); }
         F.prev = p; F.snap = false;
         if (F.cam === 'chase' && F.prevH != null){ let d = s.h - F.prevH; d = Math.atan2(Math.sin(d), Math.cos(d)); const off = camera.position.clone().sub(controls.target).applyAxisAngle(V3(0, 1, 0), -d); camera.position.copy(controls.target).add(off); }
         F.prevH = s.h;
         controls.update(); const gy = Y(hAt(camera.position.x, camera.position.z)) + 4; if (camera.position.y < gy) camera.position.y = gy;
-        m.scale.setScalar(Math.max(1, camera.position.distanceTo(p) / 220));
+        m.scale.setScalar(Math.max(1, Math.min(60, camera.position.distanceTo(p) / 220)));
       } else {
         m.scale.setScalar(1); const eye = V3(...m.userData.eye).applyQuaternion(tmpQ); camera.position.set(s.x + eye.x, s.y + eye.y, s.z + eye.z);
         tmpE.set(s.pitch - rad(8) + F.look.pitch, -s.h + F.look.yaw, -s.bank, 'YXZ'); camera.quaternion.setFromEuler(tmpE);
@@ -769,6 +800,7 @@
       { const bn = bannerFor(s.s); alertEl.hidden = !bn; if (bn){ const t = bn.txt + (FP.rate ? '' : bn.leave ? '' : ' · slowed to 4×');
           if (alertEl.textContent !== t) alertEl.textContent = t; alertEl.style.borderColor = bn.obs ? '#ff5a4a' : (CSS[bn.e.kind] || '#4a8ae8'); alertEl.classList.toggle('leave', !!bn.leave); } }
       F.sNow = s.s;
+      if (SPOT && F.cam === 'spot' && now - (F.spotT || 0) > 500){ F.spotT = now; const k = [...targetsAt(s.s).spot].sort().join('|'); if (k && k !== F.spotKey) spotFrame(true); }
       { const bh = bar.offsetHeight + 14; if (F.bh !== bh){ F.bh = bh; strip.style.bottom = bh + 'px'; } alertEl.style.bottom = (bh + (strip.hidden ? 0 : strip.offsetHeight + 8)) + 'px'; }
       if (now - F.miniT > 90){ F.miniT = now; drawMini(s); if (!strip.hidden) drawStrip(s); }
       if (!F.evT || now - F.evT > 150){ F.evT = now; window.dispatchEvent(new CustomEvent('ftr-fly', { detail: { on: true, s: s.s, altFt: s.altFt, leg: s.leg } })); }
@@ -837,11 +869,14 @@
       el.addEventListener('pointerup', e => { if (!t0 || !F.on) return; const moved = Math.hypot(e.clientX - t0.x, e.clientY - t0.y), dt = performance.now() - t0.t; t0 = null;
         if (moved < 8 && dt < 350){ if (!F.play && F.t >= path.T) F.t = 0; F.play = !F.play; sndInit(); syncBar(); } }); }
     my.keyA = (e, up) => { if (!F.on || (e.key !== 'a' && e.key !== 'A') || e.ctrlKey || e.metaKey || e.altKey) return; const t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      SPOT = !up; const sb = bar.querySelector('[data-spot]'); if (sb) sb.classList.toggle('on', SPOT); };
+      if (up || e.repeat) return; setSpot(!SPOT); };
     my.space = (e, up) => { if (!F.on || !panel.hidden || e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey) return false;
       const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'range')) return false;
       e.preventDefault(); if (up || e.repeat) return true;
       if (!F.play && F.t >= path.T) F.t = 0; F.play = !F.play; sndInit(); syncBar(); return true; };
+    // v0.53 (Wayne): drag the aircraft along the page's vertical profile; playback holds while dragging, then carries on
+    my.seek = (sv, dragging) => { if (!F.on) return; let lo = 0, hi = Sm.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].s <= sv) lo = m; else hi = m; }
+      F.t = Sm[lo].t; F.drag = !!dragging; F.snap = true; };
     my.flyPanel = openPanel; my.flyEnd = flyEnd;
     if (my.wantFly){ my.wantFly = false; openPanel(); }
 
@@ -849,7 +884,7 @@
     const loop = (now) => { if (!my.alive) return;
       if (F.on) flyStep(now || performance.now());
       else { controls.update(); const g = Y(hAt(camera.position.x, camera.position.z)) + 30; if (camera.position.y < g) camera.position.y = g; }
-      labels.forEach(L => { L.s.visible = camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1); });
+      labels.forEach(L => { L.s.visible = camera.position.distanceTo(L.s.position) < L.far * (F.on && F.cam !== 'spot' ? .35 : 1); });
       if (obsPosts.length && !(++obsTick % 6)) obsPosts.forEach(m => { const d = camera.position.distanceTo(m.position), w = Math.max(3, Math.min(120, d * .004)); m.scale.x = m.scale.z = w; });
       if (F.on && !(obsTick % 9)) fadeAirspace(true);
       if (F.on) applyAirspace(now || performance.now(), F.sNow);
@@ -863,5 +898,6 @@
 
   function close(keepBig){ if (!keepBig && big3 && S) setBig3(S.box, false); if (!S) return; S.alive = false; try { S.dispose && S.dispose(); } catch(e){} S.box.innerHTML = ''; S = null; }
   function flyPanel(){ if (S && S.flyPanel) S.flyPanel(); else if (S) S.wantFly = true; }
-  window.Route3D = { open, close, flyPanel };
+  function seek(sv, dragging){ if (S && S.seek) S.seek(sv, dragging); }
+  window.Route3D = { open, close, flyPanel, seek };
 })();
