@@ -232,8 +232,10 @@
     // OpenStreetMap building outlines within 1.5 NM of the departure runway and the arrival threshold, one Overpass query per airport
     // (kept for this session). Height: the mapped height, else floors × 3.2 m + 1 m, else 6 m. A picture aid only: the FAA obstacles
     // stay the source for clearance.
+    // v0.56: OFF for now. overpass-api.de answered "Your queries are permanently banned"; no other source is wired in yet (see README)
+    const BUILDINGS_ON = false;
     const BLD = new Map();
-    (async () => {
+    if (BUILDINGS_ON) (async () => {
       const spots = [Sm[0], Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]];
       for (const c of spots){ if (!my.alive || !c) return;
         const dLat = 1.5 / 60, dLon = dLat / Math.cos(c.lat * Math.PI / 180), key = c.lat.toFixed(3) + ',' + c.lon.toFixed(3);

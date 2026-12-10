@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v0.56 (10-Dec-2026, Wayne): runway centerline, edge stripes, threshold bars and piano keys; smaller Spotlight airspace label; the Spotlight marker is a 3-D yellow aircraft silhouette (level, turning and banking with the aircraft, constant size on screen); stylized 3-D buildings from OpenStreetMap within 1.5 NM of both airports. -->
+<!-- v0.56 (10-Dec-2026, Wayne): runway centerline, edge stripes, threshold bars and piano keys; smaller Spotlight airspace label; the Spotlight marker is a 3-D yellow aircraft silhouette (level, turning and banking with the aircraft, constant size on screen); stylized 3-D buildings from OpenStreetMap written but switched off (overpass-api.de refused the queries as banned). -->
 <!-- v0.55 (10-Dec-2026, Wayne): NM along the route under the full profile; tap an airspace layer on the profile to Spotlight it in 3-D; Fly scrolls (and if needed shortens the 3-D view) so the 3-D view and the full profile fit the window; while Spotlight is on, the aircraft is a fixed-size yellow icon with a drop line to the ground and its altitude; zoom-15 imagery (~4 m/pixel) around the departure and arrival airports. -->
 <!-- v0.54 (10-Dec-2026, Wayne): the departure and arrival airports' own airspace does not pulse, banner or slow playback during the takeoff and landing; Spotlight pauses (resumes when turned off if it was playing), shows only the spotlighted airspace's label, and targets the one sector (Class B shelf) you are in or about to enter; Spotlight, Profile and Exit stay together on the bar. -->
 <!-- v0.53 (10-Dec-2026, Wayne): Spotlight is a toggle (button or A): it zooms out to frame the airspace you are in or nearing, lets you rotate and zoom, follows to the next airspace, and returns to your view when turned off; airspace pulses amber where the path comes close and red where it is inside or about to enter; drag the aircraft along the vertical profile while flying; playback starts on Auto every flight and the speed is not saved. -->
@@ -126,7 +126,7 @@
   .map3d[hidden]{ display:none; }
   .map3d canvas{ display:block; width:100%; height:100%; }
   /* v1.40: 3-D view expanded to fill the window (same idea as the 2-D map's v0.59 expand) */
-  .map3d.big{ position:fixed; inset:0; width:100vw; height:100vh; height:100dvh; min-height:0; z-index:3000; border-radius:0; border:0; }
+  .map3d.big{ position:fixed; inset:0; width:100vw; height:100vh !important; height:100dvh !important; min-height:0 !important; z-index:3000; border-radius:0; border:0; }   /* v0.56: !important beats the fit-while-flying height */
   .v3-big{ position:absolute; left:10px; top:92px; width:40px; height:40px; display:grid; place-items:center; padding:0; border-radius:8px; border:1px solid #3a4454; background:rgba(16,20,26,.78); color:#33d1ff; cursor:pointer; z-index:3; }
   .v3-big[aria-pressed=true]{ border-color:#33d1ff; }
   .v3-flybtn{ display:none; position:absolute; left:58px; top:92px; height:40px; padding:0 12px; border-radius:8px; border:1px solid #d4a017; background:rgba(16,20,26,.82); color:#ffb000; font:600 13px 'IBM Plex Sans', sans-serif; cursor:pointer; z-index:3; }
@@ -307,7 +307,7 @@
     </section>
   </div>
 
-  <p class="fine">Data: route fixes, runways, Class B / C / D airspace and the Prohibited and Restricted areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. 3-D buildings near the airports: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL), via the Overpass API; heights stylized where not mapped. Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited and Restricted areas blue hatched.</p>
+  <p class="fine">Data: route fixes, runways, Class B / C / D airspace and the Prohibited and Restricted areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited and Restricted areas blue hatched.</p>
 </div>
 
 <script>
