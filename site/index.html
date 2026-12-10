@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.64 (10-Dec-2026, Wayne, iPhone): phone landscape — readout and inset map a third smaller; phone portrait — 3-D view 85% of the screen while flying, readout with the inset map beside it, speed and view as single tap-to-change buttons; tap the readout to hide / show the inset map; the vertical-profile notes fold away (closed by default on phones); the in-flight profile strip is off by default on phones. -->
 <!-- v0.63 (10-Dec-2026, Wayne): Highlights also trims the middle of long stretches inside airspace (keeps each layer's entry and exit); Download video closes the message; video overlays drawn like the screen (rounded, see-through slate, their colours). -->
 <!-- v0.62 (10-Dec-2026, Wayne): videos — With overlays is the default (situational awareness); thinner active-leg line; 8 Mbps; starts late in the takeoff roll, cuts at ~100 ft AGL, shows the last 0.3 NM and ends early in the rollout; Highlights also cuts every stretch with nothing near or inside airspace. -->
 <!-- v0.61 (10-Dec-2026, Wayne): Auto-Spot (Spotlight by itself when nearing, close to or inside airspace; off 1 NM after; no pause; your own toggle wins); Record a video in the Fly panel: Highlights or Full flight, 16:9 or 9:16 Shorts, Clean map or With overlays; automatic camera; takeoff and landing trimmed with fades; MP4 where the browser can, else WebM. -->
@@ -174,6 +175,22 @@
   .v3-fbar{ position:absolute; left:8px; right:8px; bottom:8px; z-index:3; display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; padding:6px; border-radius:10px; background:rgba(10,12,16,.6); }
   .v3-fbar .v3-grp{ gap:4px; }
   .v3-fbar .v3-end{ flex-wrap:nowrap; }
+  /* v0.64 (Wayne, iPhone) */
+  .profnote{ margin:0 0 6px; } .profnote summary{ cursor:pointer; font-size:12px; color:#7fd6ee; } .profnote .sub{ margin-top:4px; }
+  .v3-fbar .cyc{ display:none; }
+  .v3-fhud{ pointer-events:auto; cursor:pointer; }
+  .v3-fhud .v3-mini[hidden]{ display:none; }
+  @media (pointer:coarse) and (max-height:520px){   /* phone, landscape: readout and inset map a third smaller */
+    .v3-fhud{ font-size:9.5px; line-height:1.4; padding:4px 7px; top:40px; }
+  }
+  @media (pointer:coarse) and (max-width:560px){   /* phone, portrait */
+    .map3d.flying:not(.big){ height:85vh !important; height:85svh !important; }
+    .v3-fhud{ left:58px; right:8px; top:40px; max-width:none; display:flex; gap:6px; align-items:flex-start; justify-content:space-between; font-size:9.5px; line-height:1.4; padding:4px 6px; }
+    .v3-fhud .v3-fh-t{ flex:1; min-width:0; }
+    .v3-fhud .v3-mini{ flex:none; margin:0; }
+    .v3-fbar .v3-grp.rates, .v3-fbar .v3-grp.cams{ display:none; }
+    .v3-fbar .cyc{ display:inline-flex; align-items:center; }
+  }
   /* v0.61: video recording message */
   .v3-recmsg{ position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:6; padding:14px 16px; border-radius:10px; background:rgba(22,28,36,.97); border:1px solid var(--bezel-hi); color:#fff; font:500 14px/1.5 'IBM Plex Sans', sans-serif; display:flex; gap:10px; align-items:center; flex-wrap:wrap; max-width:calc(100% - 40px); }
   .v3-recmsg[hidden]{ display:none; }
@@ -265,7 +282,7 @@
 <div class="rig">
   <div class="title-row">
     <h1>Fly the Route — Airspace in 3-D</h1>
-    <span class="ver mono">v0.63 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.64 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -300,7 +317,7 @@
 
         <div class="prof-wrap">
           <h3>Vertical profile</h3>
-          <p class="sub" id="profSub"></p>
+          <details class="profnote" id="profNote"><summary>About this profile</summary><p class="sub" id="profSub"></p></details>
           <canvas id="prof" style="touch-action:pan-y"></canvas>
           <div class="tip" id="tip" hidden></div>
         </div>
@@ -593,6 +610,7 @@
   cv.addEventListener('pointercancel', dragEnd);
   cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse'){ tip.hidden = true; if (G) drawProfile(); } });
   window.addEventListener('resize', () => { if (G && !$('step2').hidden) drawProfile(); });
+  try { if (!matchMedia('(pointer:coarse)').matches) $('profNote').open = true; } catch (e){}   // v0.64: closed by default on phones
   let FLY = null;
   window.addEventListener('ftr-fly', e => { FLY = e.detail; if (G && !$('step2').hidden && tip.hidden) drawProfile(); });
 
@@ -625,6 +643,7 @@
   // the 3-D view is made shorter while flying (back to its size on Exit). Not when the 3-D view fills the window.
   function fitFly(){
     const m = $('map3d'); if (m.classList.contains('big')) return;
+    if (matchMedia('(pointer:coarse) and (max-width:560px)').matches){ requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, m.getBoundingClientRect().top + window.scrollY - 8), behavior: 'smooth' })); return; }   // v0.64: phone portrait
     requestAnimationFrame(() => { const top = m.getBoundingClientRect().top + window.scrollY, bot = cv.getBoundingClientRect().bottom + window.scrollY;
       const room = window.innerHeight - 16, need = bot - top;
       if (need > room){ const cur = m.getBoundingClientRect().height, nh = Math.max(420, Math.round(cur - (need - room))); if (nh < cur){ m.style.height = nh + 'px'; m.style.minHeight = '0'; window.dispatchEvent(new Event('resize')); } }

@@ -19,6 +19,9 @@
   // ForeFlight's route colours (Wayne, v0.2): flown legs amber/yellow, the active leg magenta, legs ahead cyan
   const RTE_CSS = { flown: '#ffc72c', active: '#ff2bd6', ahead: '#29c5f6' };
   let S = null;
+  // v0.64 (Wayne, iPhone): phone = touch screen with a short side under 520 px; portrait = narrow window
+  const PHONE = (() => { try { return matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 520; } catch (e){ return false; } })();
+  const PORTRAIT = () => PHONE && window.innerWidth < 560;
 
   const loadScript = src => new Promise((ok, bad) => { if ([...document.scripts].some(s => s.src === src)) return ok();
     const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('could not load ' + src)); document.head.appendChild(s); });
@@ -627,6 +630,9 @@
     const fhud = document.createElement('div'); fhud.className = 'v3-fhud'; fhud.hidden = true; box.appendChild(fhud);
     fhud.innerHTML = '<div class="v3-fh-t"></div><canvas class="v3-mini" width="10" height="10"></canvas>';
     const fhudT = fhud.querySelector('.v3-fh-t'), mini = fhud.querySelector('.v3-mini');
+    // v0.64: tap the readout to hide / show the inset map (remembered)
+    try { mini.hidden = localStorage.getItem('ftrMini') === 'off'; } catch (e){}
+    fhud.addEventListener('click', e => { e.stopPropagation(); mini.hidden = !mini.hidden; try { localStorage.setItem('ftrMini', mini.hidden ? 'off' : 'on'); } catch (e2){} });
     const alertEl = document.createElement('div'); alertEl.className = 'v3-alert'; alertEl.hidden = true; box.appendChild(alertEl);
     const spotTag = document.createElement('div'); spotTag.className = 'v3-spot'; spotTag.hidden = true; box.appendChild(spotTag);
     const strip = document.createElement('canvas'); strip.className = 'v3-prof'; strip.hidden = true; box.appendChild(strip);
@@ -661,7 +667,7 @@
       acMark.style.transform = `translate(${(sx + 22).toFixed(1)}px, ${(sy - 10).toFixed(1)}px)`;
       const t = fmt(r10(st.altFt)) + "'"; if (acAlt.textContent !== t) acAlt.textContent = t;
     }
-    let stripOn = (() => { try { return localStorage.getItem('ftrStrip') !== 'off'; } catch (e){ return true; } })();
+    let stripOn = (() => { try { const v = localStorage.getItem('ftrStrip'); return v ? v !== 'off' : !PHONE; } catch (e){ return !PHONE; } })();   // v0.64: off by default on phones
     const fmtT = s => { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), q = Math.floor(s % 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(q).padStart(2, '0'); };
     const PH = { takeoff: 'takeoff', climb: 'climb', cruise: 'cruise', descent: 'descent', final: 'final', landing: 'landing' };
     const RATES = [0, 1, 4, 16, 64], rateTxt = r => r ? r + '×' : 'Auto';
@@ -777,8 +783,9 @@
     function barHtml(){
       const b = (k, v, t) => `<button type="button" data-${k}="${v}" aria-pressed="false">${t}</button>`;
       return `<button type="button" class="pp" data-pp="1">❚❚</button><span class="v3-ft"></span><input type="range" min="0" max="1000" value="0" aria-label="Position along the route">
-        <div class="v3-grp">${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
-        <div class="v3-grp">${b('cam', 'chase', 'Chase')}${b('cam', 'orbit', 'Orbit')}${b('cam', 'pilot', 'Pilot')}</div>
+        <div class="v3-grp rates">${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
+        <div class="v3-grp cams">${b('cam', 'chase', 'Chase')}${b('cam', 'orbit', 'Orbit')}${b('cam', 'pilot', 'Pilot')}</div>
+        <button type="button" class="cyc" data-ratecyc="1" title="Playback speed (tap to change)"></button><button type="button" class="cyc" data-camcyc="1" title="View (tap to change)"></button>
         <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><span class="v3-grp v3-end"><button type="button" data-autospot="1" aria-pressed="${FP.autoSpot}" title="Turn Spotlight on by itself when nearing, passing close to or inside airspace">Auto-Spot</button><button type="button" class="spotb" data-spot="1" title="Spotlight the airspace you're in or nearing, zoomed out so you can rotate around it (or press A)" aria-pressed="false">Spotlight</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-end="1">Exit</button></span>`;
     }
     function syncBar(){
@@ -787,12 +794,16 @@
       const r = bar.querySelector('input[type=range]'); if (!F.drag) r.value = Math.round(F.t / path.T * 1000);
       bar.querySelectorAll('[data-rate]').forEach(q => q.setAttribute('aria-pressed', String(+q.dataset.rate === FP.rate)));
       bar.querySelectorAll('[data-cam]').forEach(q => q.setAttribute('aria-pressed', String(q.dataset.cam === F.cam)));
+      { const rc = bar.querySelector('[data-ratecyc]'), cc = bar.querySelector('[data-camcyc]'), CN = { chase: 'Chase', orbit: 'Orbit', pilot: 'Pilot', spot: 'Spotlight', dir: 'Auto camera' };
+        const rt = 'Speed: ' + rateTxt(FP.rate), ct = 'View: ' + (CN[F.cam] || F.cam); if (rc && rc.textContent !== rt) rc.textContent = rt; if (cc && cc.textContent !== ct) cc.textContent = ct; }
       // redraw the speaker icon only when it changes: replacing it every frame swallowed clicks on the icon (the mute bug)
       const sb = bar.querySelector('[data-snd]'); if (sb && sb.dataset.on !== String(SND.on)){ sb.dataset.on = String(SND.on); sb.innerHTML = SPK(SND.on); sb.setAttribute('aria-pressed', String(SND.on)); }
     }
     bar.addEventListener('click', e => { const q = e.target.closest('button'); if (!q) return; e.stopPropagation();
       if (q.dataset.pp){ if (!F.play && F.t >= path.T) F.t = 0; F.play = !F.play; sndInit(); }
       else if (q.dataset.rate){ FP.rate = +q.dataset.rate; saveFP(); }
+      else if (q.dataset.ratecyc){ FP.rate = RATES[(RATES.indexOf(FP.rate) + 1) % RATES.length]; }
+      else if (q.dataset.camcyc){ const C = ['chase', 'orbit', 'pilot']; setCam(C[(C.indexOf(F.cam) + 1) % C.length]); }
       else if (q.dataset.cam) setCam(q.dataset.cam);
       else if (q.dataset.snd){ SND.on = !SND.on; try { localStorage.setItem('ftrFlySnd', SND.on ? 'on' : 'off'); } catch (e2){} sndInit(); }
       else if (q.dataset.end){ flyEnd(); return; }
@@ -946,7 +957,7 @@
           return { text: t.textContent, bold: b ? b.textContent : '', col: sp ? sp.style.color : t.querySelector('.mut') ? '#9aa3b1' : '#fff' }; }).filter(l => l.text.trim());
         cx.font = `600 ${22 * k}px "IBM Plex Mono", monospace`;
         const bw = Math.max(320 * k, ...L.map(l => cx.measureText(l.text).width)) + 2 * pad * .7, lh = 31 * k, bx = RW - pad - bw, by = 40 * k + pad;
-        const mh = mini.width ? (bw - 16 * k) * mini.height / mini.width : 0, bh = L.length * lh + 18 * k + (mh ? mh + 12 * k : 0);
+        const mh = mini.width && !mini.hidden ? (bw - 16 * k) * mini.height / mini.width : 0, bh = L.length * lh + 18 * k + (mh ? mh + 12 * k : 0);
         rr(bx, by, bw, bh, 14 * k); cx.fillStyle = 'rgba(10,12,16,.72)'; cx.fill();
         L.forEach((l, i) => { const y = by + 9 * k + lh * (i + .5); let x = bx + pad * .7;
           if (l.bold && l.text.startsWith(l.bold)){ cx.fillStyle = bCol; cx.fillText(l.bold, x, y); x += cx.measureText(l.bold).width; cx.fillStyle = '#fff'; cx.fillText(l.text.slice(l.bold.length), x, y); }
@@ -1120,9 +1131,12 @@
     }
 
     // north-up inset map, 10 NM around the aircraft: airspace in chart colours, the route dashed, the track flown solid
-    function drawMini(s){
-      const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(150, fhudT.offsetWidth), h = Math.round(Math.min(w, box.clientHeight * .32));
-      if (mini.width !== w * dpr || mini.height !== h * dpr){ mini.width = w * dpr; mini.height = h * dpr; mini.style.height = h + 'px'; }
+    function drawMini(s){   // (v0.64: hidden on a tap of the readout)
+      if (mini.hidden) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1), port = PORTRAIT();
+      const w = port ? Math.round(Math.min(130, box.clientWidth * .3)) : PHONE ? Math.max(100, fhudT.offsetWidth) : Math.max(150, fhudT.offsetWidth);
+      const h = port ? w : Math.round(Math.min(w, box.clientHeight * (PHONE ? .21 : .32)));   // v0.64: a third smaller on phones
+      if (mini.width !== w * dpr || mini.height !== h * dpr){ mini.width = w * dpr; mini.height = h * dpr; mini.style.height = h + 'px'; mini.style.width = port ? w + 'px' : ''; }
       const c = mini.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
       const half = 10 * NM, k = Math.min(w, h) / 2 / half, X = x => w / 2 + (x - s.x) * k, Z = z => h / 2 + (z - s.z) * k;
       asXZ.forEach(A => { const col = CSS[A.kind] || '#4a8ae8';
