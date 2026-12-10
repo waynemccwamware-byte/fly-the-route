@@ -556,7 +556,8 @@
       const r = bar.querySelector('input[type=range]'); if (!F.drag) r.value = Math.round(F.t / path.T * 1000);
       bar.querySelectorAll('[data-rate]').forEach(q => q.setAttribute('aria-pressed', String(+q.dataset.rate === FP.rate)));
       bar.querySelectorAll('[data-cam]').forEach(q => q.setAttribute('aria-pressed', String(q.dataset.cam === F.cam)));
-      const sb = bar.querySelector('[data-snd]'); if (sb){ sb.innerHTML = SPK(SND.on); sb.setAttribute('aria-pressed', String(SND.on)); }
+      // redraw the speaker icon only when it changes: replacing it every frame swallowed clicks on the icon (the mute bug)
+      const sb = bar.querySelector('[data-snd]'); if (sb && sb.dataset.on !== String(SND.on)){ sb.dataset.on = String(SND.on); sb.innerHTML = SPK(SND.on); sb.setAttribute('aria-pressed', String(SND.on)); }
     }
     bar.addEventListener('click', e => { const q = e.target.closest('button'); if (!q) return; e.stopPropagation();
       if (q.dataset.pp){ if (!F.play && F.t >= path.T) F.t = 0; F.play = !F.play; sndInit(); }
