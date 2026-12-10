@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.69 (10-Dec-2026, Wayne): sample route departs KSBA 15L (most common); Load sample route sits beside Show route. -->
 <!-- v0.68 (10-Dec-2026, Wayne): inset map auto-highlight (airspace more than 500 ft above or below the aircraft dimmed, as ForeFlight does); Load sample route button (the sample is also what a first visit opens with). -->
 <!-- v0.67 (10-Dec-2026, Wayne): renamed "Fly the Route — thru 3D Airspace"; joins the GeezerGeek Pilot apps: ‹ All Apps › nav, shared footer v1.19 (master in the Control Panel repo), silent Tally open counter wamware/fly-the-route; on the Control Panel v1.49 in Time, Route & Fuel Planning. -->
 <!-- v0.66 (10-Dec-2026, Wayne): buildings in two rings — every building within 1.5 NM (up to 60,000), plus large ones (≥ 1,000 m² or ≥ 15 m) out to 5 NM. -->
@@ -486,7 +487,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.68 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.69 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -504,8 +505,10 @@
           <label>Groundspeed (kt)<input id="gs" class="fld num" inputmode="numeric" value="120"></label>
           <label>Departure runway<select id="depRwy" class="fld rw"><option value="">Auto</option></select></label>
           <label>Arrival runway<select id="arrRwy" class="fld rw"><option value="">Auto</option></select></label>
+          <span class="gobtns" style="display:inline-flex;gap:8px;align-items:flex-end;align-self:flex-end;flex-wrap:nowrap">
           <button class="btn primary" id="go" type="button">Show route</button>
           <button class="btn" id="sample" type="button" title="Put the sample route and settings back and show it">Load sample route</button>
+          </span>
         </div>
         <div class="wps" id="wps"></div>
         <div class="status" id="status"></div>
@@ -574,6 +577,8 @@
   // v0.4 (Wayne): runway pull-downs — Auto, then every runway end with its length; filled as soon as the departure and arrival
   // airports are typed; each airport's last pick remembered on this device (a new airport starts on Auto)
   let RWP = {}; try { RWP = JSON.parse(localStorage.getItem('ftrRwyPick') || '{}'); } catch (e){}
+  // v0.69 (Wayne): the sample departs KSBA runway 15L, the one most used; a first visit (nothing saved yet) starts with it
+  try { if (!localStorage.getItem('ftrPlan') && !('KSBA' in RWP)) RWP.KSBA = '15L'; } catch (e){ RWP.KSBA = '15L'; }
   const RWL = { depRwy: null, arrRwy: null };   // { id (airport), es (ends) }
   function fillRw(k, apId, es, autoId){
     const el = $(k), pick = RWP[apId] || '';
@@ -598,13 +603,13 @@
   $('clr').hidden = !$('route').value;
   $('route').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
   $('go').addEventListener('click', load);
-  // v0.68 (Wayne): the sample route (also what a first visit opens with), back at a tap; runways go back to Auto
+  // v0.68 (Wayne): the sample route (also what a first visit opens with), back at a tap; departure runway 15L, arrival Auto
   const SAMPLE = { route: 'KSBA HENER/F055 VNY SMO SLI KSNA', initFt: '3500', climb: '500', desc: '500', gs: '120' };
   $('sample').addEventListener('click', () => {
     const cur = $('route').value.trim().toUpperCase().replace(/\s+/g, ' ');
     if (cur && cur !== SAMPLE.route && !confirm('Replace your route with the sample route?')) return;
     KEYS.forEach(k => { $(k).value = SAMPLE[k]; }); save(); $('clr').hidden = false;
-    ['KSBA', 'KSNA'].forEach(id => { delete RWP[id]; }); try { localStorage.setItem('ftrRwyPick', JSON.stringify(RWP)); } catch (e){}
+    delete RWP.KSNA; RWP.KSBA = '15L'; try { localStorage.setItem('ftrRwyPick', JSON.stringify(RWP)); } catch (e){}
     ['depRwy', 'arrRwy'].forEach(k => { $(k).value = ''; RWL[k] = null; });
     lookRunways(); load(); });
 
