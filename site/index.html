@@ -652,7 +652,7 @@
         : `<span title="${esc(w.name || '')}"><b>${esc(w.id)}</b> ${w.kind === 'apt' ? 'airport' : w.kind === 'nav' ? esc((w.cls || 'navaid').replace(/^[A-Z]-/, '')) : 'fix'}${w.awy ? ' · ' + esc(w.awy) : ''}${w.altFt ? ' → ' + fmt(w.altFt) + "'" : ''}</span>`).join('');
       if (wps.some(w => w.bad)){ status('Some of the route wasn\'t found in the FAA data (see above). US airports, navaids and fixes, the Canadian and Mexican ones the FAA lists near the border, and Canadian airports and navaids from openAIP.', 'warn'); return; }
       if (wps[0].kind !== 'apt' || wps[wps.length - 1].kind !== 'apt'){ status('The route has to start and end at an airport.', 'warn'); return; }
-      status('Loading runways, airspace and terrain…');
+      status('Loading runways, airspace and terrain…'); $('intl').hidden = true;
       const dep = wps[0], arr = wps[wps.length - 1];
       // the box around the route, plus 12 NM
       let s = 90, n = -90, w = 180, e = -180; wps.forEach(q => { s = Math.min(s, q.p[0]); n = Math.max(n, q.p[0]); w = Math.min(w, q.p[1]); e = Math.max(e, q.p[1]); });

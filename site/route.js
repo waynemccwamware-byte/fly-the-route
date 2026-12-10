@@ -240,7 +240,7 @@
       const th = .5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(th), uz = Math.sin(th);
       let lo = 1e9, hi = -1e9, wl = 1e9, wh = -1e9; ring.forEach(q => { const t = (q[0] - mx) * ux + (q[1] - mz) * uz, n = -(q[0] - mx) * uz + (q[1] - mz) * ux; lo = Math.min(lo, t); hi = Math.max(hi, t); wl = Math.min(wl, n); wh = Math.max(wh, n); });
       const A = P.toLL(mx + ux * lo, mz + uz * lo), B = P.toLL(mx + ux * hi, mz + uz * hi);
-      const des = String(f.properties.DESIGNATOR || '').trim(), parts = des.split('/');
+      const des = String(f.properties.DESIGNATOR || '').trim(), parts = des.split(/[\/-]/);   // v0.78: the FAA writes Canadian and Mexican runways 09-27
       if (parts.length !== 2 || /^H/i.test(des)) return;   // helipads and odd shapes left out
       // which designator belongs to which end: the end you take off from toward the other has a heading near its number × 10 (± variation)
       const hAB = brg(A, B), n0 = parseInt(parts[0], 10) * 10;
