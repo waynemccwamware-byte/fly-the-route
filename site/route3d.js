@@ -928,7 +928,7 @@
       bar.querySelectorAll('[data-rate]').forEach(q => q.setAttribute('aria-pressed', String(+q.dataset.rate === FP.rate)));
       bar.querySelectorAll('[data-cam]').forEach(q => q.setAttribute('aria-pressed', String(q.dataset.cam === F.cam)));
       { const rc = bar.querySelector('[data-ratecyc]'), cc = bar.querySelector('[data-camcyc]'), CN = { chase: 'Chase', orbit: 'Orbit', pilot: 'Pilot', spot: 'Spotlight', dir: 'Auto camera' };
-        const sq = PORTRAIT() /* v0.93: short labels on a phone in portrait */, rt = (sq ? '' : 'Speed: ') + rateTxt(FP.rate), ct = (sq ? '' : 'View: ') + (CN[F.cam] || F.cam); if (rc && rc.textContent !== rt) rc.textContent = rt; if (cc && cc.textContent !== ct) cc.textContent = ct; }
+        const sq = PORTRAIT() /* v0.93: short labels on a phone in portrait */, rt = (sq ? '' : 'Speed: ') + rateTxt(FP.rate), ct = (sq ? '' : 'View: ') + (CN[F.cam === 'spot' ? (F.spotV || 'chase') : F.cam] || F.cam);   /* v0.99: while Spotlight is on, the view button shows the view it goes back to (it had read "Spotlight", a second Spotlight button) */ if (rc && rc.textContent !== rt) rc.textContent = rt; if (cc && cc.textContent !== ct) cc.textContent = ct; }
       // redraw the speaker icon only when it changes: replacing it every frame swallowed clicks on the icon (the mute bug)
       const sb = bar.querySelector('[data-snd]'); if (sb && sb.dataset.on !== String(SND.on)){ sb.dataset.on = String(SND.on); sb.innerHTML = SPK(SND.on); sb.setAttribute('aria-pressed', String(SND.on)); }
     }
@@ -936,7 +936,7 @@
       if (q.dataset.pp){ if (!F.play && F.t >= path.T) F.t = 0; F.play = !F.play; sndInit(); }
       else if (q.dataset.rate){ FP.rate = +q.dataset.rate; saveFP(); }
       else if (q.dataset.ratecyc){ FP.rate = RATES[(RATES.indexOf(FP.rate) + 1) % RATES.length]; }
-      else if (q.dataset.camcyc){ const C = ['chase', 'orbit', 'pilot']; setCam(C[(C.indexOf(F.cam) + 1) % C.length]); }
+      else if (q.dataset.camcyc){ const C = ['chase', 'orbit', 'pilot'], cur = F.cam === 'spot' ? (F.spotV || 'chase') : F.cam; setCam(F.cam === 'spot' ? cur : C[(C.indexOf(cur) + 1) % C.length]); }   // v0.99: in Spotlight, the first tap leaves it for that view
       else if (q.dataset.cam) setCam(q.dataset.cam);
       else if (q.dataset.snd){ SND.on = !SND.on; try { localStorage.setItem('ftrFlySnd', SND.on ? 'on' : 'off'); } catch (e2){} sndInit(); }
       else if (q.dataset.end){ flyEnd(); return; }
@@ -1126,7 +1126,7 @@
       ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml(); paintSlider();
       strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn);
       F.spotAuto = false; F.spotManual = false;
-      box.classList.add('flying'); setCam(F.cam === 'dir' ? 'chase' : F.cam || 'chase'); syncBar(); F.last = performance.now(); window.dispatchEvent(new Event('resize'));
+      box.classList.add('flying'); setCam(F.cam === 'dir' || F.cam === 'spot' ? (F.spotV || 'chase') : F.cam || 'chase'); syncBar();   // v0.99 (Wayne): a flight started after a profile pick (Spotlight) starts in Chase, not Spotlight F.last = performance.now(); window.dispatchEvent(new Event('resize'));
       if (FP.rec === 'on') recStart();
     }
     function flyEnd(){
