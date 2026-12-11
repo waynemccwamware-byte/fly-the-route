@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.98 (11-Dec-2026, Wayne): Reverse button (two circular arrows) between Route and Arrival: swaps the airports and runways, reverses the en-route items, and keeps each leg's altitude. -->
 <!-- v0.97 (11-Dec-2026, Wayne): fix/radial/distance waypoints, SMO/120/15 or ForeFlight's SMO120015 (magnetic radial, NM; /F085 after it too), the radial made true with WMM-2025 at the fix, as ForeFlight places it. -->
 <!-- v0.96 (11-Dec-2026, Wayne): 3-D terrain reaches twice as far: an outer ring of coarse terrain and imagery around the route's box, loaded after the view opens. -->
 <!-- v0.95 (11-Dec-2026, Wayne): airspace of two airports under one FAA name (Point Mugu's Class D is "OXNARD CLASS D" too) is labelled with each airport's code, and only the departure / arrival airport's own airspace is exempt from pulses and Spotlight (KOXR SMO: Point Mugu's D had been treated as Oxnard's and wasn't spotlighted). -->
@@ -311,7 +312,11 @@
   .row select.fld.rw{ width:150px; font:500 14px 'IBM Plex Mono', monospace; padding:8px 8px; }
   .rbox{ position:relative; } .rbox .fld{ padding-right:40px; }
   /* v0.84: Departure / Route / Arrival */
-  .rt3{ display:grid; grid-template-columns:minmax(150px,1fr) minmax(220px,2.4fr) minmax(150px,1fr); gap:6px 14px; align-items:start; }
+  .rt3{ display:grid; grid-template-columns:minmax(150px,1fr) minmax(220px,2.4fr) auto minmax(150px,1fr); gap:6px 14px; align-items:start; }
+  /* v0.98 (Wayne): Reverse the route, between Route and Arrival */
+  .rev{ margin-top:20px; width:40px; height:40px; border-radius:50%; border:1px solid var(--bezel-hi); background:var(--bg-deep, #10141a); color:#7fd6ee; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0; }
+  .rev:hover{ border-color:#7fd6ee; }
+  .rev svg{ width:20px; height:20px; }
   .rt3 .lbl{ display:block; font-size:12px; color:var(--text-muted); margin-bottom:3px; }
   .rt3 .fld{ width:100%; }
   .acbox{ position:relative; } .acbox .fld{ padding-right:40px; }
@@ -326,7 +331,7 @@
   .aci.on, .aci:hover{ background:rgba(245,166,35,.12); }
   .ach{ padding:7px 12px 3px; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--text-muted); border-top:1px solid var(--bezel); }
   .ach:first-child{ border-top:0; }
-  @media (max-width:700px){ .rt3{ grid-template-columns:1fr; } .apf.right .acl{ left:0; right:auto; } }
+  @media (max-width:700px){ .rt3{ grid-template-columns:1fr; } .apf.right .acl{ left:0; right:auto; } .rev{ margin:0 0 -4px auto; width:36px; height:36px; } }
   .clr{ position:absolute; right:6px; top:50%; transform:translateY(-50%); width:30px; height:30px; border-radius:50%; border:1px solid var(--bezel-hi); background:var(--bg-panel); color:var(--text-muted); font-size:14px; line-height:1; cursor:pointer; }
   .clr:hover{ color:var(--amber); border-color:var(--amber); } .clr[hidden]{ display:none; }
   .obs-k{ display:inline-block; width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-bottom:9px solid #d23b2f; margin-right:5px; vertical-align:0; }
@@ -626,7 +631,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.97 · 11-Dec-2026</span>
+    <span class="ver mono">v0.98 · 11-Dec-2026</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
@@ -643,6 +648,7 @@
             <span class="apname" id="depN"></span></div>
           <div><label class="lbl" for="route">Route (en route)</label>
             <div class="rbox"><input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HENER/F055 VNY V186 PDZ · blank = direct" value="SMO VPLSR/F085"><button type="button" id="clr" class="clr" title="Clear the route" aria-label="Clear the route">✕</button></div></div>
+          <button type="button" id="rev" class="rev" title="Reverse the route: arrival becomes departure, the fixes in reverse order, each leg keeping its altitude" aria-label="Reverse the route"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.3-6.4L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.3 6.4L3 16"/><path d="M3 21v-5h5"/></svg></button>
           <div class="apf right"><label class="lbl" for="arr">Arrival airport</label>
             <div class="acbox"><input id="arr" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSNA, SNA or John Wayne" value="KAVX" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="arrL"><button type="button" id="arrX" class="clr" title="Clear the arrival airport" aria-label="Clear the arrival airport">✕</button><div class="acl" id="arrL" role="listbox" hidden></div></div>
             <span class="apname" id="arrN"></span></div>
@@ -831,6 +837,20 @@
     save(); await Promise.all([confirmCode('dep'), confirmCode('arr')]); lookRunways(); return true;
   }
   $('route').addEventListener('paste', () => setTimeout(() => splitRoute(true), 0));
+  // v0.98 (Wayne): Reverse: arrival ↔ departure, the en-route items in reverse order, each leg keeping the altitude it had
+  // (an altitude change "from fix X" moves to the fix where that leg now starts; the initial altitude becomes the last leg's)
+  $('rev').addEventListener('click', () => {
+    const T = RC.parseRoute($('route').value), init = +$('initFt').value || 0, seg = [init]; let cur = init;
+    T.forEach(t => { if (t.altFt) cur = t.altFt; seg.push(cur); });
+    const txt = t => t.bad ? t.bad : (t.label || t.id), alt = a => '/F' + String(Math.round(a / 100)).padStart(3, '0'), n = T.length, out = [];
+    let prev = seg[n];
+    for (let k = 0; k < n; k++){ const i = n - 1 - k, a = seg[i]; out.push(txt(T[i]) + (a !== prev && !/^[VTJQ]\d{1,4}$/.test(T[i].id) ? alt(a) : '')); prev = a; }
+    const d = $('dep').value, a = $('arr').value; $('dep').value = a; $('arr').value = d; $('route').value = out.join(' '); $('initFt').value = String(seg[n]);
+    const t = AP.dep; AP.dep = AP.arr; AP.arr = t; showName('dep'); showName('arr');
+    const rd = $('depRwy').innerHTML, ra = $('arrRwy').innerHTML, vd = $('depRwy').value, va = $('arrRwy').value, ld = RWL.depRwy, la = RWL.arrRwy;
+    $('depRwy').innerHTML = ra; $('arrRwy').innerHTML = rd; $('depRwy').value = va; $('arrRwy').value = vd; RWL.depRwy = la; RWL.arrRwy = ld;
+    save(); showX(); if (G) load();
+  });
   // the runway end for a pull-down: its pick, or the default (Auto)
   function endFor(k, es, def){ const v = $(k).value, hit = v && es.find(e => e.id === v); return { e: hit || def }; }
   // v0.4: clear the route (the aircraft numbers stay)
