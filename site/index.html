@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.99 (11-Dec-2026, Wayne): Sample routes pull-down (KOXR KAVX SFRA; KFUL KWHP Coastal, runways 24 and 12); LA Special Flight Rules Area (14 CFR 93.93–93.97): a Class B stretch flown level at 3,500 southeast-bound / 4,500 northwest-bound within 0.5 NM of the SMO 132° radial is marked SFRA, no clearance; off the radial or at the wrong altitude it flashes red, clearance required; the line of route chips under the route dropped (only items not found still show); pick an airspace on the vertical profile, or a row in the lists, to select that one piece: bright outline on the profile (others dimmed), row highlighted in the lists with a "↓ in the list" hint, thicker outline on the 2-D map; tap again, tap empty profile or press Esc to clear. -->
 <!-- v0.98 (11-Dec-2026, Wayne): Reverse button (two circular arrows) between Route and Arrival: swaps the airports and runways, reverses the en-route items, and keeps each leg's altitude; the version line drops its date, as in the other apps. -->
 <!-- v0.97 (11-Dec-2026, Wayne): fix/radial/distance waypoints, SMO/120/15 or ForeFlight's SMO120015 (magnetic radial, NM; /F085 after it too), the radial made true with WMM-2025 at the fix, as ForeFlight places it. -->
 <!-- v0.96 (11-Dec-2026, Wayne): 3-D terrain reaches twice as far: an outer ring of coarse terrain and imagery around the route's box, loaded after the view opens. -->
@@ -115,6 +116,21 @@
   :root[lang^="es"] .es-beta{ display:block; }
   .purpose-line{ font-size:12.5px; color:var(--teal); margin:4px 4px 10px; line-height:1.5; }
   .purpose-label{ color:var(--text-primary); }
+  select.samp-sel{ -webkit-appearance:none; appearance:none; }   /* v0.99: sample-route pull-down, looks like the buttons beside it */
+  select.samp-sel option{ background:#10141a; color:var(--text-primary); }
+  table.asp tr.pickable{ cursor:pointer; }   /* v0.99: tap a row to select that airspace */
+  table.asp tr.pickable:hover td{ background:rgba(127,214,238,.05); }
+  table.asp tr.sel td{ background:rgba(127,214,238,.14); }
+  table.asp tr.sel td:first-child{ box-shadow:inset 3px 0 0 #7fd6ee; }
+  .sel-hint{ position:absolute; right:8px; bottom:44px; z-index:2; padding:3px 9px; border-radius:12px; border:1px solid #7fd6ee; background:rgba(16,20,26,.92); color:#7fd6ee; font:500 11.5px 'IBM Plex Sans', sans-serif; cursor:pointer; }
+  .sfra{ margin:0 0 10px; padding:8px 12px; border-radius:8px; font-size:12.5px; line-height:1.45; }   /* v0.99: LA SFRA */
+  .sfra.ok{ border:1px solid #2ec4a6; background:rgba(46,196,166,.10); color:var(--text-primary); }
+  .sfra.bad{ border:1px solid #ff3b30; background:rgba(255,59,48,.14); color:#ffd9d6; animation:sfraFlash 1s steps(2, start) infinite; }
+  .sfra-tag{ font-size:11.5px; font-weight:600; }
+  .sfra-tag.ok{ color:#2ec4a6; }
+  .sfra-tag.bad{ color:#ff3b30; animation:sfraFlash 1s steps(2, start) infinite; }
+  @keyframes sfraFlash{ 50%{ opacity:.35; } }
+  @media (prefers-reduced-motion:reduce){ .sfra.bad, .sfra-tag.bad{ animation:none; } }
   .samp-note{ color:var(--text-muted); font-size:12.5px; margin-left:4px; align-self:center; white-space:normal; }   /* v0.94 */
   .web-note{ margin:0 4px 12px; padding:8px 12px; border-radius:8px; background:var(--amber); color:#1a1200; font-size:12.5px; line-height:1.45; }   /* v0.88: inverted amber notice, as Mexican Airstrips v0.96 (Wayne) */
   .web-note b{ color:#1a1200; }
@@ -631,7 +647,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.98</span>
+    <span class="ver mono">v0.99</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
@@ -662,7 +678,7 @@
           <label>Arrival runway<select id="arrRwy" class="fld rw"><option value="">Auto</option></select></label>
           <span class="gobtns" style="display:inline-flex;gap:8px;align-items:flex-end;align-self:flex-end;flex-wrap:wrap">
           <button class="btn primary" id="go" type="button">Show route</button>
-          <button class="btn" id="sample" type="button" title="Put the sample route and settings back and show it">Load sample route</button><span class="samp-note">Note: our sample routes may contain intentional "gotchas".</span>
+          <select class="btn samp-sel" id="sample" title="Load one of our sample routes, with its settings, and show it" aria-label="Sample routes"><option value="" selected>Sample routes ▾</option><option value="0">KOXR KAVX SFRA</option><option value="1">KFUL KWHP Coastal</option></select><span class="samp-note">Note: our sample routes may contain intentional "gotchas".</span>
           </span>
         </div>
         <div class="wps" id="wps"></div>
@@ -684,6 +700,7 @@
           <details class="profnote" id="profNote"><summary>About this profile</summary><p class="sub" id="profSub"></p></details>
           <canvas id="prof" style="touch-action:pan-y"></canvas>
           <div class="tip" id="tip" hidden></div>
+          <button class="sel-hint" id="selHint" type="button" hidden>↓ in the list</button>
         </div>
 
         <div class="sec">
@@ -865,15 +882,21 @@
   $('go').addEventListener('click', load);
   // v0.68 (Wayne): the sample route (also what a first visit opens with), back at a tap; departure runway 15L, arrival Auto
   // v0.94 (Wayne): sample route Oxnard → Santa Monica VOR → VFR waypoint VPLSR, climbing to 8,500 → Catalina (runways on Auto)
-  const SAMPLE = { dep: 'KOXR', route: 'SMO VPLSR/F085', arr: 'KAVX', initFt: '3500', climb: '500', desc: '500', gs: '120' };
-  $('sample').addEventListener('click', () => {
+  // v0.99 (Wayne): a pull-down of named sample routes; each sets its own runways (rw; none listed = Auto)
+  const SAMPLES = [
+    { name: 'KOXR KAVX SFRA', dep: 'KOXR', route: 'SMO VPLSR/F085', arr: 'KAVX', initFt: '3500', climb: '500', desc: '500', gs: '120', rw: {} },
+    { name: 'KFUL KWHP Coastal', dep: 'KFUL', route: 'LAX/123/13 LAX LAX/323/10 CHATY', arr: 'KWHP', initFt: '6500', climb: '500', desc: '500', gs: '120', rw: { KFUL: '24', KWHP: '12' } },
+  ];
+  $('sample').addEventListener('change', () => {
+    const SAMPLE = SAMPLES[+$('sample').value]; $('sample').value = ''; if (!SAMPLE) return;
     const cur = fullRoute().toUpperCase().replace(/\s+/g, ' ');
-    if (cur && cur !== RTK.map(k => SAMPLE[k]).join(' ') && !confirm('Replace your route with the sample route?')) return;
+    if (cur && !SAMPLES.some(s => cur === RTK.map(k => s[k]).join(' ')) && !confirm(`Replace your route with the sample route "${SAMPLE.name}"?`)) return;
     KEYS.forEach(k => { $(k).value = SAMPLE[k]; }); save(); showX(); AP.dep = AP.arr = null; confirmCode('dep'); confirmCode('arr');
-    delete RWP.KOXR; delete RWP.KAVX; try { localStorage.setItem('ftrRwyPick', JSON.stringify(RWP)); } catch (e){}
+    [SAMPLE.dep, SAMPLE.arr].forEach(id => { if (SAMPLE.rw[id]) RWP[id] = SAMPLE.rw[id]; else delete RWP[id]; }); try { localStorage.setItem('ftrRwyPick', JSON.stringify(RWP)); } catch (e){}
     ['depRwy', 'arrRwy'].forEach(k => { $(k).value = ''; RWL[k] = null; });
     lookRunways(); load(); });
 
+  let SEL = null;   // v0.99 (Wayne): the airspace piece picked on the profile or in the lists (one sector, not every airspace of that name)
   let G = null;   // the loaded route: { wps, rwD, rwA, endsD, endsA, bbox, P, ASP, terr, magVar }
   const num = (id, d) => { const v = parseFloat(String($(id).value).replace(/,/g, '')); return isFinite(v) && v > 0 ? v : d; };
 
@@ -887,7 +910,7 @@
     setTimeout(() => { if (!document.activeElement || !document.activeElement.closest('.rt3')) autoShow(); }, 150); });
   let loadsDone = 0;
   async function load(){
-    shown = norm();
+    shown = norm(); SEL = null; $('selHint').hidden = true;
     save(); Route3D.close(); $('map3d').hidden = true; $('map').hidden = false; $('b3d').textContent = '3-D view';
     await splitRoute(false);
     if (!$('dep').value.trim() || !$('arr').value.trim()){ status('Enter a departure and an arrival airport.', 'warn'); return; }
@@ -897,8 +920,8 @@
     status('Looking up the route in the FAA data…'); $('go').disabled = true;
     try {
       const wps = await RC.resolve(toks);
-      $('wps').innerHTML = wps.map(w => w.bad ? `<span class="bad">${esc(w.id)}: ${esc(w.why || 'not understood')}</span>`
-        : `<span title="${esc(w.name || '')}"><b>${esc(w.id)}</b> ${w.kind === 'apt' ? 'airport' : w.kind === 'nav' ? esc((w.cls || 'navaid').replace(/^[A-Z]-/, '')) : w.frd ? 'fix/radial/distance' : w.vfr ? 'VFR waypoint' : 'fix'}${w.awy ? ' · ' + esc(w.awy) : ''}${w.altFt ? ' → ' + fmt(w.altFt) + "'" : ''}</span>`).join('');
+      // v0.99 (Wayne): the line of route chips is gone; only items that weren't found still show here
+      $('wps').innerHTML = wps.filter(w => w.bad).map(w => `<span class="bad">${esc(w.id)}: ${esc(w.why || 'not understood')}</span>`).join('');
       if (wps.some(w => w.bad)){ status('Some of the route wasn\'t found in the FAA data (see above). US airports, navaids and fixes, the Canadian and Mexican ones the FAA lists near the border, and Canadian airports and navaids from openAIP.', 'warn'); return; }
       if (wps[0].kind !== 'apt' || wps[wps.length - 1].kind !== 'apt'){ status('The route has to start and end at an airport.', 'warn'); return; }
       status('Loading runways, airspace and terrain…'); $('intl').hidden = true;
@@ -939,11 +962,40 @@
   const ddmmm = t => { const d = new Date(t); return isNaN(d) ? '' : String(d.getUTCDate()).padStart(2, '0') + '-' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()] + '-' + d.getUTCFullYear(); };
   const fmtT = s => { const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); return (h ? h + ' h ' : '') + m + ' min'; };
 
+  // v0.99 (Wayne): the Los Angeles Special Flight Rules Area (14 CFR 93.93–93.97): through Area A of the LA Class B with no ATC
+  // authorization when flown per 93.95: VFR, transponder 1201, current LA TAC aboard, on the SMO VOR 132° radial, level 3,500 MSL
+  // southeast-bound / 4,500 northwest-bound, at or below 140 KIAS, anti-collision and position lights on, no turbojets.
+  // Lateral area: the four points in 93.93 (the shoreline side drawn as a straight line between its two points).
+  // SMO VOR position from the FAA's ADDS NAVAIDSystem layer (34.01025 N, 118.45673 W); the radial made true with WMM-2025 at SMO, as
+  // for fix/radial/distance. The app's own tolerances (not the rule's): within 0.5 NM of the radial (Wayne), within 100 ft of the altitude.
+  const SFRA = { poly: [[33 + 57/60 + 42/3600, -(118 + 27/60 + 23/3600)], [33 + 57/60 + 42/3600, -(118 + 22/60 + 10/3600)], [33 + 55/60 + 51/3600, -(118 + 22/60 + 6/3600)], [33 + 55/60 + 51/3600, -(118 + 26/60 + 5/3600)]],
+    smo: [34.01025, -118.45673], radial: 132, xtkNM: .5, altTol: 100 };
+  const inPoly = (pt, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++){ const [yi, xi] = poly[i], [yj, xj] = poly[j];
+    if ((yi > pt[0]) !== (yj > pt[0]) && pt[1] < (xj - xi) * (pt[0] - yi) / (yj - yi) + xi) c = !c; } return c; };
+  function sfraCheck(){
+    const S = G.path.S; let dec = 0; try { dec = window.WMM ? WMM.declination(SFRA.smo[0], SFRA.smo[1], new Date()) : 0; } catch (e){}
+    const th = (SFRA.radial + dec) * Math.PI / 180, k = Math.cos(SFRA.smo[0] * Math.PI / 180);
+    const xtk = p => { const x = (p.lon - SFRA.smo[1]) * 60 * k, y = (p.lat - SFRA.smo[0]) * 60; return Math.abs(x * Math.cos(th) - y * Math.sin(th)); };
+    // the stretch of the path over the SFRA's area at SFRA-like altitudes (3,000–5,000); above or below that it's ordinary Class B
+    const idx = []; S.forEach((p, i) => { if (p.altFt >= 3000 && p.altFt <= 5000 && inPoly([p.lat, p.lon], SFRA.poly)) idx.push(i); });
+    if (!idx.length) return null;
+    const a = S[idx[0]], b = S[idx[idx.length - 1]], i0 = Math.max(0, idx[0] - 1), i1 = Math.min(S.length - 1, idx[idx.length - 1] + 1);
+    const trkT = Math.atan2((S[i1].lon - S[i0].lon) * k, S[i1].lat - S[i0].lat) * 180 / Math.PI, trkM = ((trkT - dec) % 360 + 360) % 360;
+    const se = Math.cos((trkM - SFRA.radial) * Math.PI / 180) >= 0, want = se ? 3500 : 4500;
+    let maxX = 0, lo = Infinity, hi = -Infinity; idx.forEach(i => { const p = S[i]; maxX = Math.max(maxX, xtk(p)); lo = Math.min(lo, p.altFt); hi = Math.max(hi, p.altFt); });
+    const probs = [];
+    if (maxX > SFRA.xtkNM) probs.push(`up to ${maxX.toFixed(1)} NM off the SMO ${SFRA.radial}° radial (this app allows ${SFRA.xtkNM} NM)`);
+    if (Math.abs(lo - want) > SFRA.altTol || Math.abs(hi - want) > SFRA.altTol) probs.push(`${Math.round(lo / 100) * 100 === Math.round(hi / 100) * 100 ? 'at ' + fmt(Math.round(lo / 100) * 100) + "'" : 'changing altitude (' + fmt(Math.round(lo / 100) * 100) + '–' + fmt(Math.round(hi / 100) * 100) + "')"}; ${se ? 'southeast' : 'northwest'}-bound must be level at ${fmt(want)}' MSL`);
+    const r = { s0: a.s, s1: b.s, se, want, maxX, ok: !probs.length, probs };
+    // mark the Class B pieces that lie within that stretch (0.3 NM either side for the edges)
+    G.cross.ins.forEach(I => { if (I.a.kind === 'B' && /LOS ANGELES/i.test(I.a.name) && I.s0 >= r.s0 - .3 * NM && I.s1 <= r.s1 + .3 * NM) I.sfra = r.ok ? 'ok' : 'bad'; });
+    return r;
+  }
   function recompute(){
     if (!G) return;
     const dR = endFor('depRwy', G.endsD, G.dDef), aR = endFor('arrRwy', G.endsA, G.aDef);
     const plan = { wps: G.wps, dep: dR.e, arr: aR.e, initFt: num('initFt', 3500), climb: num('climb', 500), desc: num('desc', 500), gs: num('gs', 120) };
-    G.plan = plan; G.path = RC.buildPath(plan, G.P, G.terr.elevM); G.cross = RC.crossings(G.path, G.ASP);
+    G.plan = plan; G.path = RC.buildPath(plan, G.P, G.terr.elevM); G.cross = RC.crossings(G.path, G.ASP); G.sfra = sfraCheck();
     G.obs = [];
     drawMap(); drawProfile(); drawList();
     if (!$('map3d').hidden) open3d();
@@ -1011,6 +1063,24 @@
     return pts.filter((p, i) => keep[i]); }
   // ---------- 2-D map ----------
   let map = null, layers = null, svgR = null;
+  // v0.99: the selected airspace drawn with a thicker outline on the 2-D map, the others a little fainter
+  let asLay = [];
+  function selMap(){ asLay.forEach(o => o.lay.setStyle(o.a === SEL ? { weight: o.st.weight + 2.4, opacity: 1 } : { weight: o.st.weight, opacity: SEL ? .45 : 1 })); }
+  function setSel(a){
+    SEL = a || null; if (!G) return; drawProfile(); drawList(); selMap(); selWatch();
+  }
+  // "↓ in the list" shows while the selected row is below the window; a tap on it brings the row into view
+  let selIO = null;
+  function selWatch(){
+    const h = $('selHint'), row = document.querySelector('table.asp tr.sel'); if (selIO){ selIO.disconnect(); selIO = null; }
+    if (!SEL || !row){ h.hidden = true; return; }
+    selIO = new IntersectionObserver(es => { const e = es[es.length - 1]; h.hidden = e.isIntersecting || e.boundingClientRect.top < 0; }); selIO.observe(row);
+  }
+  $('selHint').addEventListener('click', () => { const row = document.querySelector('table.asp tr.sel'); if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  $('insList').addEventListener('click', e => { const tr = e.target.closest('tr.pickable'); if (!tr || !G) return;
+    const a = PICK[+tr.dataset.p]; setSel(a && a !== SEL && !(tr.classList.contains('sel')) ? a : null); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && SEL && !mapBig){ const t = e.target; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return; setSel(null); } });
+  let PICK = [];   // the airspace each list row stands for
   function drawMap(keepView){
     if (!map){
       map = L.map('map', { zoomControl: true, zoomSnap: .25 });
@@ -1033,7 +1103,7 @@
       btn('peek-btn', EYE, '', a => { peekBtn = a; setPeek(!peekOn); });
       bigBtn = map.getContainer().querySelector('a.big-btn'); peekBtn = map.getContainer().querySelector('a.peek-btn'); setPeek(false);
     }
-    layers.clearLayers();
+    layers.clearLayers(); asLay = [];
     // hatching for Prohibited / Restricted areas, like the sectional's
     const ensureHatch = () => { const svg = svgR._container; if (!svg || svg.querySelector('#ftrHatch')) return;
       const ns = 'http://www.w3.org/2000/svg', defs = document.createElementNS(ns, 'defs'), pt = document.createElementNS(ns, 'pattern');
@@ -1051,10 +1121,12 @@
         : a.kind === 'D' ? { color: MAPC.D, weight: 1.2, dashArray: '6 4', fillOpacity: 0 }
         : a.kind === 'M' || a.kind === 'A' ? { color: MAPC.M, weight: 1.2, fillColor: 'url(#ftrHatchM)', fillOpacity: .7 }
         : { color: MAPC.R, weight: 1.2, fillColor: 'url(#ftrHatch)', fillOpacity: .7 };
-      a.polys.forEach(pl => { const lay = L.polygon(pl, Object.assign({ renderer: svgR }, st)).addTo(layers);
+      a.polys.forEach(pl => { const lay = L.polygon(pl, Object.assign({ renderer: svgR }, st)).addTo(layers); asLay.push({ a, lay, st });
         lay.bindTooltip(`<b>${esc(a.name)}</b><br>${KIND[a.kind]} · ${esc(a.band)}${a.times ? '<br>' + esc(a.times) : ''}`, { sticky: true }); });
     });
-    ensureHatch();
+    if (G.sfra) L.polygon(SFRA.poly, { renderer: svgR, color: G.sfra.ok ? '#1f9c84' : '#e0281d', weight: 1.6, dashArray: '4 3', fillOpacity: 0 }).addTo(layers)
+      .bindTooltip(`<b>LA Special Flight Rules Area</b><br>3,500' southeast-bound · 4,500' northwest-bound<br>SMO 132° radial · 14 CFR 93.93–93.97`, { sticky: true });   // v0.99
+    ensureHatch(); selMap();
     const S = G.path.S, line = dpLL(S.map(p => [p.lat, p.lon]), 60);   // v0.77: the flown path's small wobbles smoothed out (Douglas-Peucker, 60 m) so legs draw straight and turns round
     (G.obs || []).forEach(o => L.marker(o.ll, { icon: L.divIcon({ className: '', html: `<div class="obs-ico${o.clr < 500 && !o.term ? ' close' : ''}"></div>`, iconSize: [12, 11], iconAnchor: [6, 11] }), keyboard: false })
       .addTo(layers).bindTooltip(`<b>${esc(o.type)}</b> ${fmt(o.amsl)}' MSL (${fmt(o.agl)}' AGL)<br>${o.clr < 0 ? 'above the path by ' + fmt(-o.clr) : fmt(o.clr) + ' ft below the path'}`, { direction: 'top', offset: [0, -10] }));
@@ -1110,7 +1182,7 @@
     const top = Math.min(18000, Math.max(8000, asTop + 1000, Math.ceil((Math.max(maxAlt, maxG) + 3500) / 1000) * 1000));
     const L0 = 46, R0 = 10, T0 = 10, B0 = 40, X = s => L0 + s / path.len * (w - L0 - R0), Yf = ft => h - B0 - Math.max(0, ft) / top * (h - B0 - T0);
     PR = { X, Yf, top, L0, R0, T0, B0, w, h };
-    $('profSub').textContent = `Planned altitudes over the terrain under the path, with the airspace the path passes through or under (to ${fmt(top)}'). Coloured marks under the axis: where the path is inside that airspace; outlined marks and amber dots: where it comes close (within 300 ft of a floor or ceiling, or 0.5 NM beside). Tap or hover for details; tap the route line to move the aircraft there, or an airspace layer to Spotlight it in 3-D; while flying, drag the aircraft along the route.`;
+    $('profSub').textContent = `Planned altitudes over the terrain under the path, with the airspace the path passes through or under (to ${fmt(top)}'). Coloured marks under the axis: where the path is inside that airspace; outlined marks and amber dots: where it comes close (within 300 ft of a floor or ceiling, or 0.5 NM beside). Tap or hover for details; tap the route line to move the aircraft there, or an airspace layer to pick it (outlined here, marked in the lists below and on the 2-D map; tap it again, tap empty space or press Esc to clear) and Spotlight it in 3-D; while flying, drag the aircraft along the route.`;
     // grid
     c.font = '11px "IBM Plex Mono", monospace'; c.fillStyle = '#8b93a1'; c.strokeStyle = 'rgba(139,147,161,.16)'; c.lineWidth = 1; c.textAlign = 'right'; c.textBaseline = 'middle';
     const stepY = top > 12000 ? 2000 : 1000;
@@ -1119,16 +1191,21 @@
     const pat = (() => { const p = document.createElement('canvas'); p.width = p.height = 8; const x = p.getContext('2d'); x.strokeStyle = 'rgba(74,138,232,.7)'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, 8); x.lineTo(8, 0); x.stroke(); return c.createPattern(p, 'repeat'); })();
     const ord = { M: 0, W: 0, A: 0, R: 0, P: 0, D: 1, C: 2, B: 3 };
     const patM = (() => { const p = document.createElement('canvas'); p.width = p.height = 8; const x = p.getContext('2d'); x.strokeStyle = 'rgba(224,90,180,.7)'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, 8); x.lineTo(8, 0); x.stroke(); return c.createPattern(p, 'repeat'); })();
+    const selP = [];   // v0.99: outlines of the selected airspace, drawn last on top
     X0.lat.slice().sort((a, b) => ord[a.a.kind] - ord[b.a.kind]).forEach(Lr => {
       const a = Lr.a, pts = Lr.pts; if (!pts.length) return;
       const lo = q => Math.max(q.gFt, Math.min(top, q.lo)), hi = q => Math.min(top, q.hi);
-      c.beginPath(); pts.forEach((q, i) => { const x = X(q.s), y = Yf(hi(q)); i ? c.lineTo(x, y) : c.moveTo(x, y); });
-      for (let i = pts.length - 1; i >= 0; i--){ const q = pts[i]; c.lineTo(X(q.s), Yf(lo(q))); } c.closePath();
-      c.fillStyle = a.kind === 'C' ? 'rgba(200,56,154,.20)' : a.kind === 'D' ? 'rgba(47,111,208,.12)' : a.kind === 'B' ? 'rgba(47,111,208,.20)' : a.kind === 'M' || a.kind === 'A' ? patM : pat; c.fill();
-      c.strokeStyle = CSS[a.kind]; c.lineWidth = a.kind === 'D' ? 1.3 : 1.6; c.setLineDash(a.kind === 'D' ? [6, 4] : []); c.stroke(); c.setLineDash([]);
+      const pp = new Path2D(); pts.forEach((q, i) => { const x = X(q.s), y = Yf(hi(q)); i ? pp.lineTo(x, y) : pp.moveTo(x, y); });
+      for (let i = pts.length - 1; i >= 0; i--){ const q = pts[i]; pp.lineTo(X(q.s), Yf(lo(q))); } pp.closePath();
+      c.globalAlpha = SEL && a !== SEL ? .3 : 1; if (a === SEL) selP.push(pp);
+      c.fillStyle = a.kind === 'C' ? 'rgba(200,56,154,.20)' : a.kind === 'D' ? 'rgba(47,111,208,.12)' : a.kind === 'B' ? 'rgba(47,111,208,.20)' : a.kind === 'M' || a.kind === 'A' ? patM : pat; c.fill(pp);
+      c.strokeStyle = CSS[a.kind]; c.lineWidth = a.kind === 'D' ? 1.3 : 1.6; c.setLineDash(a.kind === 'D' ? [6, 4] : []); c.stroke(pp); c.setLineDash([]);
       const wpx = X(Lr.s1) - X(Lr.s0); if (wpx > 70){ c.fillStyle = CSS[a.kind]; c.textAlign = 'left'; c.textBaseline = 'top'; c.font = '600 10.5px "IBM Plex Sans", sans-serif';
         const t = (a.kind === 'M' ? 'MOA' : a.kind) + ' ' + a.band; c.fillText(t, X(Lr.s0) + 4, Yf(hi(pts[0])) + 3); }
+      c.globalAlpha = 1;
     });
+    if (selP.length){ const k = SEL.kind; selP.forEach(pp => { c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 4; c.stroke(pp); c.strokeStyle = CSS[k]; c.lineWidth = 2; c.stroke(pp); });
+      c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'top'; c.font = '600 11px "IBM Plex Sans", sans-serif'; c.fillText(SEL.name + ' ' + SEL.band, L0 + 6, T0 + 2); }
     // terrain
     c.beginPath(); c.moveTo(X(0), Yf(0)); S.forEach((p, i) => { if (i % 3 === 0) c.lineTo(X(p.s), Yf(p.gnd * FT)); }); c.lineTo(X(path.len), Yf(0)); c.closePath();
     c.fillStyle = '#5a4630'; c.fill(); c.strokeStyle = '#8c6c45'; c.lineWidth = 1; c.stroke();
@@ -1144,7 +1221,7 @@
       const ax = X(FLY.s), ay = Yf(FLY.altFt); c.setLineDash([3, 3]); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1; c.beginPath(); c.moveTo(ax, T0); c.lineTo(ax, h - B0); c.stroke(); c.setLineDash([]);
       c.fillStyle = '#ffd200'; c.strokeStyle = '#0b0f14'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(ax + 9, ay); c.lineTo(ax - 6, ay - 6); c.lineTo(ax - 3, ay); c.lineTo(ax - 6, ay + 6); c.closePath(); c.stroke(); c.fill(); }
     // where the path is inside airspace: marks in the airspace's colour just under the axis (v0.2, so the route keeps its own colour)
-    X0.ins.forEach(I => { c.fillStyle = CSS[I.a.kind]; c.fillRect(X(I.s0), h - B0 + 2, Math.max(2, X(I.s1) - X(I.s0)), 4); });
+    X0.ins.forEach(I => { c.globalAlpha = SEL && I.a !== SEL ? .3 : 1; c.fillStyle = I.sfra === 'ok' ? '#2ec4a6' : I.sfra === 'bad' ? '#ff3b30' : CSS[I.a.kind]; c.fillRect(X(I.s0), h - B0 + 2, Math.max(2, X(I.s1) - X(I.s0)), 4); }); c.globalAlpha = 1;
     // v0.5: skims (close but outside) as outlined marks in the airspace's colour, with a small amber tick on the path
     X0.skims.forEach(k => { c.strokeStyle = CSS[k.a.kind]; c.lineWidth = 1.2; c.strokeRect(X(k.s0) + .5, h - B0 + 2.5, Math.max(2, X(k.s1) - X(k.s0)), 3);
       const p = S.find(q => q.s >= (k.s0 + k.s1) / 2) || S[S.length - 1]; c.fillStyle = '#ffb000'; c.beginPath(); c.arc(X(p.s), Yf(p.altFt), 3.2, 0, 7); c.fill(); });
@@ -1203,11 +1280,12 @@
   let down = null;
   cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
   cv.addEventListener('pointerup', e => { const wasDrag = dragEnd(e), d = down; down = null;
-    if (wasDrag || !d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 600) return;
+    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 600) return;   // v0.99: a tap that only touched the aircraft (it sits where the last pick put it) still counts as a tap
     const on3d = () => { if ($('map3d').hidden){ $('map').hidden = true; $('map3d').hidden = false; $('b3d').textContent = '2-D map'; open3d(); } };
     const P = onPath(e.clientX, e.clientY); if (P != null){ on3d(); Route3D.goto(P); fitFly(); return; }   // v0.57: the route line moves the aircraft
-    const L = layerAt(e.clientX, e.clientY); if (!L) return;
-    on3d(); Route3D.pick(L.a, L.s); fitFly(); });
+    const L = layerAt(e.clientX, e.clientY); if (!L){ setSel(null); return; }   // v0.99: a tap on empty profile clears the selection
+    if (L.a === SEL){ setSel(null); return; }   // a second tap on the selected airspace clears it
+    setSel(L.a); on3d(); Route3D.pick(L.a, L.s); fitFly(); });
   cv.addEventListener('pointercancel', dragEnd);
   cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse'){ tip.hidden = true; if (G) drawProfile(); } });
   window.addEventListener('resize', () => { if (G && !$('step2').hidden) drawProfile(); });
@@ -1219,15 +1297,20 @@
   function drawList(){
     const X0 = XC(), I = X0.ins, K = X0.skims;
     // close calls, merged per airspace and kind (closest point kept)
-    const KM = []; K.forEach(k => { const m = KM.find(q => q.a.name === k.a.name && q.kind === k.kind && k.s0 - q.s1 < 2 * NM); if (m){ m.s1 = k.s1; if (k.min < m.min){ m.min = k.min; m.at = k.at; m.lim = k.lim; } } else KM.push(Object.assign({}, k)); });
+    const KM = []; K.forEach(k => { const m = KM.find(q => q.a.name === k.a.name && q.kind === k.kind && k.s0 - q.s1 < 2 * NM); if (m){ m.s1 = k.s1; if (!m.as.includes(k.a)) m.as.push(k.a); if (k.min < m.min){ m.min = k.min; m.at = k.at; m.lim = k.lim; m.a = k.a; } } else KM.push(Object.assign({}, k, { as: [k.a] })); });
+    PICK = []; const rowAttr = (a, as) => { PICK.push(a); return ` class="pickable${as.includes(SEL) ? ' sel' : ''}" data-p="${PICK.length - 1}" title="Tap to pick this airspace on the profile and map"`; };
     const kTxt = k => k.kind === 'below' ? `${fmt(r10(k.min))} ft below its floor (${fmt(k.lim)})` : k.kind === 'above' ? `${fmt(r10(k.min))} ft above its ceiling (${fmt(k.lim)})` : `${k.min.toFixed(1)} NM beside it`;
     const closeHtml = KM.length ? `<h3 style="margin-top:12px">Where the path comes close</h3><p class="sub">Outside the airspace, but within 300 ft of a floor or ceiling, or within 0.5 NM beside it at an altitude inside its limits.</p><table class="asp"><thead><tr><th></th><th>Airspace</th><th>Limits (ft)</th><th>Along the route</th><th>Closest</th><th>At (ft)</th></tr></thead><tbody>${KM.map(k => {
       const l0 = G.path.legs[Math.min(G.path.legs.length - 1, G.path.S.find(p => p.s >= k.s0).leg)];
-      return `<tr><td><span class="k k-${k.a.kind}">${k.a.kind}</span></td><td>${esc(k.a.name)}</td><td class="num">${esc(k.a.band)}</td><td class="num">${(k.s0 / NM).toFixed(1)}–${(k.s1 / NM).toFixed(1)} NM<br><span style="color:var(--text-muted)">${esc(l0.from)} → ${esc(l0.to)}</span></td><td style="color:#ffb000">${kTxt(k)}</td><td class="num">${fmt(r100(k.at))}</td></tr>`; }).join('')}</tbody></table>` : '<p class="sub" style="margin-top:8px;color:var(--teal)">Nowhere does the path come within 300 ft of a floor or ceiling, or 0.5 NM beside airspace it stays out of.</p>';
-    if (!I.length){ $('insList').innerHTML = '<p class="sub" style="color:var(--teal)">The planned path stays outside the airspace shown (between takeoff and landing).</p>' + closeHtml; return; }
-    $('insList').innerHTML = `<table class="asp"><thead><tr><th></th><th>Airspace</th><th>Limits (ft)</th><th>Along the route</th><th>Your altitude</th><th>Hours</th></tr></thead><tbody>${I.map(x => {
+      return `<tr${rowAttr(k.a, k.as)}><td><span class="k k-${k.a.kind}">${k.a.kind}</span></td><td>${esc(k.a.name)}</td><td class="num">${esc(k.a.band)}</td><td class="num">${(k.s0 / NM).toFixed(1)}–${(k.s1 / NM).toFixed(1)} NM<br><span style="color:var(--text-muted)">${esc(l0.from)} → ${esc(l0.to)}</span></td><td style="color:#ffb000">${kTxt(k)}</td><td class="num">${fmt(r100(k.at))}</td></tr>`; }).join('')}</tbody></table>` : '<p class="sub" style="margin-top:8px;color:var(--teal)">Nowhere does the path come within 300 ft of a floor or ceiling, or 0.5 NM beside airspace it stays out of.</p>';
+    const SF = G.sfra, sfraHtml = !SF ? '' : SF.ok
+      ? `<div class="sfra ok"><b>LA Special Flight Rules Area</b>, ${(SF.s0 / NM).toFixed(1)}–${(SF.s1 / NM).toFixed(1)} NM: planned ${SF.se ? 'southeast' : 'northwest'}-bound, level at ${fmt(SF.want)}' on the SMO ${SFRA.radial}° radial (within ${SF.maxX.toFixed(1)} NM). No Class B clearance needed there if you also meet 14 CFR 93.95: VFR, transponder 1201, a current LA Terminal Area Chart aboard, 140 KIAS or less, anti-collision and position lights on.</div>`
+      : `<div class="sfra bad"><b>Not flyable as the LA SFRA</b>, ${(SF.s0 / NM).toFixed(1)}–${(SF.s1 / NM).toFixed(1)} NM: ${SF.probs.map(esc).join('; ')}. As planned, this is Los Angeles Class B: a clearance is required.</div>`;
+    const sfTag = x => x.sfra === 'ok' ? '<br><span class="sfra-tag ok">LA SFRA: no clearance per 14 CFR 93.95</span>' : x.sfra === 'bad' ? '<br><span class="sfra-tag bad">Not SFRA-compliant: clearance required</span>' : '';
+    if (!I.length){ $('insList').innerHTML = sfraHtml + '<p class="sub" style="color:var(--teal)">The planned path stays outside the airspace shown (between takeoff and landing).</p>' + closeHtml; return; }
+    $('insList').innerHTML = sfraHtml + `<table class="asp"><thead><tr><th></th><th>Airspace</th><th>Limits (ft)</th><th>Along the route</th><th>Your altitude</th><th>Hours</th></tr></thead><tbody>${I.map(x => {
       const a = x.a, l0 = G.path.legs[Math.min(G.path.legs.length - 1, G.path.S.find(p => p.s >= x.s0).leg)];
-      return `<tr><td><span class="k k-${a.kind}">${a.kind}</span></td><td>${esc(a.name)}</td><td class="num">${esc(a.band)}</td><td class="num">${(x.s0 / NM).toFixed(1)}–${(x.s1 / NM).toFixed(1)} NM<br><span style="color:var(--text-muted)">${esc(l0.from)} → ${esc(l0.to)}</span></td><td class="num">${x.min === x.max || r100(x.min) === r100(x.max) ? fmt(r100(x.min)) : fmt(r100(x.min)) + '–' + fmt(r100(x.max))}</td><td>${esc(a.times || (a.kind === 'B' || a.kind === 'C' ? 'continuous' : ''))}</td></tr>`; }).join('')}</tbody></table>` + closeHtml;
+      return `<tr${rowAttr(a, [a])}><td><span class="k k-${a.kind}">${a.kind}</span></td><td>${esc(a.name)}${sfTag(x)}</td><td class="num">${esc(a.band)}</td><td class="num">${(x.s0 / NM).toFixed(1)}–${(x.s1 / NM).toFixed(1)} NM<br><span style="color:var(--text-muted)">${esc(l0.from)} → ${esc(l0.to)}</span></td><td class="num">${x.min === x.max || r100(x.min) === r100(x.max) ? fmt(r100(x.min)) : fmt(r100(x.min)) + '–' + fmt(r100(x.max))}</td><td>${esc(a.times || (a.kind === 'B' || a.kind === 'C' ? 'continuous' : ''))}</td></tr>`; }).join('')}</tbody></table>` + closeHtml;
   }
 
   // ---------- 3-D ----------
