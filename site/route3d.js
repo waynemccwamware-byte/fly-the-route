@@ -174,6 +174,16 @@
         if (al < 0 || al > r.L || Math.abs(cr) > r.w) continue; const t = al / r.L, v = (r.w - cr) / (2 * r.w);
         return (r.cor[0] * (1 - t) + r.cor[1] * t) * (1 - v) + (r.cor[3] * (1 - t) + r.cor[2] * t) * v; } return null; };
     const hG = (x, z) => { const pl = rwPlane(x, z); return pl == null ? hAt(x, z) : pl - 4; };   // callers add 4 for the wheels
+    // v1.03 (Wayne: departing KFHR "already 400' AGL"): the path is flown from the FAA's field elevation, but the runway is drawn on
+    // the terrain model, which can sit a little lower (KFHR: about 40 ft), so the aircraft floated over the runway. In 3-D only, the
+    // path is shifted to the drawn runway: fully on the roll and the rollout, blending out over the first and last 3 NM in the air.
+    // MSL readouts keep the planned altitudes; AGL readouts are then taken from the terrain as drawn.
+    (() => { const S = Sm; if (!S.length) return; S.forEach(p => { if (p.alt0 == null) p.alt0 = p.alt; p.alt = p.alt0; });
+      const dep = S[0], arr = S[S.length - 1], dD = hG(dep.x, dep.z) + 4 - dep.alt0, dA = hG(arr.x, arr.z) + 4 - arr.alt0;
+      const sOff = S.find(p => p.ph !== 'takeoff') || dep, sOn = [...S].reverse().find(p => p.ph !== 'landing' && p.ph !== 'rollout') || arr, B = 3 * NM;
+      if (!isFinite(dD) || !isFinite(dA) || Math.abs(dD) > 150 || Math.abs(dA) > 150) return;   // a mismatch that large is a data problem, not drift
+      S.forEach(p => { const wD = p.s <= sOff.s ? 1 : Math.max(0, 1 - (p.s - sOff.s) / B), wA = p.s >= sOn.s ? 1 : Math.max(0, 1 - (sOn.s - p.s) / B);
+        p.alt = p.alt0 + dD * wD + dA * wA; }); })();
 
     // ---------- labels (outside the scaled group, so they keep their shape) ----------
     const labels = [];
@@ -1229,7 +1239,7 @@
         F.snap = false;
       }
       // readout: leg, phase, speeds, altitude, and the airspace you're in or next
-      const leg = path.legs[Math.min(path.legs.length - 1, s.leg)], agl = (s.alt - s.gnd) * FT;
+      const leg = path.legs[Math.min(path.legs.length - 1, s.leg)], agl = (s.alt - (rwPlane(s.x, s.z) ?? s.gnd)) * FT;   /* v1.03: over a runway, height above the runway as drawn (0 on the roll) */
       const inn = insideAt(s.s), nx = nextIn(s.s);
       const asTxt = inn.length ? inn.map(I => `<span style="color:${CSS[I.a.kind]}">In ${esc(short(I.a))} ${esc(I.a.band)}</span>`).join('<br>')
         : nx ? `<span class="mut">Next: ${esc(short(nx.a))} in ${((nx.s0 - s.s) / NM).toFixed(1)} NM</span>` : '<span class="mut">Clear of the airspace shown, ahead</span>';
