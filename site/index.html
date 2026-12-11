@@ -177,7 +177,7 @@
   .map3d.big:not(.flying) .v3-flybtn{ display:block; }
   .v3-load{ position:absolute; inset:0; display:grid; place-items:center; padding:20px; text-align:center; color:#fff; background:rgba(16,20,26,.7); font-size:14px; z-index:3; }
   .v3-load[hidden]{ display:none; }
-  .v3-cau{ position:absolute; left:8px; right:8px; top:calc(8px + var(--cb, 0px)); padding:5px 10px; border-radius:6px; background:#ffb000; color:#1a1200; font-size:12.5px; z-index:2; }
+  .v3-cau{ position:absolute; left:8px; right:auto; max-width:calc(100% - 16px); top:8px; padding:5px 10px; border-radius:6px; background:#ffb000; color:#1a1200; font-size:12.5px; z-index:2; }
   .v3-cau[hidden]{ display:none; }
   .v3-ctl{ position:absolute; left:8px; right:8px; bottom:8px; display:flex; flex-wrap:wrap; gap:6px 10px; justify-content:space-between; z-index:2; }
   .v3-grp{ display:flex; flex-wrap:wrap; gap:6px; }
@@ -329,7 +329,7 @@
   /* v0.88 (Wayne): airspace chips, inside the map (2-D and 3-D); lit = shown; they double as the legend */
   .as-chips{ position:absolute; z-index:1001; display:flex; flex-wrap:wrap; gap:4px; align-items:center; pointer-events:auto; font:600 11.5px 'IBM Plex Sans', sans-serif; }
   .map .as-chips{ top:10px; left:52px; right:52px; }
-  .map3d .as-chips{ top:8px; left:8px; right:8px; z-index:4; }
+  .map3d .as-chips{ top:var(--ct, 40px); left:8px; right:8px; z-index:4; }
   .as-chip{ display:inline-flex; align-items:center; gap:5px; padding:3px 8px 3px 6px; border-radius:12px; border:1px solid #3a4454; background:rgba(16,20,26,.84); color:#e7e4dc; cursor:pointer; line-height:1.2; }
   .as-chip i{ display:inline-block; width:14px; height:9px; border-radius:2px; }
   .as-chip[aria-pressed=false]{ opacity:.45; text-decoration:line-through; }
@@ -348,13 +348,37 @@
   /* v0.5: in-flight profile strip (above the play bar), Spotlight tag and button */
   .map3d canvas.v3-prof{ position:absolute; left:8px; right:8px; bottom:66px; height:96px; width:calc(100% - 16px); z-index:2; border-radius:8px; pointer-events:none; }
   .v3-prof[hidden]{ display:none; }
+
+  /* v0.88 (Wayne): computers: a taller map, compact 3-D buttons (speed and view as segmented controls), the inset map in the
+     top-right corner with the readout under it, a shorter mini profile */
+  @media (hover:hover) and (pointer:fine) and (min-width:900px){
+    .map{ height:min(70vh, 800px); }
+    .map3d{ height:min(70vh, 800px); }
+    .map3d .as-chips{ right:auto; max-width:calc(100% - 300px); }
+    .v3-ctl button, .v3-fbar button{ min-height:28px; padding:0 9px; border-radius:6px; font-size:12px; }
+    .v3-fbar{ padding:4px 6px; gap:4px 6px; }
+    .v3-fbar .pp{ min-width:34px; }
+    .v3-fbar button.snd{ padding:0 7px; }
+    .v3-fbar button.snd svg{ width:15px; height:15px; }
+    .v3-fbar .v3-grp.rates, .v3-fbar .v3-grp.cams, .v3-ctl .v3-grp{ gap:0; }
+    .v3-fbar .v3-grp.rates button, .v3-fbar .v3-grp.cams button, .v3-ctl .v3-grp button{ border-radius:0; margin-left:-1px; }
+    .v3-fbar .v3-grp.rates button:first-child, .v3-fbar .v3-grp.cams button:first-child, .v3-ctl .v3-grp button:first-child{ border-radius:6px 0 0 6px; margin-left:0; }
+    .v3-fbar .v3-grp.rates button:last-child, .v3-fbar .v3-grp.cams button:last-child, .v3-ctl .v3-grp button:last-child{ border-radius:0 6px 6px 0; }
+    .v3-fbar .v3-grp button[aria-pressed=true], .v3-ctl .v3-grp button[aria-pressed=true]{ position:relative; z-index:1; }
+    .v3-big{ width:34px; height:34px; left:13px; }
+    .map3d .v3-fhud{ top:8px; display:flex; flex-direction:column; width:240px; max-width:none; font-size:11px; line-height:1.45; padding:5px 7px; }
+    .map3d .v3-fhud .v3-mini{ order:-1; margin:0 0 5px; }
+    .map3d .v3-fhud[hidden]{ display:none; }
+    .map3d canvas.v3-prof{ height:64px; bottom:50px; }
+  }
+  @media (max-width:600px){ .map3d canvas.v3-prof{ height:56px !important; } .v3-ctl button{ min-height:34px; } .v3-fbar button{ min-height:32px; } }
   @media (max-width:600px){ .map3d canvas.v3-prof{ height:78px; } }
   .v3-spot{ position:absolute; left:50%; transform:translateX(-50%); top:calc(44px + var(--ch, 0px)); z-index:3; max-width:calc(100% - 140px); padding:6px 12px; border-radius:8px; background:#fff; color:#10141a; font:600 12.5px/1.35 'IBM Plex Sans', sans-serif; text-align:center; pointer-events:none; box-shadow:0 4px 14px rgba(0,0,0,.4); }
   .v3-spot[hidden]{ display:none; }
   .v3-fbar button.spotb{ color:#ffd27a; border-color:#7a5a1e; -webkit-user-select:none; user-select:none; touch-action:none; }
   .v3-fbar button.spotb.on{ background:#ffd27a; color:#10141a; border-color:#ffd27a; }
-  .adv{ margin:10px 0 0; padding:8px 12px; border:1px solid var(--amber-dim); border-left:3px solid var(--amber); border-radius:8px; background:rgba(245,166,35,.07); font-size:12.5px; line-height:1.45; color:var(--text-muted); }
-  .adv b{ color:var(--amber); }
+  .adv{ margin:10px 0 0; padding:0; border:0; background:none; color:var(--text-muted); font-size:12.5px; line-height:1.45; color:var(--text-muted); }
+  .adv b{ color:var(--text-primary); }   /* v0.88: plain note; the amber notice is at the top */
   @media (max-width:600px){ #prof{ height:230px; } .row .fld.num{ width:88px; } }
 </style>
 <!-- GGP-FOOTER-CSS START v1.19 · 10-Dec-2026 · shared footer styles + language core, App Conventions §5b · master: Control Panel repo tools/ggp-footer -->
@@ -618,7 +642,7 @@
           <h3>Obstacles near the path</h3>
           <div id="obsList"></div>
         </div>
-        <p class="adv"><b>Advisory only.</b> A picture of the planned path against the FAA's published airspace, not for navigation. Class D and Restricted area hours, NOTAMs and TFRs are not applied: check them in your briefing. Obstacles are the FAA's Digital Obstacle File: obstacles reported to the FAA, not every obstacle that exists. Floors and ceilings are drawn as published; a Class D or C ceiling marked "up to but not including" the airspace above is drawn to its published value.</p>
+        <p class="adv"><b>Limits of this picture.</b> Class D and Restricted area hours are not applied. Obstacles are the FAA's Digital Obstacle File: obstacles reported to the FAA, not every obstacle that exists. Floors and ceilings are drawn as published; a Class D or C ceiling marked "up to but not including" the airspace above is drawn to its published value.</p>
       </div>
     </section>
   </div>
@@ -875,7 +899,7 @@
   const relevant = () => new Set(G.cross.lat.map(L => L.a).concat((G.cross.skims || []).map(k => k.a)));
   // v0.88 (Wayne): airspace chips — which kinds are shown, and Nearby (airspace the route doesn't touch); remembered on this device
   const GRP = { B: 'B', C: 'C', D: 'D', R: 'RP', P: 'RP', M: 'MWA', W: 'MWA', A: 'MWA' };
-  const AS = { B: true, C: true, D: true, RP: true, MWA: true, near: false };
+  const AS = { B: true, C: true, D: true, RP: true, MWA: false, near: false };   // MOA/W/A off until switched on (Wayne)
   try { Object.assign(AS, JSON.parse(localStorage.getItem('ftrAsShow') || '{}')); } catch (e){}
   const kindOn = a => !!AS[GRP[a.kind]];
   let REL = null; const rel = () => (REL && REL.g === G.cross) ? REL.set : (REL = { g: G.cross, set: relevant() }).set;
@@ -903,7 +927,8 @@
   }
   // the 3-D overlays move down by the chip row, and by the Advisory banner's second line where it wraps (phones)
   function setCh(){ const m = $('map3d'), cau = m.querySelector('.v3-cau'); if (m.hidden || !chipBar.isConnected) return;
-    const cb = chipBar.offsetHeight + 6; m.style.setProperty('--cb', cb + 'px'); m.style.setProperty('--ch', (cb + (cau ? Math.max(0, cau.offsetHeight - 28) : 0)) + 'px'); }
+    const cauH = cau ? cau.offsetHeight : 26; m.style.setProperty('--ct', (8 + cauH + 6) + 'px');
+    m.style.setProperty('--ch', Math.max(0, cauH + 6 + chipBar.offsetHeight + 6 - 30) + 'px'); }
   window.addEventListener('resize', () => requestAnimationFrame(setCh));
 
   // v0.77: Douglas-Peucker on lat/lon points, tolerance in metres

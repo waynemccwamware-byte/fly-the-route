@@ -71,8 +71,8 @@
 
   async function open(box, D){
     const keepBig = big3, pend = S ? { wantFly: S.wantFly, wantPick: S.wantPick, wantGoto: S.wantGoto } : {}; close(true);   // v0.56: a rebuild (obstacles arriving) keeps a pending Fly / pick
-    box.innerHTML = `<div class="v3-load">Loading 3-D…</div><div class="v3-cau"><b>Advisory only</b> · ${(D.ASP || []).some(a => a.src === 'openAIP') ? 'FAA (ADDS) and openAIP airspace' : 'FAA airspace as published in ADDS'} · not for navigation</div>
-      <div class="v3-ctl"><div class="v3-grp" role="group" aria-label="3-D view"><button data-v="route" aria-pressed="true">Route</button><button data-v="dep">Departure</button><button data-v="arr">Arrival</button></div>
+    box.innerHTML = `<div class="v3-load">Loading 3-D…</div><div class="v3-cau"><b>Advisory only</b> · not for navigation</div>
+      <div class="v3-ctl"><div class="v3-grp" role="group" aria-label="3-D view"><button data-v="route" aria-pressed="false">Route</button><button data-v="dep" aria-pressed="true">Departure</button><button data-v="arr">Arrival</button></div>
       <div class="v3-grp" role="group" aria-label="Relief"><button data-ex="1" aria-pressed="true">1×</button><button data-ex="2" aria-pressed="false">2×</button><button data-ex="3" aria-pressed="false">3×</button></div></div>
       <div class="v3-hud"></div><button type="button" class="v3-big"></button><button type="button" class="v3-flybtn">Fly the route</button>
       <div class="v3-north" title="True north" aria-label="North arrow"><svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="18" fill="rgba(16,20,26,.72)" stroke="#3a4454"/><path d="M20 9 L25 24 L20 21.5 L15 24 Z" fill="#ff5a4a"/><text x="20" y="35" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-weight="700" font-size="9" fill="#fff">N</text></svg></div>`;
@@ -486,7 +486,7 @@
       controls.target.y *= EX / old; camera.position.y *= EX / old; controls.update();
       box.querySelectorAll('.v3-ctl [data-ex]').forEach(q => q.setAttribute('aria-pressed', String(q === btn)));
     }));
-    view('route');
+    view('dep');   // v0.88 (Wayne): opens on the departure; the whole-route view of a long route is a thin tilted strip
 
     const hud = box.querySelector('.v3-hud'), north = box.querySelector('.v3-north'), ctl = box.querySelector('.v3-ctl');
     const REC = { on: false };   // v0.61: video recording state
@@ -1084,7 +1084,7 @@
       if (F.model){ scene.remove(F.model); F.model.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); F.model = null; }
       bar.hidden = true; fhud.hidden = true; alertEl.hidden = true; strip.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1); SPOT = false; F.spotForce = null; markAc({}); applyAirspace(0, null);
       window.dispatchEvent(new CustomEvent('ftr-fly', { detail: { on: false } }));
-      controls.enabled = true; controls.autoRotate = false; controls.enablePan = true; controls.minDistance = 40; camera.fov = 50; camera.near = 5; camera.updateProjectionMatrix(); view('route');
+      controls.enabled = true; controls.autoRotate = false; controls.enablePan = true; controls.minDistance = 40; camera.fov = 50; camera.near = 5; camera.updateProjectionMatrix(); view('dep');
     }
     function state(){
       const Q = Sm, t = Math.max(0, Math.min(path.T, F.t)); let lo = 0, hi = Q.length - 1;
