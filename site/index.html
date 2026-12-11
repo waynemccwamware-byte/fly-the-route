@@ -247,11 +247,15 @@
   .v3-acmark span{ padding:1px 6px; border-radius:4px; background:rgba(10,12,16,.85); color:#ffd200; font:600 12px 'IBM Plex Mono', monospace; }   /* v0.54: Spotlight, Profile and Exit stay together */
   .v3-fbar button.snd{ display:inline-flex; align-items:center; justify-content:center; padding:0 9px; }
   .v3-fbar input[type=range]{ flex:1 1 140px; min-width:120px; accent-color:#33d1ff; }
-  /* v0.88: the slider's track shows where the path is inside airspace (painted by route3d.js) */
-  .v3-fbar input[type=range].ins{ -webkit-appearance:none; appearance:none; height:8px; border-radius:4px; margin:0 4px; cursor:pointer; }
-  .v3-fbar input[type=range].ins::-webkit-slider-thumb{ -webkit-appearance:none; appearance:none; width:16px; height:16px; border-radius:50%; background:#33d1ff; border:2px solid #0b0f14; }
+  /* v0.88 (Wayne): cyan track; where the path is inside airspace shown, red outlines (edges only), as in the 3-D view */
+  .v3-sl{ position:relative; flex:1 1 140px; min-width:120px; display:flex; align-items:center; }
+  .v3-sl input[type=range]{ flex:1 1 auto; width:100%; min-width:0; }
+  .v3-fbar input[type=range].ins{ -webkit-appearance:none; appearance:none; height:6px; border-radius:3px; margin:0; background:#33d1ff; cursor:pointer; }
+  .v3-fbar input[type=range].ins::-webkit-slider-thumb{ -webkit-appearance:none; appearance:none; width:16px; height:16px; border-radius:50%; background:#33d1ff; border:2px solid #0b0f14; position:relative; z-index:2; }
   .v3-fbar input[type=range].ins::-moz-range-thumb{ width:13px; height:13px; border-radius:50%; background:#33d1ff; border:2px solid #0b0f14; }
   .v3-fbar input[type=range].ins::-moz-range-track{ background:transparent; }
+  .v3-slm{ position:absolute; inset:0; pointer-events:none; }
+  .v3-slm i{ position:absolute; top:50%; height:12px; transform:translateY(-50%); border:1.5px solid #ff3030; border-radius:3px; box-sizing:border-box; }
   .v3-fbar .pp{ min-width:44px; color:#ffb000; }
   @media (max-width:600px){ .v3-fbar{ padding-right:54px; } }   /* room for the Feedback button */
   .v3-ft{ font:600 12px 'IBM Plex Mono', monospace; color:#fff; min-width:82px; }
@@ -371,6 +375,8 @@
     .v3-fbar .v3-grp.rates button:last-child, .v3-fbar .v3-grp.cams button:last-child, .v3-ctl .v3-grp button:last-child{ border-radius:0 6px 6px 0; }
     .v3-fbar .v3-grp button[aria-pressed=true], .v3-ctl .v3-grp button[aria-pressed=true]{ position:relative; z-index:1; }
     .v3-big{ width:34px; height:34px; left:13px; }
+    .v3-fbar .v3-end button{ min-height:24px; padding:0 7px; font-size:11px; }   /* Auto-Spot, Spotlight, Profile, Exit: smaller still */
+    .v3-fbar .v3-end{ gap:3px; }
     .map3d .v3-fhud{ top:8px; display:flex; flex-direction:column; width:240px; max-width:none; font-size:11px; line-height:1.45; padding:5px 7px; }
     .map3d .v3-fhud .v3-mini{ order:-1; margin:0 0 5px; }
     .map3d .v3-fhud[hidden]{ display:none; }

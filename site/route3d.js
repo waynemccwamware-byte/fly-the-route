@@ -72,7 +72,7 @@
   async function open(box, D){
     const keepBig = big3, pend = S ? { wantFly: S.wantFly, wantPick: S.wantPick, wantGoto: S.wantGoto } : {}; close(true);   // v0.56: a rebuild (obstacles arriving) keeps a pending Fly / pick
     box.innerHTML = `<div class="v3-load">Loading 3-D…</div><div class="v3-cau"><b>Advisory only</b> · not for navigation</div>
-      <div class="v3-ctl"><div class="v3-grp" role="group" aria-label="3-D view"><button data-v="route" aria-pressed="false">Route</button><button data-v="dep" aria-pressed="true">Departure</button><button data-v="arr">Arrival</button></div>
+      <div class="v3-ctl"><div class="v3-grp" role="group" aria-label="3-D view"><button data-v="dep" aria-pressed="true">Departure</button><button data-v="route" aria-pressed="false">Route</button><button data-v="arr">Arrival</button></div>
       <div class="v3-grp" role="group" aria-label="Relief"><button data-ex="1" aria-pressed="true">1×</button><button data-ex="2" aria-pressed="false">2×</button><button data-ex="3" aria-pressed="false">3×</button></div></div>
       <div class="v3-hud"></div><button type="button" class="v3-big"></button><button type="button" class="v3-flybtn">Fly the route</button>
       <div class="v3-north" title="True north" aria-label="North arrow"><svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="18" fill="rgba(16,20,26,.72)" stroke="#3a4454"/><path d="M20 9 L25 24 L20 21.5 L15 24 Z" fill="#ff5a4a"/><text x="20" y="35" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-weight="700" font-size="9" fill="#fff">N</text></svg></div>`;
@@ -865,7 +865,7 @@
     const SPK = on => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" stroke="none"/>${on ? '<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>' : '<path d="M17 9l5 6M22 9l-5 6"/>'}</svg>`;
     function barHtml(){
       const b = (k, v, t) => `<button type="button" data-${k}="${v}" aria-pressed="false">${t}</button>`;
-      return `<button type="button" class="pp" data-pp="1">❚❚</button><span class="v3-ft"></span><input type="range" min="0" max="1000" value="0" aria-label="Position along the route">
+      return `<button type="button" class="pp" data-pp="1">❚❚</button><span class="v3-ft"></span><span class="v3-sl"><input type="range" min="0" max="1000" value="0" aria-label="Position along the route"><span class="v3-slm"></span></span>
         <div class="v3-grp rates">${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
         <div class="v3-grp cams">${b('cam', 'chase', 'Chase')}${b('cam', 'orbit', 'Orbit')}${b('cam', 'pilot', 'Pilot')}</div>
         <button type="button" class="cyc" data-ratecyc="1" title="Playback speed (tap to change)"></button><button type="button" class="cyc" data-camcyc="1" title="View (tap to change)"></button>
@@ -877,11 +877,10 @@
       const tAt = sv => { const p = Sm.find(q => q.s >= sv) || Sm[Sm.length - 1]; return p.t / path.T * 100; };
       const segs = (D.cross ? D.cross.ins : []).filter(I => !off(I.a)).map(I => [tAt(I.s0), tAt(I.s1)]).sort((a, b) => a[0] - b[0]), m = [];
       segs.forEach(g => { const L = m[m.length - 1]; if (L && g[0] <= L[1] + .2) L[1] = Math.max(L[1], g[1]); else m.push(g.slice()); });
-      const BASE = '#3a4656', IN = '#0f7fa3', st = []; let at = 0;
-      m.forEach(([a, b]) => { st.push(`${BASE} ${at}%`, `${BASE} ${a}%`, `${IN} ${a}%`, `${IN} ${Math.max(b, a + .4)}%`); at = Math.max(b, a + .4); });
-      st.push(`${BASE} ${at}%`, `${BASE} 100%`);
-      r.classList.add('ins'); r.style.background = `linear-gradient(to right, ${st.join(', ')})`;
-      r.title = m.length ? 'Darker: inside airspace shown' : '';
+      // red outlines over a cyan track, as the 3-D view's red "inside" edges
+      const mk = bar.querySelector('.v3-slm'); r.classList.add('ins');
+      if (mk) mk.innerHTML = m.map(([a, b]) => { const w = Math.max(.6, b - a); return `<i style="left:calc(8px + (100% - 16px) * ${(a / 100).toFixed(4)});width:calc((100% - 16px) * ${(w / 100).toFixed(4)})"></i>`; }).join('');
+      r.title = m.length ? 'Red outlines: inside airspace shown' : '';
     }
     function syncBar(){
       const pp = bar.querySelector('.pp'); if (!pp) return; pp.textContent = F.play ? '❚❚' : '▶';
