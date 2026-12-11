@@ -701,7 +701,7 @@
     }
     function pick(h){ if (!h) return; tok++; inp.value = h.code; AP[k] = h; showName(k); open(false); save();
       $('clr').hidden = !anyRoute(); clearTimeout(rwT); lookRunways(); }
-    inp.addEventListener('input', () => { AP[k] = null; showName(k); clearTimeout(t); t = setTimeout(() => search(true), 250); });
+    inp.addEventListener('input', () => { tok++; AP[k] = null; showName(k); clearTimeout(t); t = setTimeout(() => search(true), 250); });
     inp.addEventListener('focus', () => { const v = inp.value.trim(); if (!v) return;
       // focused on an airport already chosen: show it and the airports near it (handy for an alternate)
       if (AP[k] && code(k)){ const ref = AP[k], my = ++tok; render([ref]);
