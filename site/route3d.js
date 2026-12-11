@@ -1158,7 +1158,7 @@
       while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Q[m].t <= t) lo = m; else hi = m; }
       const a = Q[lo], b = Q[hi], f = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0, l = k => a[k] + (b[k] - a[k]) * f;
       let dh = b.h - a.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-      return { i: lo, x: l('x'), z: l('z'), alt: l('alt'), altFt: l('altFt'), y: Y(Math.max(l('alt'), hG(l('x'), l('z')) + 4)) + 1.5, h: a.h + dh * f, bank: l('bank'), pitch: l('pitch'), v: l('v'), vs: l('vs'), gnd: l('gnd'), s: l('s'), gam: l('gam'), leg: a.leg, ph: a.ph };
+      return { i: lo, x: l('x'), z: l('z'), alt: l('alt'), altFt: l('altFt'), y: Y(Math.max(l('alt'), hG(l('x'), l('z')) + 4)) + (rwPlane(l('x'), l('z')) == null ? 1.5 : .15),   /* v1.04: on a runway the wheels sit on its surface (the 1.5 m lift, kept over open terrain, left them hovering) */ h: a.h + dh * f, bank: l('bank'), pitch: l('pitch'), v: l('v'), vs: l('vs'), gnd: l('gnd'), s: l('s'), gam: l('gam'), leg: a.leg, ph: a.ph };
     }
     const insideAt = s => (D.cross ? D.cross.ins : []).filter(I => !off(I.a) && s >= I.s0 && s <= I.s1);
     const nextIn = s => (D.cross ? D.cross.ins : []).find(I => !off(I.a) && I.s0 > s);
