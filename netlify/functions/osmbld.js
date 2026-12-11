@@ -40,7 +40,7 @@ exports.handler = async (event) => {
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 85) return reply(400, { error: 'lat, lon' });
   let res = null, used = 0;
   try {
-    for (const km of [2, 1.2]){ res = await box(lat, lon, km); used = km; if (res.ok) break; if (res.status !== 400 && res.status !== 509) break; }   // 400 = too many nodes in the box
+    for (const km of [2, 1.2, 0.6]){ res = await box(lat, lon, km); used = km; if (res.ok) break; if (res.status !== 400 && res.status !== 509) break; }   // 400 = too many nodes in the box
     if (!res.ok) return reply(502, { error: 'OpenStreetMap answered ' + res.status });
     const j = await res.json(), els = j.elements || [], nodes = new Map();
     els.forEach(e => { if (e.type === 'node') nodes.set(e.id, [e.lon, e.lat]); });
