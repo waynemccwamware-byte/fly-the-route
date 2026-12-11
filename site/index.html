@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.90 (11-Dec-2026, Wayne): shared footer v1.20: the floating Feedback button no longer bobs up and down over the 3-D flight bar on iPhone. -->
 <!-- v0.89 (11-Dec-2026, Wayne): the computer layout (compact 3-D buttons, inset map top-right, shorter mini profile, taller map) applies from 560 px wide with a mouse, not 900 px: a narrower or zoomed-in window had fallen back to the phone-size layout. -->
 <!-- v0.88 (cont.): MOAs, Warning and Alert areas from FAA ADDS (openAIP Danger areas in Canada drawn as Warning areas); airspace chips inside the map, 2-D and 3-D (B · C · D · P/R · MOA/W/A · Nearby, All · None), remembered on the device; hidden airspace is left out of the map, profile, tables, pulses, Spotlight, Auto-Spot and playback slow-downs, and switching doesn't restart a flight; "TFRs are not shown" in the notice. -->
 <!-- v0.88 (11-Dec-2026, Wayne): amber "Web app: plan on the ground" notice under the purpose line (pre-trip planning, not in flight or for navigation; needs an internet connection; check NOTAMs, TFRs and airspace hours), styled as Mexican Airstrips' web-note. -->
@@ -395,7 +396,7 @@
   .adv b{ color:var(--text-primary); }   /* v0.88: plain note; the amber notice is at the top */
   @media (max-width:600px){ #prof{ height:230px; } .row .fld.num{ width:88px; } }
 </style>
-<!-- GGP-FOOTER-CSS START v1.19 · 10-Dec-2026 · shared footer styles + language core, App Conventions §5b · master: Control Panel repo tools/ggp-footer -->
+<!-- GGP-FOOTER-CSS START v1.20 · 11-Dec-2026 · shared footer styles + language core, App Conventions §5b · master: Control Panel repo tools/ggp-footer -->
 <script>
 (function () {
   if (window.ggpLang) return;
@@ -593,7 +594,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.89 · 11-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.90 · 11-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
@@ -663,7 +664,7 @@
 
   <p class="fine">Data: route fixes, runways, Class B / C / D airspace, the Prohibited and Restricted areas, and MOAs, Warning and Alert areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Canada: airspace, and airports and navaids the FAA doesn't list, from <a href="https://www.openaip.net" target="_blank" rel="noopener">openAIP</a> (daily export files; community data, CC BY-NC 4.0). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. 3-D buildings near the airports (all within 1.5 NM; the larger ones out to 5 NM): FEMA <a href="https://gis-fema.hub.arcgis.com/pages/usa-structures" target="_blank" rel="noopener">USA Structures</a> (FEMA / Oak Ridge National Laboratory, public domain); outside the US, buildings within about 2 km of each airport from OpenStreetMap (© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL) or Microsoft's machine-detected <a href="https://github.com/microsoft/GlobalMLBuildingFootprints" target="_blank" rel="noopener">Global ML Building Footprints</a> (CDLA Permissive 2.0), whichever has more; measured heights where FEMA has them (lighter), otherwise stylized by building use (darker). Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited, Restricted and Warning areas blue hatched, MOAs and Alert areas magenta hatched.</p>
 
-  <!-- GGP-FOOTER START v1.19 · 10-Dec-2026 · shared footer, App Conventions §5a · master: Control Panel repo tools/ggp-footer -->
+  <!-- GGP-FOOTER START v1.20 · 11-Dec-2026 · shared footer, App Conventions §5a · master: Control Panel repo tools/ggp-footer -->
 <footer class="ggp-footer" data-ggp-app="Fly the Route — thru 3D Airspace">
   <div class="ggp-back"><a href="https://geezer-geek-pilot-control-panel.netlify.app/" data-es="&larr; Volver a las apps de GeezerGeek Pilot">&larr; Back to GeezerGeek Pilot Apps</a></div>
   <div class="ggp-credit">Wayne McClelland (<a href="https://geezer-geek-pilot-control-panel.netlify.app/airports/" target="_blank" rel="noopener" data-es="aeropuertos visitados">airports visited</a>), <a href="https://youtube.com/@GeezerGeekPilot" target="_blank" rel="noopener">GeezerGeek Pilot</a>, <a href="https://geezer-geek-pilot-control-panel.netlify.app/reference" target="_blank" rel="noopener" data-es="Material de referencia">Reference Materials</a></div>
@@ -1203,7 +1204,7 @@
   fetch('https://tally.yuki.sh/counters/wamware/fly-the-route', { method: 'POST' }).catch(() => {});
 })();
 </script>
-<!-- GGP-FOOTER-JS START v1.19 · 10-Dec-2026 · shared footer script, App Conventions §6a/§6b · master: Control Panel repo tools/ggp-footer -->
+<!-- GGP-FOOTER-JS START v1.20 · 11-Dec-2026 · shared footer script, App Conventions §6a/§6b · master: Control Panel repo tools/ggp-footer -->
 <script>
 (() => {
   if (window.__ggpFooter) return;
@@ -1301,7 +1302,7 @@
     x.setAttribute('aria-label', x.title);
     document.body.appendChild(wrap);
     const seen = new Set();
-    let raf = 0;
+    let raf = 0, curLift = 0;
     const soon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; update(); }); };
     const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => {
       es.forEach((e) => { if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); }); soon();
@@ -1320,15 +1321,19 @@
       const off = [...seen].some((b) => b.isConnected && b.offsetParent) || covered();
       wrap.classList.toggle('off', off);
       if (off) { const n = wrap.querySelector('.ggp-fab-note'); if (n) n.remove(); }
-      wrap.style.transform = '';
-      if (off) return;
-      const r = fab.getBoundingClientRect();
+      // v1.20 (Wayne, iPhone: the button bobbed up and down every second over Fly the Route's 3-D bar): the lift is worked out from
+      // where the button sits without it (its rectangle less the current translate) and set only when it changes; v1.19 cleared
+      // it and set it again on every check, and the .2 s transform transition made Safari animate down and back up each time
+      if (off) { if (curLift) { curLift = 0; wrap.style.transform = ''; } return; }
+      let ty = 0; try { ty = new DOMMatrixReadOnly(getComputedStyle(wrap).transform).m42 || 0; } catch (e) { /* no transform */ }
+      const q = fab.getBoundingClientRect(), r = { left: q.left, right: q.right, top: q.top - ty, bottom: q.bottom - ty };
       let lift = 0;
       document.querySelectorAll('.leaflet-control, .maplibregl-ctrl, [data-ggp-fab-avoid]').forEach((c) => {
         const b = c.getBoundingClientRect();
         if (b.width && b.height && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom) lift = Math.max(lift, r.bottom - b.top + 8);
       });
-      if (lift) wrap.style.transform = 'translateY(-' + Math.round(lift) + 'px)';
+      lift = Math.round(lift);
+      if (lift !== curLift) { curLift = lift; wrap.style.transform = lift ? 'translateY(-' + lift + 'px)' : ''; }
     }
     addEventListener('scroll', soon, { passive: true });
     addEventListener('resize', soon);
