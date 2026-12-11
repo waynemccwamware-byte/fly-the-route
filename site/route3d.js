@@ -218,7 +218,7 @@
     // Spotlight or slow playback; switching shows / hides what's built, so a flight carries on
     const off = a => !!(D.isOff && D.isOff(a));
     function applyVis(){ FADE.forEach(FA => { const h = off(FA.a); if (FA.hid === h) return; FA.hid = h; FA.objs.forEach(o => { o.visible = !h; }); if (h && FA.glow) FA.glow.grp.visible = false; }); }
-    applyVis(); my.refreshVis = () => { applyVis(); if (F && F.on) applyAirspace(performance.now(), F.sNow); };
+    applyVis(); my.refreshVis = () => { applyVis(); if (F && F.on){ applyAirspace(performance.now(), F.sNow); paintSlider(); } };
 
     // ---------- runways of the two airports (v0.73: on the lifted runway plane, RWP) ----------
     (D.rws || []).forEach(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, w = Math.max(20, rw.widthFt / FT) / 2;
@@ -871,6 +871,18 @@
         <button type="button" class="cyc" data-ratecyc="1" title="Playback speed (tap to change)"></button><button type="button" class="cyc" data-camcyc="1" title="View (tap to change)"></button>
         <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><span class="v3-grp v3-end"><button type="button" data-autospot="1" aria-pressed="${FP.autoSpot}" title="Turn Spotlight on by itself when nearing, passing close to or inside airspace">Auto-Spot</button><button type="button" class="spotb" data-spot="1" title="Spotlight the airspace you're in or nearing, zoomed out so you can rotate around it (or press A)" aria-pressed="false">Spotlight</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-end="1">Exit</button></span>`;
     }
+    // v0.88 (Wayne): the play slider's track is darker cyan where the path is inside airspace that's shown (the chips)
+    function paintSlider(){
+      const r = bar.querySelector('input[type=range]'); if (!r) return;
+      const tAt = sv => { const p = Sm.find(q => q.s >= sv) || Sm[Sm.length - 1]; return p.t / path.T * 100; };
+      const segs = (D.cross ? D.cross.ins : []).filter(I => !off(I.a)).map(I => [tAt(I.s0), tAt(I.s1)]).sort((a, b) => a[0] - b[0]), m = [];
+      segs.forEach(g => { const L = m[m.length - 1]; if (L && g[0] <= L[1] + .2) L[1] = Math.max(L[1], g[1]); else m.push(g.slice()); });
+      const BASE = '#3a4656', IN = '#0f7fa3', st = []; let at = 0;
+      m.forEach(([a, b]) => { st.push(`${BASE} ${at}%`, `${BASE} ${a}%`, `${IN} ${a}%`, `${IN} ${Math.max(b, a + .4)}%`); at = Math.max(b, a + .4); });
+      st.push(`${BASE} ${at}%`, `${BASE} 100%`);
+      r.classList.add('ins'); r.style.background = `linear-gradient(to right, ${st.join(', ')})`;
+      r.title = m.length ? 'Darker: inside airspace shown' : '';
+    }
     function syncBar(){
       const pp = bar.querySelector('.pp'); if (!pp) return; pp.textContent = F.play ? '❚❚' : '▶';
       bar.querySelector('.v3-ft').textContent = fmtT(F.t) + ' / ' + fmtT(path.T) + (FP.rate ? '' : ' · ' + Math.round(F.rate || 1) + '×') + (REC.on ? ' · ● REC ' + fmtT((performance.now() - REC.t0 - REC.pausedMs) / 1000) : '');
@@ -1073,7 +1085,7 @@
       F.t = 0; F.play = true; F.on = true; F.rate = 0; FP.rate = 0; SND.g = 0; sndInit(); SPOT = false; F.spotV = null; F.spotForce = null;
       if (F.model){ scene.remove(F.model); }
       F.model = aircraft(FP.ac); scene.add(F.model);
-      ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml();
+      ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml(); paintSlider();
       strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn);
       F.spotAuto = false; F.spotManual = false;
       box.classList.add('flying'); setCam(F.cam === 'dir' ? 'chase' : F.cam || 'chase'); syncBar(); F.last = performance.now(); window.dispatchEvent(new Event('resize'));

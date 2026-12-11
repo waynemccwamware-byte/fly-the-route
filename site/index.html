@@ -247,6 +247,11 @@
   .v3-acmark span{ padding:1px 6px; border-radius:4px; background:rgba(10,12,16,.85); color:#ffd200; font:600 12px 'IBM Plex Mono', monospace; }   /* v0.54: Spotlight, Profile and Exit stay together */
   .v3-fbar button.snd{ display:inline-flex; align-items:center; justify-content:center; padding:0 9px; }
   .v3-fbar input[type=range]{ flex:1 1 140px; min-width:120px; accent-color:#33d1ff; }
+  /* v0.88: the slider's track shows where the path is inside airspace (painted by route3d.js) */
+  .v3-fbar input[type=range].ins{ -webkit-appearance:none; appearance:none; height:8px; border-radius:4px; margin:0 4px; cursor:pointer; }
+  .v3-fbar input[type=range].ins::-webkit-slider-thumb{ -webkit-appearance:none; appearance:none; width:16px; height:16px; border-radius:50%; background:#33d1ff; border:2px solid #0b0f14; }
+  .v3-fbar input[type=range].ins::-moz-range-thumb{ width:13px; height:13px; border-radius:50%; background:#33d1ff; border:2px solid #0b0f14; }
+  .v3-fbar input[type=range].ins::-moz-range-track{ background:transparent; }
   .v3-fbar .pp{ min-width:44px; color:#ffb000; }
   @media (max-width:600px){ .v3-fbar{ padding-right:54px; } }   /* room for the Feedback button */
   .v3-ft{ font:600 12px 'IBM Plex Mono', monospace; color:#fff; min-width:82px; }
