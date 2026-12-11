@@ -746,10 +746,13 @@
     const HOME = (() => { const ins = (D.cross ? D.cross.ins : []).slice().sort((a, b) => a.s0 - b.s0), len = path.len;
       const namesAt = p => new Set(p ? D.ASP.filter(a => RC.inAs([p.lat, p.lon], a)).map(a => a.name) : []);
       const dep = namesAt(Sm[0]), arr = namesAt(Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]);
+      // v0.80 (Wayne, KTEB-KLGA: Auto-Spot missed the New York Class B): in a Class B only the sector holding the field counts as home;
+      // the shelves around it still need a clearance to enter, so they pulse and Auto-Spot like any other airspace
+      const sect = new Set(); [Sm[0], Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]].forEach(p => { if (p) D.ASP.forEach(a => { if (a.kind === 'B' && RC.inAs([p.lat, p.lon], a)) sect.add(a); }); });
       let depEnd = -1; ins.forEach(I => { if (dep.has(I.a.name) && I.s0 <= Math.max(0, depEnd) + NM) depEnd = Math.max(depEnd, I.s1); });
       let arrStart = len + 1; ins.slice().reverse().forEach(I => { if (arr.has(I.a.name) && I.s1 >= Math.min(len, arrStart) - NM) arrStart = Math.min(arrStart, I.s0); });
-      return { dep, arr, depEnd, arrStart }; })();
-    const isHome = a => HOME.dep.has(a.name) || HOME.arr.has(a.name);   // v0.60 (Wayne): the two airports' own airspace never pulses, alerts or slows playback
+      return { dep, arr, depEnd, arrStart, sect }; })();
+    const isHome = a => a.kind === 'B' ? HOME.sect.has(a) : (HOME.dep.has(a.name) || HOME.arr.has(a.name));   // v0.60 (Wayne): the two airports' own airspace never pulses, alerts or slows playback
     // v0.54 (Wayne): targets are the individual sector (one Class B shelf), not every sector sharing the name
     function targetsAt(sv){
       const spot = new Set(), pulse = new Map(), band = new Map();
