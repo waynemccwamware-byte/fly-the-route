@@ -896,7 +896,7 @@
       bar.querySelectorAll('[data-rate]').forEach(q => q.setAttribute('aria-pressed', String(+q.dataset.rate === FP.rate)));
       bar.querySelectorAll('[data-cam]').forEach(q => q.setAttribute('aria-pressed', String(q.dataset.cam === F.cam)));
       { const rc = bar.querySelector('[data-ratecyc]'), cc = bar.querySelector('[data-camcyc]'), CN = { chase: 'Chase', orbit: 'Orbit', pilot: 'Pilot', spot: 'Spotlight', dir: 'Auto camera' };
-        const rt = 'Speed: ' + rateTxt(FP.rate), ct = 'View: ' + (CN[F.cam] || F.cam); if (rc && rc.textContent !== rt) rc.textContent = rt; if (cc && cc.textContent !== ct) cc.textContent = ct; }
+        const sq = PORTRAIT() /* v0.93: short labels on a phone in portrait */, rt = (sq ? '' : 'Speed: ') + rateTxt(FP.rate), ct = (sq ? '' : 'View: ') + (CN[F.cam] || F.cam); if (rc && rc.textContent !== rt) rc.textContent = rt; if (cc && cc.textContent !== ct) cc.textContent = ct; }
       // redraw the speaker icon only when it changes: replacing it every frame swallowed clicks on the icon (the mute bug)
       const sb = bar.querySelector('[data-snd]'); if (sb && sb.dataset.on !== String(SND.on)){ sb.dataset.on = String(SND.on); sb.innerHTML = SPK(SND.on); sb.setAttribute('aria-pressed', String(SND.on)); }
     }

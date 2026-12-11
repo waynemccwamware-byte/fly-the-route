@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v0.93 (11-Dec-2026, Wayne): "prototype" dropped from the version line; the flight readout and the inset map each fold to a small tab on a tap (Readout / Map), remembered on the device. -->
+<!-- v0.93 (11-Dec-2026, Wayne): "prototype" dropped from the version line; the flight readout and the inset map each fold to a small tab on a tap (Readout / Map), remembered on the device; phone portrait: the flight bar in two rows (short Speed / View labels, smaller buttons). -->
 <!-- v0.92 (11-Dec-2026, Wayne): phone landscape: inset map in the top-right corner with the readout under it, as on computers (it had sat lower, under the chips). -->
 <!-- v0.91 (11-Dec-2026, Wayne): phone portrait: the flight readout and the inset map are separate boxes sized to their content (one box the inset's height left empty space under the readout). -->
 <!-- v0.90 (11-Dec-2026, Wayne): shared footer v1.20: the floating Feedback button no longer bobs up and down over the 3-D flight bar on iPhone. -->
@@ -274,6 +274,16 @@
   .v3-slm i{ position:absolute; top:50%; height:12px; transform:translateY(-50%); border:1.5px solid #ff3030; border-radius:3px; box-sizing:border-box; }
   .v3-fbar .pp{ min-width:44px; color:#ffb000; }
   @media (max-width:600px){ .v3-fbar{ padding-right:54px; } }   /* room for the Feedback button */
+  /* v0.93 (Wayne): phone portrait: the flight bar in two rows (play, time, slider; then speed, view, sound, Auto-Spot … Exit) */
+  @media (pointer:coarse) and (max-width:560px){
+    .v3-fbar{ padding:5px 6px; gap:5px 4px; }
+    .v3-fbar button{ min-height:30px !important; padding:0 6px; font-size:11px; border-radius:7px; }
+    .v3-fbar .pp{ min-width:34px; }
+    .v3-fbar .v3-ft{ font-size:11px; }
+    .v3-fbar .v3-sl{ flex:1 1 calc(100% - 210px); min-width:90px; }
+    .v3-fbar .v3-end{ gap:4px; }
+    .v3-fbar button.snd{ padding:0 6px; } .v3-fbar button.snd svg{ width:15px; height:15px; }
+  }
   .v3-ft{ font:600 12px 'IBM Plex Mono', monospace; color:#fff; min-width:82px; }
   .v3-fhud{ position:absolute; right:8px; top:calc(44px + var(--ch, 0px)); z-index:3; padding:6px 9px; border-radius:8px; background:rgba(10,12,16,.72); font:500 12px/1.5 'IBM Plex Mono', monospace; color:#fff; pointer-events:none; max-width:calc(100% - 70px); }
   /* v0.93: folded readout / inset map become small tabs */
