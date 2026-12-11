@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v0.94 (11-Dec-2026, Wayne): VFR waypoints (VPLSR …) and other fixes the FAA's ADDS layers lack, from the FAA's 28-day NASR FIX data via netlify/functions/nasrfix.js (downloaded once a cycle, kept in Netlify Blobs). -->
+<!-- v0.94 (11-Dec-2026, Wayne): sample route KOXR SMO VPLSR/F085 KAVX, with a grey note that sample routes may hold intentional "gotchas"; VFR waypoints (VPLSR …) and other fixes the FAA's ADDS layers lack, from the FAA's 28-day NASR FIX data via netlify/functions/nasrfix.js (downloaded once a cycle, kept in Netlify Blobs). -->
 <!-- v0.93 (11-Dec-2026, Wayne): "prototype" dropped from the version line; the flight readout and the inset map each fold to a small tab on a tap (Readout / Map), remembered on the device; phone portrait: the flight bar in two rows (short Speed / View labels, smaller buttons). -->
 <!-- v0.92 (11-Dec-2026, Wayne): phone landscape: inset map in the top-right corner with the readout under it, as on computers (it had sat lower, under the chips). -->
 <!-- v0.91 (11-Dec-2026, Wayne): phone portrait: the flight readout and the inset map are separate boxes sized to their content (one box the inset's height left empty space under the readout). -->
@@ -111,6 +111,7 @@
   :root[lang^="es"] .es-beta{ display:block; }
   .purpose-line{ font-size:12.5px; color:var(--teal); margin:4px 4px 10px; line-height:1.5; }
   .purpose-label{ color:var(--text-primary); }
+  .samp-note{ color:var(--text-muted); font-size:12.5px; margin-left:4px; align-self:center; white-space:normal; }   /* v0.94 */
   .web-note{ margin:0 4px 12px; padding:8px 12px; border-radius:8px; background:var(--amber); color:#1a1200; font-size:12.5px; line-height:1.45; }   /* v0.88: inverted amber notice, as Mexican Airstrips v0.96 (Wayne) */
   .web-note b{ color:#1a1200; }
   .web-note{ margin:0 4px 12px; padding:8px 12px; border-radius:8px; background:var(--amber); color:#1a1200; font-size:12.5px; line-height:1.45; }   /* v0.96: inverted amber offline notice (Wayne) */
@@ -635,12 +636,12 @@
         <p class="hint">Departure and arrival: an ICAO or FAA/IATA code, an airport name or a city; the list also shows public-use airports within 30 NM. Route: the fixes in between, as in a flight plan (blank = direct; a whole route pasted here is split into the three fields). US; Canada and the Mexican border area with cautions. VFR waypoints too (VPLSR). Airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
         <div class="rt3">
           <div class="apf"><label class="lbl" for="dep">Departure airport</label>
-            <div class="acbox"><input id="dep" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSBA, SBA or Santa Barbara" value="KSBA" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="depL"><button type="button" id="depX" class="clr" title="Clear the departure airport" aria-label="Clear the departure airport">✕</button><div class="acl" id="depL" role="listbox" hidden></div></div>
+            <div class="acbox"><input id="dep" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSBA, SBA or Santa Barbara" value="KOXR" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="depL"><button type="button" id="depX" class="clr" title="Clear the departure airport" aria-label="Clear the departure airport">✕</button><div class="acl" id="depL" role="listbox" hidden></div></div>
             <span class="apname" id="depN"></span></div>
           <div><label class="lbl" for="route">Route (en route)</label>
-            <div class="rbox"><input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HENER/F055 VNY V186 PDZ · blank = direct" value="HENER/F055 VNY SMO SLI"><button type="button" id="clr" class="clr" title="Clear the route" aria-label="Clear the route">✕</button></div></div>
+            <div class="rbox"><input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HENER/F055 VNY V186 PDZ · blank = direct" value="SMO VPLSR/F085"><button type="button" id="clr" class="clr" title="Clear the route" aria-label="Clear the route">✕</button></div></div>
           <div class="apf right"><label class="lbl" for="arr">Arrival airport</label>
-            <div class="acbox"><input id="arr" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSNA, SNA or John Wayne" value="KSNA" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="arrL"><button type="button" id="arrX" class="clr" title="Clear the arrival airport" aria-label="Clear the arrival airport">✕</button><div class="acl" id="arrL" role="listbox" hidden></div></div>
+            <div class="acbox"><input id="arr" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSNA, SNA or John Wayne" value="KAVX" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="arrL"><button type="button" id="arrX" class="clr" title="Clear the arrival airport" aria-label="Clear the arrival airport">✕</button><div class="acl" id="arrL" role="listbox" hidden></div></div>
             <span class="apname" id="arrN"></span></div>
         </div>
         <div class="row">
@@ -650,9 +651,9 @@
           <label>Groundspeed (kt)<input id="gs" class="fld num" inputmode="numeric" value="120"></label>
           <label>Departure runway<select id="depRwy" class="fld rw"><option value="">Auto</option></select></label>
           <label>Arrival runway<select id="arrRwy" class="fld rw"><option value="">Auto</option></select></label>
-          <span class="gobtns" style="display:inline-flex;gap:8px;align-items:flex-end;align-self:flex-end;flex-wrap:nowrap">
+          <span class="gobtns" style="display:inline-flex;gap:8px;align-items:flex-end;align-self:flex-end;flex-wrap:wrap">
           <button class="btn primary" id="go" type="button">Show route</button>
-          <button class="btn" id="sample" type="button" title="Put the sample route and settings back and show it">Load sample route</button>
+          <button class="btn" id="sample" type="button" title="Put the sample route and settings back and show it">Load sample route</button><span class="samp-note">Note: our sample routes may contain intentional "gotchas".</span>
           </span>
         </div>
         <div class="wps" id="wps"></div>
@@ -732,7 +733,7 @@
   // airports are typed; each airport's last pick remembered on this device (a new airport starts on Auto)
   let RWP = {}; try { RWP = JSON.parse(localStorage.getItem('ftrRwyPick') || '{}'); } catch (e){}
   // v0.69 (Wayne): the sample departs KSBA runway 15L, the one most used; a first visit (nothing saved yet) starts with it
-  try { if (!localStorage.getItem('ftrPlan') && !('KSBA' in RWP)) RWP.KSBA = '15L'; } catch (e){ RWP.KSBA = '15L'; }
+
   const RWL = { depRwy: null, arrRwy: null };   // { id (airport), es (ends) }
   function fillRw(k, apId, es, autoId){
     const el = $(k), pick = RWP[apId] || '';
@@ -840,12 +841,13 @@
   $('route').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
   $('go').addEventListener('click', load);
   // v0.68 (Wayne): the sample route (also what a first visit opens with), back at a tap; departure runway 15L, arrival Auto
-  const SAMPLE = { dep: 'KSBA', route: 'HENER/F055 VNY SMO SLI', arr: 'KSNA', initFt: '3500', climb: '500', desc: '500', gs: '120' };
+  // v0.94 (Wayne): sample route Oxnard → Santa Monica VOR → VFR waypoint VPLSR, climbing to 8,500 → Catalina (runways on Auto)
+  const SAMPLE = { dep: 'KOXR', route: 'SMO VPLSR/F085', arr: 'KAVX', initFt: '3500', climb: '500', desc: '500', gs: '120' };
   $('sample').addEventListener('click', () => {
     const cur = fullRoute().toUpperCase().replace(/\s+/g, ' ');
     if (cur && cur !== RTK.map(k => SAMPLE[k]).join(' ') && !confirm('Replace your route with the sample route?')) return;
     KEYS.forEach(k => { $(k).value = SAMPLE[k]; }); save(); showX(); AP.dep = AP.arr = null; confirmCode('dep'); confirmCode('arr');
-    delete RWP.KSNA; RWP.KSBA = '15L'; try { localStorage.setItem('ftrRwyPick', JSON.stringify(RWP)); } catch (e){}
+    delete RWP.KOXR; delete RWP.KAVX; try { localStorage.setItem('ftrRwyPick', JSON.stringify(RWP)); } catch (e){}
     ['depRwy', 'arrRwy'].forEach(k => { $(k).value = ''; RWL[k] = null; });
     lookRunways(); load(); });
 
