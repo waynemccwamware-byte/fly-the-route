@@ -250,6 +250,8 @@
   /* v0.88 (Wayne): cyan track; where the path is inside airspace shown, red outlines (edges only), as in the 3-D view */
   .v3-sl{ position:relative; flex:1 1 140px; min-width:120px; display:flex; align-items:center; }
   .v3-sl input[type=range]{ flex:1 1 auto; width:100%; min-width:0; }
+  .v3-fbar input[type=range].ins:focus{ outline:none; }   /* no focus box around the slider (Wayne); keyboard focus shows on the knob */
+  .v3-fbar input[type=range].ins:focus-visible::-webkit-slider-thumb{ box-shadow:0 0 0 3px rgba(51,209,255,.45); }
   .v3-fbar input[type=range].ins{ -webkit-appearance:none; appearance:none; height:6px; border-radius:3px; margin:0; background:#33d1ff; cursor:pointer; }
   .v3-fbar input[type=range].ins::-webkit-slider-thumb{ -webkit-appearance:none; appearance:none; width:16px; height:16px; border-radius:50%; background:#33d1ff; border:2px solid #0b0f14; position:relative; z-index:2; }
   .v3-fbar input[type=range].ins::-moz-range-thumb{ width:13px; height:13px; border-radius:50%; background:#33d1ff; border:2px solid #0b0f14; }
@@ -828,6 +830,7 @@
   document.querySelector('.rt3').addEventListener('focusout', e => { const to = e.relatedTarget;
     if (to && (to.closest('.rt3') || ['go', 'sample', 'clr'].includes(to.id))) return;
     setTimeout(() => { if (!document.activeElement || !document.activeElement.closest('.rt3')) autoShow(); }, 150); });
+  let loadsDone = 0;
   async function load(){
     shown = norm();
     save(); Route3D.close(); $('map3d').hidden = true; $('map').hidden = false; $('b3d').textContent = '3-D view';
@@ -865,6 +868,8 @@
       const nB = new Set(ASP.filter(a => a.kind === 'B').map(a => a.name)).size, nC = new Set(ASP.filter(a => a.kind === 'C').map(a => a.name)).size, nD = new Set(ASP.filter(a => a.kind === 'D').map(a => a.name)).size, nRP = new Set(ASP.filter(a => a.kind === 'R' || a.kind === 'P').map(a => a.name)).size; const nM = new Set(ASP.filter(a => a.kind === 'M' || a.kind === 'W' || a.kind === 'A').map(a => a.name)).size;
       status(`${''}${fmt(G.path.len / NM)} NM · ${fmtT(G.path.T)} at ${num('gs', 120)} kt · airspace within 12 NM of the route: ${nB} Class B, ${nC} Class C, ${nD} Class D, ${nRP} Prohibited / Restricted, ${nM} MOA / Warning / Alert${terr.missing ? ` · ${terr.missing} terrain tiles missing` : ''}${RC.viaProxy() ? ' · FAA data via the app\'s server' : ''}`, 'ok');
       showIntl(wps, ASP);
+      // v0.88 (Wayne): after Show route, a Tab off the route fields or Load sample route, bring section 2 into view (not on opening the page)
+      if (loadsDone) requestAnimationFrame(() => $('step2').scrollIntoView({ behavior: 'smooth', block: 'start' }));
     } catch (err){
       status('Couldn\'t load the route: ' + esc(err && err.message || err), 'warn');
     } finally { $('go').disabled = false; }
@@ -1192,7 +1197,7 @@
   }
   window.addEventListener('ftr-fly', e => { if (e.detail && e.detail.on === false){ const m = $('map3d'); if (m.style.height){ m.style.height = ''; m.style.minHeight = ''; window.dispatchEvent(new Event('resize')); } } });
 
-  load();
+  load().finally(() => { loadsDone = 1; });   // the page's own first load doesn't scroll
   // ---- open counter (App Conventions §6b; Tally, counts silently, never blocks the app) ----
   fetch('https://tally.yuki.sh/counters/wamware/fly-the-route', { method: 'POST' }).catch(() => {});
 })();
