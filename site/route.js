@@ -18,6 +18,10 @@
 
   // ---------- FAA ADDS queries (direct; the Netlify pass-through if the browser is refused) ----------
   let viaProxy = false;
+  // v1.04 (Wayne: "locking up and won't Show Route"): a request that never answers used to hang the lookup for good; each now gives
+  // up after a while (and is tried again like any other failure)
+  const tfetch = (url, ms = 15000) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+    return fetch(url, { signal: c.signal }).finally(() => clearTimeout(t)); };
   async function adds(svc, params){
     const qs = new URLSearchParams(Object.assign({ f: 'geojson', outSR: '4326' }, params)).toString();
     // the FAA's service sometimes answers "Too many requests" (seen 10-Dec-2026): wait and try again, up to 4 times
@@ -25,11 +29,11 @@
     for (let k = 0; k < 4; k++){
       if (k) await new Promise(ok => setTimeout(ok, 1200 * k + Math.random() * 600));
       try {
-        const r = viaProxy ? await fetch('/.netlify/functions/adds?svc=' + svc + '&' + qs) : await fetch(ADDS + svc + '/FeatureServer/0/query?' + qs);
+        const r = viaProxy ? await tfetch('/.netlify/functions/adds?svc=' + svc + '&' + qs, 20000) : await tfetch(ADDS + svc + '/FeatureServer/0/query?' + qs);
         if (!r.ok){ last = new Error('FAA data (' + svc + ') answered ' + r.status); continue; }
         const j = await r.json(); if (!j.error) return j;
         last = new Error('FAA data (' + svc + '): ' + (j.error.message || 'error'));
-      } catch (e){ if (!viaProxy){ viaProxy = true; k--; continue; } last = e; }   // refused by the browser (CORS): use the app's pass-through
+      } catch (e){ if (e && e.name === 'AbortError'){ last = new Error('FAA data (' + svc + ') did not answer in time'); continue; } if (!viaProxy){ viaProxy = true; k--; continue; } last = e; }   // refused by the browser (CORS): use the app's pass-through
     }
     throw last;
   }
@@ -49,7 +53,7 @@
 
   // ---------- v0.78 (Wayne): Canada from openAIP's daily files (community data, CC BY-NC 4.0), through the app's own function ----------
   async function oaip(params){
-    const r = await fetch('/.netlify/functions/openaip?' + new URLSearchParams(params).toString());
+    const r = await tfetch('/.netlify/functions/openaip?' + new URLSearchParams(params).toString(), 25000);
     if (!r.ok) throw new Error('openAIP data answered ' + r.status);
     return r.json();
   }
@@ -135,7 +139,7 @@
     let oApt = [], oNav = [], nFix = [];
     // v0.94 (Wayne): VFR waypoints (VPLSR …) and any other fix ADDS lacks, from the FAA's NASR FIX data (netlify/functions/nasrfix.js)
     const nasr = miss.filter(i => /^[A-Z0-9]{3,5}$/.test(i)).length
-      ? fetch('/.netlify/functions/nasrfix?ids=' + encodeURIComponent(miss.join(','))).then(r => r.ok ? r.json() : { fixes: [] }).then(j => j.fixes || []).catch(() => []) : Promise.resolve([]);
+      ? tfetch('/.netlify/functions/nasrfix?ids=' + encodeURIComponent(miss.join(','))).then(r => r.ok ? r.json() : { fixes: [] }).then(j => j.fixes || []).catch(() => []) : Promise.resolve([]);
     if (miss.length){ try { [oApt, oNav, nFix] = await Promise.all([oaip({ f: 'ca_apt', ids: miss.join(',') }).then(j => j.features).catch(() => []), oaip({ f: 'ca_nav', ids: miss.join(',') }).then(j => j.features).catch(() => []), nasr]); } catch (e){} }
     const aptOf = id => apt.filter(f => f.properties.ICAO_ID === id || f.properties.IDENT === id || (id.length === 4 && id[0] === 'K' && f.properties.IDENT === id.slice(1)));
     const out = []; let prev = null;
@@ -445,7 +449,7 @@
   function terrainTile(z, x, y){
     const k = z + '/' + x + '/' + y; if (TT.has(k)) return TT.get(k);
     const p = (async () => {
-      const res = await fetch(`/.netlify/functions/terrain?z=${z}&x=${x}&y=${y}`);
+      const res = await tfetch(`/.netlify/functions/terrain?z=${z}&x=${x}&y=${y}`, 30000);
       if (!res.ok) throw new Error('terrain ' + res.status);
       const bmp = await createImageBitmap(await res.blob());
       const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
