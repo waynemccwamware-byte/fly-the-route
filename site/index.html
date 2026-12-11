@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v0.93 (11-Dec-2026, Wayne): "prototype" dropped from the version line. -->
+<!-- v0.93 (11-Dec-2026, Wayne): "prototype" dropped from the version line; the flight readout and the inset map each fold to a small tab on a tap (Readout / Map), remembered on the device. -->
 <!-- v0.92 (11-Dec-2026, Wayne): phone landscape: inset map in the top-right corner with the readout under it, as on computers (it had sat lower, under the chips). -->
 <!-- v0.91 (11-Dec-2026, Wayne): phone portrait: the flight readout and the inset map are separate boxes sized to their content (one box the inset's height left empty space under the readout). -->
 <!-- v0.90 (11-Dec-2026, Wayne): shared footer v1.20: the floating Feedback button no longer bobs up and down over the 3-D flight bar on iPhone. -->
@@ -276,6 +276,11 @@
   @media (max-width:600px){ .v3-fbar{ padding-right:54px; } }   /* room for the Feedback button */
   .v3-ft{ font:600 12px 'IBM Plex Mono', monospace; color:#fff; min-width:82px; }
   .v3-fhud{ position:absolute; right:8px; top:calc(44px + var(--ch, 0px)); z-index:3; padding:6px 9px; border-radius:8px; background:rgba(10,12,16,.72); font:500 12px/1.5 'IBM Plex Mono', monospace; color:#fff; pointer-events:none; max-width:calc(100% - 70px); }
+  /* v0.93: folded readout / inset map become small tabs */
+  .v3-fh-t.min{ font-size:0 !important; line-height:0 !important; }
+  .v3-fh-t.min::before{ content:'Readout'; font:600 11px/1.6 'IBM Plex Sans', sans-serif; color:#33d1ff; }
+  .v3-mini-tab{ align-self:flex-end; margin-left:auto; padding:3px 9px; border-radius:8px; border:1px solid #3a4454; background:rgba(10,12,16,.72); color:#33d1ff; font:600 11px 'IBM Plex Sans', sans-serif; cursor:pointer; }
+  .v3-mini-tab[hidden]{ display:none; }
   .v3-fhud .v3-mini{ display:block; width:100%; margin:6px 0 2px; border-radius:5px; background:rgba(8,10,14,.92); }   /* v1.41: north-up inset map */
   .v3-fhud b{ color:#33d1ff; font-weight:600; } .v3-fhud .low{ color:#ffb000; } .v3-fhud .bad{ color:#ff5a4a; font-weight:700; }
   /* pilot's view: a glare shield, and the wing at the bottom (low wing) or top (high wing) corners */

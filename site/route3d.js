@@ -708,11 +708,18 @@
     const panel = document.createElement('div'); panel.className = 'v3-fp'; panel.hidden = true; box.appendChild(panel);
     const bar = document.createElement('div'); bar.className = 'v3-fbar'; bar.hidden = true; bar.setAttribute('data-ggp-fab-avoid', ''); box.appendChild(bar);
     const fhud = document.createElement('div'); fhud.className = 'v3-fhud'; fhud.hidden = true; box.appendChild(fhud);
-    fhud.innerHTML = '<div class="v3-fh-t"></div><canvas class="v3-mini" width="10" height="10"></canvas>';
+    fhud.innerHTML = '<div class="v3-fh-t" title="Tap to fold the readout"></div><canvas class="v3-mini" width="10" height="10" title="Tap to fold the map"></canvas><button type="button" class="v3-mini-tab" hidden title="Show the inset map">Map</button>';
     const fhudT = fhud.querySelector('.v3-fh-t'), mini = fhud.querySelector('.v3-mini');
     // v0.64: tap the readout to hide / show the inset map (remembered)
-    try { mini.hidden = localStorage.getItem('ftrMini') === 'off'; } catch (e){}
-    fhud.addEventListener('click', e => { e.stopPropagation(); mini.hidden = !mini.hidden; try { localStorage.setItem('ftrMini', mini.hidden ? 'off' : 'on'); } catch (e2){} });
+    // v0.93 (Wayne): the readout and the inset map fold separately: a tap folds each to a small tab ("Readout" / "Map"), a tap on the
+    // tab brings it back; remembered on this device
+    const miniTab = fhud.querySelector('.v3-mini-tab');
+    const setMini = off => { mini.hidden = off; miniTab.hidden = !off; try { localStorage.setItem('ftrMini', off ? 'off' : 'on'); } catch (e){} };
+    const setRead = off => { fhudT.classList.toggle('min', off); fhudT.title = off ? 'Show the readout' : 'Tap to fold the readout'; try { localStorage.setItem('ftrReadout', off ? 'off' : 'on'); } catch (e){} };
+    try { setMini(localStorage.getItem('ftrMini') === 'off'); setRead(localStorage.getItem('ftrReadout') === 'off'); } catch (e){}
+    fhud.addEventListener('click', e => { e.stopPropagation();
+      if (e.target.closest('.v3-fh-t')) setRead(!fhudT.classList.contains('min'));
+      else if (e.target === mini || e.target === miniTab) setMini(!mini.hidden); });
     const alertEl = document.createElement('div'); alertEl.className = 'v3-alert'; alertEl.hidden = true; box.appendChild(alertEl);
     const spotTag = document.createElement('div'); spotTag.className = 'v3-spot'; spotTag.hidden = true; box.appendChild(spotTag);
     const strip = document.createElement('canvas'); strip.className = 'v3-prof'; strip.hidden = true; box.appendChild(strip);
