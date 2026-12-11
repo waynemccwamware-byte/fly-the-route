@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.89 (11-Dec-2026, Wayne): the computer layout (compact 3-D buttons, inset map top-right, shorter mini profile, taller map) applies from 560 px wide with a mouse, not 900 px: a narrower or zoomed-in window had fallen back to the phone-size layout. -->
 <!-- v0.88 (cont.): MOAs, Warning and Alert areas from FAA ADDS (openAIP Danger areas in Canada drawn as Warning areas); airspace chips inside the map, 2-D and 3-D (B · C · D · P/R · MOA/W/A · Nearby, All · None), remembered on the device; hidden airspace is left out of the map, profile, tables, pulses, Spotlight, Auto-Spot and playback slow-downs, and switching doesn't restart a flight; "TFRs are not shown" in the notice. -->
 <!-- v0.88 (11-Dec-2026, Wayne): amber "Web app: plan on the ground" notice under the purpose line (pre-trip planning, not in flight or for navigation; needs an internet connection; check NOTAMs, TFRs and airspace hours), styled as Mexican Airstrips' web-note. -->
 <!-- v0.87 (10-Dec-2026, Wayne): 3-D view lighter on phones (Safari crashed on KPDX KSEA/F035 CYVR): imagery mosaics at most 2,048 px a side at a zoom that fits, tile images dropped once drawn, mosaic canvases emptied once on the GPU, WebGL context released when the view closes; the flight readout and inset map no longer show as a black box in portrait before you fly. -->
@@ -362,7 +363,7 @@
 
   /* v0.88 (Wayne): computers: a taller map, compact 3-D buttons (speed and view as segmented controls), the inset map in the
      top-right corner with the readout under it, a shorter mini profile */
-  @media (hover:hover) and (pointer:fine) and (min-width:900px){
+  @media (hover:hover) and (pointer:fine) and (min-width:560px){
     .map{ height:min(70vh, 800px); }
     .map3d{ height:min(70vh, 800px); }
     .map3d .as-chips{ right:auto; max-width:calc(100% - 300px); }
@@ -592,7 +593,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.88 · 11-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.89 · 11-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
