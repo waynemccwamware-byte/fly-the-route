@@ -311,7 +311,11 @@
         if (near.length){ addBuildings(near, 'near ' + c.lat.toFixed(3)); continue; }
         // v0.79 (Wayne): outside FEMA's US coverage (Mexico, Canada): OpenStreetMap buildings within about 2 km, through the app's
         // osmbld function (a week's CDN cache per airport); heights from OSM's height / building:levels tags, otherwise stylized by use
-        try { const r = await fetch(`/.netlify/functions/osmbld?lat=${c.lat.toFixed(4)}&lon=${c.lon.toFixed(4)}`); if (r.ok){ const j = await r.json(); if (!my.alive) return; addBuildings(j.features || [], 'osm ' + c.lat.toFixed(3)); osmAt.add(c); } } catch (e){} }
+        // v0.83 (Wayne): Microsoft's machine-detected footprints asked too (msbld); whichever source has more buildings is drawn
+        const getB = fn => fetch(`/.netlify/functions/${fn}?lat=${c.lat.toFixed(4)}&lon=${c.lon.toFixed(4)}`).then(r => r.ok ? r.json() : null).catch(() => null);
+        const [o, m] = await Promise.all([getB('osmbld'), getB('msbld')]); if (!my.alive) return;
+        const a = (o && o.features) || [], b = (m && m.features) || [];
+        if (a.length || b.length){ addBuildings(b.length > a.length ? b : a, (b.length > a.length ? 'ms ' : 'osm ') + c.lat.toFixed(3)); osmAt.add(c); } }
       for (const c of spots){ if (!my.alive) return; if (osmAt.has(c)) continue; addBuildings(await femaAll(c, 5, 'SQMETERS >= 1000 OR HEIGHT >= 15', 20000), 'large ' + c.lat.toFixed(3)); }
       my.buildings = [...BLD.entries()];
     })();
