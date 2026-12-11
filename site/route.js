@@ -47,6 +47,35 @@
   const sqlList = a => a.map(s => "'" + String(s).replace(/'/g, "''") + "'").join(',');
   const env = b => ({ geometry: [b.w, b.s, b.e, b.n].join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects' });
 
+  // ---------- v0.78 (Wayne): Canada from openAIP's daily files (community data, CC BY-NC 4.0), through the app's own function ----------
+  async function oaip(params){
+    const r = await fetch('/.netlify/functions/openaip?' + new URLSearchParams(params).toString());
+    if (!r.ok) throw new Error('openAIP data answered ' + r.status);
+    return r.json();
+  }
+  const M2FT = 3.28084;
+  const touchesCanada = b => b.n > 41.6 && b.s < 84 && b.e > -141.1 && b.w < -52;
+  const oaipApt = f => { const p = f.properties, el = p.elevation || {};
+    return { kind: 'apt', p: [f.geometry.coordinates[1], f.geometry.coordinates[0]], name: p.name, elevFt: Math.round((+el.value || 0) * (el.unit === 1 ? 1 : M2FT)),
+      gid: 'oaip-' + p._id, icao: p.icaoCode, oaip: p.runways || [], country: p.country || 'CA', src: 'openAIP' }; };
+  // openAIP lists each runway direction with its true heading and length but not where its ends are: placed through the airport's
+  // reference point along that heading (parallels side by side), so they are approximate
+  function oaipRunways(a){
+    const P = proj(a.p), list = (a.oaip || []).filter(r => r && r.designator && !/^H/i.test(r.designator) && Number.isFinite(+r.trueHeading)), used = new Set(), out = [];
+    const num = d => parseInt(d, 10), side = d => (String(d).match(/[LCR]$/i) || [''])[0].toUpperCase();
+    list.forEach((r, i) => { if (used.has(i)) return; used.add(i);
+      const j = list.findIndex((q, k) => !used.has(k) && ((num(q.designator) + 18 - 1) % 36 + 1 === num(r.designator) || (num(r.designator) + 18 - 1) % 36 + 1 === num(q.designator)) && side(q.designator) === ({ L: 'R', R: 'L', C: 'C', '': '' })[side(r.designator)]);
+      if (j >= 0) used.add(j);
+      const dim = r.dimension || {}, len = (+((dim.length || {}).value) || 1500) * ((dim.length || {}).unit === 1 ? 1 / M2FT : 1), wid = (+((dim.width || {}).value) || 30) * ((dim.width || {}).unit === 1 ? 1 / M2FT : 1);
+      const h = rad(+r.trueHeading), ux = Math.sin(h), uz = -Math.cos(h), off = ({ L: -1, R: 1 })[side(r.designator)] || 0, ox = -uz * off * 200, oz = ux * off * 200;
+      const A = P.toLL(-ux * len / 2 + ox, -uz * len / 2 + oz), B = P.toLL(ux * len / 2 + ox, uz * len / 2 + oz);
+      out.push({ A, B, idA: r.designator, idB: j >= 0 ? list[j].designator : '', lenFt: len * M2FT, widthFt: wid * M2FT, des: r.designator + (j >= 0 ? '/' + list[j].designator : ''), approx: true });
+    });
+    return out.sort((x, y) => y.lenFt - x.lenFt);
+  }
+  // which country an FAA airspace record belongs to: US records carry a state; the FAA also keeps some Canadian and Mexican airspace near the border
+  const faaCountry = p => p.STATE ? 'US' : /^MM/.test(p.IDENT || '') ? 'MX' : /^C[YZ]/.test(p.IDENT || '') ? 'CA' : 'US';
+
   // ---------- route text ----------
   // "KSBA HENER/F055 VNY SMO SLI KSNA": a token "FIX/Fnnn" (or /Annn) = from that fix, climb or descend to nnn × 100 ft.
   function parseRoute(text){
@@ -71,17 +100,25 @@
       addsAll('DesignatedPoints', { where: `IDENT IN (${sqlList(ids.filter(i => i.length === 5).length ? ids.filter(i => i.length === 5) : ['-'])})`, outFields: 'IDENT,TYPE_CODE,STATE,MAGVAR' }),
     ]);
     const ll = f => [f.geometry.coordinates[1], f.geometry.coordinates[0]];
+    // v0.78: identifiers the FAA data doesn't have, looked up in openAIP's Canada airports and navaids
+    const has = id => apt.some(f => f.properties.ICAO_ID === id || f.properties.IDENT === id) || nav.some(f => f.properties.IDENT === id) || fix.some(f => f.properties.IDENT === id);
+    const miss = ids.filter(i => !has(i));
+    let oApt = [], oNav = [];
+    if (miss.length){ try { [oApt, oNav] = await Promise.all([oaip({ f: 'ca_apt', ids: miss.join(',') }).then(j => j.features), oaip({ f: 'ca_nav', ids: miss.join(',') }).then(j => j.features)]); } catch (e){} }
     const aptOf = id => apt.filter(f => f.properties.ICAO_ID === id || f.properties.IDENT === id || (id.length === 4 && id[0] === 'K' && f.properties.IDENT === id.slice(1)));
     const out = []; let prev = null;
     toks.forEach((t, i) => {
       if (t.bad){ out.push({ id: t.id, bad: true }); return; }
       const end = i === 0 || i === toks.length - 1;
       let cands = [];
-      const asApt = aptOf(t.id).map(f => ({ kind: 'apt', f, p: ll(f), name: f.properties.NAME, elevFt: +f.properties.ELEVATION || 0, gid: f.properties.GLOBAL_ID, icao: f.properties.ICAO_ID || f.properties.IDENT }));
-      const asNav = nav.filter(f => f.properties.IDENT === t.id).map(f => ({ kind: 'nav', p: ll(f), name: f.properties.NAME_TXT, cls: f.properties.CLASS_TXT }));
+      const asApt = aptOf(t.id).map(f => ({ kind: 'apt', f, p: ll(f), name: f.properties.NAME, elevFt: +f.properties.ELEVATION || 0, gid: f.properties.GLOBAL_ID, icao: f.properties.ICAO_ID || f.properties.IDENT,
+        country: f.properties.STATE ? 'US' : /^MM/.test(f.properties.ICAO_ID || '') ? 'MX' : /^C/.test(f.properties.ICAO_ID || '') ? 'CA' : 'US' }))
+        .concat(oApt.filter(f => f.properties.icaoCode === t.id).map(oaipApt));
+      const asNav = nav.filter(f => f.properties.IDENT === t.id).map(f => ({ kind: 'nav', p: ll(f), name: f.properties.NAME_TXT, cls: f.properties.CLASS_TXT }))
+        .concat(oNav.filter(f => f.properties.identifier === t.id).map(f => ({ kind: 'nav', p: ll(f), name: f.properties.name, cls: 'navaid', country: 'CA', src: 'openAIP' })));
       const asFix = fix.filter(f => f.properties.IDENT === t.id).map(f => ({ kind: 'fix', p: ll(f), name: 'fix' }));
       cands = end ? (asApt.length ? asApt : asNav.concat(asFix)) : (asNav.length ? asNav : asFix.length ? asFix : asApt);
-      if (!cands.length){ out.push({ id: t.id, bad: true, why: 'not found in FAA data' }); return; }
+      if (!cands.length){ out.push({ id: t.id, bad: true, why: 'not found in FAA or openAIP (Canada) data' }); return; }
       let c = cands[0];
       if (cands.length > 1){
         // nearest the previous point; for the first point, nearest the next token's candidates (rare)
@@ -148,7 +185,8 @@
     id = String(id || '').toUpperCase(); if (!/^[A-Z0-9]{3,4}$/.test(id)) return null; if (aptCache[id]) return aptCache[id];
     const lid = id.length === 4 && id[0] === 'K' ? id.slice(1) : id;
     const fs = await addsAll('US_Airport', { where: `ICAO_ID = '${id}' OR IDENT = '${lid}'`, outFields: 'GLOBAL_ID,IDENT,ICAO_ID,NAME,ELEVATION' });
-    const f = fs.find(q => q.properties.ICAO_ID === id) || fs[0]; if (!f) return null;
+    const f = fs.find(q => q.properties.ICAO_ID === id) || fs[0];
+    if (!f){ if (id.length !== 4) return null; try { const o = (await oaip({ f: 'ca_apt', ids: id })).features[0]; return o ? (aptCache[id] = Object.assign({ id }, oaipApt(o))) : null; } catch (e){ return null; } }
     return aptCache[id] = { id, kind: 'apt', p: [f.geometry.coordinates[1], f.geometry.coordinates[0]], name: f.properties.NAME, elevFt: +f.properties.ELEVATION || 0, gid: f.properties.GLOBAL_ID };
   }
   const rwCache = {};
@@ -188,6 +226,7 @@
 
   // runways of an airport, as two ends each ({ A, B: [lat, lon], idA, idB, lenFt, widthFt })
   async function runways(airport){
+    if (airport.oaip) return oaipRunways(airport);   // v0.78: an openAIP (Canada) airport
     let fs = [];
     try { fs = await addsAll('Runways', { where: `AIRPORT_ID IN (${sqlList([airport.gid, '{' + airport.gid + '}'])})`, outFields: 'DESIGNATOR,LENGTH,WIDTH,DIM_UOM,COMP_CODE,AIRPORT_ID' }); } catch (e){}
     if (!fs.length){ const p = airport.p, d = .045;
@@ -201,13 +240,15 @@
       const th = .5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(th), uz = Math.sin(th);
       let lo = 1e9, hi = -1e9, wl = 1e9, wh = -1e9; ring.forEach(q => { const t = (q[0] - mx) * ux + (q[1] - mz) * uz, n = -(q[0] - mx) * uz + (q[1] - mz) * ux; lo = Math.min(lo, t); hi = Math.max(hi, t); wl = Math.min(wl, n); wh = Math.max(wh, n); });
       const A = P.toLL(mx + ux * lo, mz + uz * lo), B = P.toLL(mx + ux * hi, mz + uz * hi);
-      const des = String(f.properties.DESIGNATOR || '').trim(), parts = des.split('/');
+      const des = String(f.properties.DESIGNATOR || '').trim(), parts = des.split(/[\/-]/);   // v0.78: the FAA writes Canadian and Mexican runways 09-27
       if (parts.length !== 2 || /^H/i.test(des)) return;   // helipads and odd shapes left out
       // which designator belongs to which end: the end you take off from toward the other has a heading near its number × 10 (± variation)
       const hAB = brg(A, B), n0 = parseInt(parts[0], 10) * 10;
       const swap = angDiff(hAB, n0) > angDiff(hAB, (n0 + 180) % 360);
       out.push({ A, B, idA: swap ? parts[1] : parts[0], idB: swap ? parts[0] : parts[1], lenFt: +f.properties.LENGTH || (hi - lo) * FT, widthFt: +f.properties.WIDTH || (wh - wl) * FT, des, surf: f.properties.COMP_CODE });
     });
+    // v0.78: a Canadian airport the FAA lists without runways: openAIP's runways, placed approximately
+    if (!out.length && /^C/.test(airport.icao || airport.id || '')){ try { const o = (await oaip({ f: 'ca_apt', ids: airport.icao || airport.id })).features[0]; if (o) return oaipRunways(oaipApt(o)); } catch (e){} }
     return out.sort((a, b) => b.lenFt - a.lenFt);
   }
   // each end as a takeoff / landing direction: { id, T (threshold), O (other end), hdg (true) }
@@ -228,8 +269,8 @@
   const limTxt = L => L.unl ? 'UNL' : L.ref === 'SFC' ? 'SFC' : L.fl ? 'FL' + String(Math.round(L.ft / 100)).padStart(3, '0') : Math.round(L.ft).toLocaleString('en-US') + (L.ref === 'AGL' ? ' AGL' : '');
   async function airspace(b){
     const [cls, sua] = await Promise.all([
-      addsAll('Class_Airspace', Object.assign({ where: "CLASS IN ('B','C','D')", outFields: 'IDENT,NAME,CLASS,LOCAL_TYPE,UPPER_DESC,UPPER_VAL,UPPER_UOM,UPPER_CODE,LOWER_DESC,LOWER_VAL,LOWER_UOM,LOWER_CODE,WKHR_CODE,WKHR_RMK', geometryPrecision: 5 }, env(b))),
-      addsAll('Special_Use_Airspace', Object.assign({ where: "TYPE_CODE IN ('R','P')", outFields: 'NAME,TYPE_CODE,UPPER_DESC,UPPER_VAL,UPPER_UOM,UPPER_CODE,LOWER_DESC,LOWER_VAL,LOWER_UOM,LOWER_CODE,TIMESOFUSE,CONT_AGENT,REMARKS', geometryPrecision: 5 }, env(b))),
+      addsAll('Class_Airspace', Object.assign({ where: "CLASS IN ('B','C','D')", outFields: 'IDENT,STATE,NAME,CLASS,LOCAL_TYPE,UPPER_DESC,UPPER_VAL,UPPER_UOM,UPPER_CODE,LOWER_DESC,LOWER_VAL,LOWER_UOM,LOWER_CODE,WKHR_CODE,WKHR_RMK', geometryPrecision: 5 }, env(b))),
+      addsAll('Special_Use_Airspace', Object.assign({ where: "TYPE_CODE IN ('R','P')", outFields: 'NAME,STATE,TYPE_CODE,UPPER_DESC,UPPER_VAL,UPPER_UOM,UPPER_CODE,LOWER_DESC,LOWER_VAL,LOWER_UOM,LOWER_CODE,TIMESOFUSE,CONT_AGENT,REMARKS', geometryPrecision: 5 }, env(b))),
     ]);
     const norm = (f, kind) => { const p = f.properties, g = f.geometry; if (!g) return null;
       const polys = (g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]).map(poly => poly.map(ring => ring.map(c => [c[1], c[0]])));
@@ -240,9 +281,34 @@
       let w = 1e9, e = -1e9, s = 1e9, n = -1e9; polys.forEach(pl => pl[0].forEach(q => { s = Math.min(s, q[0]); n = Math.max(n, q[0]); w = Math.min(w, q[1]); e = Math.max(e, q[1]); }));
       return { kind: k, name: p.NAME || (k + ' ' + (p.IDENT || '')), floor, ceil, topFt, polys, bb: { w, e, s, n },
         times: kind === 'sua' ? (p.TIMESOFUSE || '') : p.WKHR_CODE === 'NOTAM' ? 'by NOTAM' : (p.WKHR_RMK || ''),   // FAA remark for NOTAM hours: "Legal description references NOTAM"
-        agent: p.CONT_AGENT || '', band: limTxt(floor) + '–' + limTxt(ceil) };
+        agent: p.CONT_AGENT || '', band: limTxt(floor) + '–' + limTxt(ceil), country: kind === 'sua' ? 'US' : faaCountry(p), src: 'FAA' };
     };
-    return cls.map(f => norm(f, 'cls')).concat(sua.map(f => norm(f, 'sua'))).filter(Boolean);
+    let out = cls.map(f => norm(f, 'cls')).concat(sua.map(f => norm(f, 'sua'))).filter(Boolean);
+    // v0.78: Canada from openAIP (the FAA's own Canadian records, kept only if openAIP can't be reached)
+    if (touchesCanada(b)){
+      try {
+        const j = await oaip({ f: 'ca_asp', w: b.w, s: b.s, e: b.e, n: b.n }), oa = j.features.map(normOaip).filter(Boolean);
+        out = out.filter(a => a.country !== 'CA').concat(oa);
+        out.oaipUpdated = j.updated;
+      } catch (e){ out.oaipFailed = true; }
+    }
+    return out;
+  }
+  // openAIP airspace → the app's form: Class B / C / D (type Other, CTR, TMA, ATZ, CTA, …), Restricted (1) and Prohibited (3)
+  function limOaip(L){ L = L || {}; const v = +L.value || 0, u = L.unit, ref = L.referenceDatum;
+    if (ref === 0 && v === 0) return { ft: 0, ref: 'SFC' };
+    const ft = u === 6 ? v * 100 : u === 0 ? v * M2FT : v;
+    return { ft, ref: ref === 0 ? 'AGL' : 'MSL', fl: u === 6 || ref === 2 }; }
+  function normOaip(f){ const p = f.properties || {}, g = f.geometry; if (!g || !/Polygon/.test(g.type)) return null;
+    const NOTCLS = new Set([10, 11, 12, 15, 16, 25, 27, 30, 31, 33, 34, 35]);   // FIR, UIR, ADIZ, airways, routes, ACC sectors, …: not drawn
+    // Canadian low- and high-level airways come in as "V23 AIRWAY", "T618 AIRWAY" (Class B/E corridors): not drawn, like the US airways (Wayne)
+    if (/\bAIRWAY\b/i.test(p.name || '')) return null;
+    const k = p.type === 1 ? 'R' : p.type === 3 ? 'P' : NOTCLS.has(p.type) ? null : ({ 1: 'B', 2: 'C', 3: 'D' })[p.icaoClass];
+    if (!k) return null;
+    const polys = (g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]).map(poly => poly.map(ring => ring.map(c => [c[1], c[0]])));
+    const floor = limOaip(p.lowerLimit), ceil = limOaip(p.upperLimit), topFt = Math.min(ceil.ft, 18000);
+    let w = 1e9, e = -1e9, s = 1e9, n = -1e9; polys.forEach(pl => pl[0].forEach(q => { s = Math.min(s, q[0]); n = Math.max(n, q[0]); w = Math.min(w, q[1]); e = Math.max(e, q[1]); }));
+    return { kind: k, name: p.name || k, floor, ceil, topFt, polys, bb: { w, e, s, n }, times: p.byNotam ? 'by NOTAM' : '', agent: '', band: limTxt(floor) + '–' + limTxt(ceil), country: p.country || 'CA', src: 'openAIP' }; 
   }
   function inRing(pt, ring){ let c = false; const y = pt[0], x = pt[1];
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++){ const yi = ring[i][0], xi = ring[i][1], yj = ring[j][0], xj = ring[j][1];
