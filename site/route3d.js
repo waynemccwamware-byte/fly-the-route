@@ -1079,6 +1079,7 @@
     recMsg.addEventListener('click', e => { const t = e.target.closest('[data-x]'); if (t){ e.stopPropagation(); recMsg.hidden = true; return; }
       if (e.target.closest('a[download]')){ e.stopPropagation(); setTimeout(() => { recMsg.hidden = true; }, 400); } });   // v0.63 (Wayne): Download closes the message
     // each frame while recording: copy the 3-D view, then the overlays (if chosen), then the fade
+    const recProf = () => REC.on && FP.vOver === 'hud';   // v1.02: the video's overlays include the mini profile
     function recFrame(now){
       const { cx, RW, RH } = REC; cx.drawImage(renderer.domElement, 0, 0, RW, RH);
       if (FP.vOver === 'hud'){
@@ -1098,13 +1099,13 @@
           if (l.bold && l.text.startsWith(l.bold)){ cx.fillStyle = bCol; cx.fillText(l.bold, x, y); x += cx.measureText(l.bold).width; cx.fillStyle = '#fff'; cx.fillText(l.text.slice(l.bold.length), x, y); }
           else { cx.fillStyle = l.col; cx.fillText(l.text, x, y); } });
         if (mh){ const mx = bx + 8 * k, my = by + L.length * lh + 18 * k; cx.save(); rr(mx, my, bw - 16 * k, mh, 9 * k); cx.fillStyle = 'rgba(8,10,14,.92)'; cx.fill(); cx.clip(); cx.drawImage(mini, mx, my, bw - 16 * k, mh); cx.restore(); }
-        if (!strip.hidden && strip.width){ const sh = (RH > RW ? 230 : 170) * k; cx.save(); rr(pad, RH - pad - sh, RW - 2 * pad, sh, 14 * k); cx.clip(); cx.drawImage(strip, pad, RH - pad - sh, RW - 2 * pad, sh); cx.restore(); }
+        if ((!strip.hidden || recProf()) && strip.width){ const sh = (RH > RW ? 230 : 170) * k; cx.save(); rr(pad, RH - pad - sh, RW - 2 * pad, sh, 14 * k); cx.clip(); cx.drawImage(strip, pad, RH - pad - sh, RW - 2 * pad, sh); cx.restore(); }
         if (SPOT && !spotTag.hidden && spotTag.textContent){ cx.font = `600 ${22 * k}px "IBM Plex Sans", sans-serif`; const t = spotTag.textContent, w = cx.measureText(t).width + 30 * k;
           rr((RW - w) / 2, 52 * k, w, 40 * k, 12 * k); cx.fillStyle = '#fff'; cx.fill(); cx.fillStyle = '#10141a'; cx.textAlign = 'center'; cx.fillText(t, RW / 2, 72 * k); cx.textAlign = 'left'; }
         if (SPOT && F.acNdc){ const ax = (F.acNdc.x + 1) / 2 * RW + 34 * k, ay = (1 - F.acNdc.y) / 2 * RH - 14 * k, t = acAlt.textContent; cx.font = `600 ${22 * k}px "IBM Plex Mono", monospace`;
           const w = cx.measureText(t).width + 14 * k; rr(ax, ay - 15 * k, w, 30 * k, 7 * k); cx.fillStyle = 'rgba(10,12,16,.85)'; cx.fill(); cx.fillStyle = '#ffd200'; cx.fillText(t, ax + 7 * k, ay); }
         cx.fillStyle = 'rgba(255,255,255,.75)'; cx.font = `600 ${18 * k}px "IBM Plex Sans", sans-serif`; cx.textAlign = 'right';
-        cx.fillText('GeezerGeek Pilot · Fly the Route', RW - pad, RH - pad - (strip.hidden ? 0 : ((RH > RW ? 230 : 170) * k + 10 * k))); cx.textAlign = 'left';
+        cx.fillText('GeezerGeek Pilot · Fly the Route', RW - pad, RH - pad - (strip.hidden && !recProf() ? 0 : ((RH > RW ? 230 : 170) * k + 10 * k))); cx.textAlign = 'left';
       }
       if (REC.black > 0){ cx.fillStyle = `rgba(0,0,0,${Math.min(1, REC.black).toFixed(3)})`; cx.fillRect(0, 0, RW, RH); }
     }
@@ -1239,7 +1240,7 @@
       F.sNow = s.s; markAc(s); recStep(s, now);
       if (SPOT && F.cam === 'spot' && now - (F.spotT || 0) > 500){ F.spotT = now; const k = spotKeyOf(targetsAt(s.s).spot); if (k && k !== F.spotKey) spotFrame(true); }
       { const bh = bar.offsetHeight + 14; if (F.bh !== bh){ F.bh = bh; strip.style.bottom = bh + 'px'; } alertEl.style.bottom = (bh + (strip.hidden ? 0 : strip.offsetHeight + 8)) + 'px'; }
-      if (now - F.miniT > 90){ F.miniT = now; drawMini(s); if (!strip.hidden) drawStrip(s); }
+      if (now - F.miniT > 90){ F.miniT = now; drawMini(s); if (!strip.hidden || recProf()) drawStrip(s); }
       if (!F.evT || now - F.evT > 150){ F.evT = now; window.dispatchEvent(new CustomEvent('ftr-fly', { detail: { on: true, s: s.s, altFt: s.altFt, leg: s.leg } })); }
       syncBar();
     }
@@ -1248,7 +1249,11 @@
 
     // v0.5: in-flight profile strip, 10 NM behind to 10 NM ahead: terrain, airspace bands, obstacles, the path in leg colours, the aircraft
     function drawStrip(st){
-      const dpr = Math.min(2, window.devicePixelRatio || 1), w = strip.clientWidth, h = strip.clientHeight; if (!w || !h) return;
+      let dpr = Math.min(2, window.devicePixelRatio || 1), w = strip.clientWidth, h = strip.clientHeight;
+      // v1.02 (Wayne): a video "With overlays" always carries the mini profile, even with Profile off on screen: drawn off-screen
+      // in the shape it has in the video (110 px tall, as wide as the video's band for it)
+      if ((!w || !h) && recProf()){ const { RW, RH } = REC, k = Math.min(RW, RH) / 1080, bw = RW - 48 * k, bh = (RH > RW ? 230 : 170) * k; h = 110; w = Math.round(h * bw / bh); dpr = 2; }
+      if (!w || !h) return;
       if (strip.width !== w * dpr || strip.height !== h * dpr){ strip.width = w * dpr; strip.height = h * dpr; }
       const c = strip.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
       const s0 = st.s - 10 * NM, s1 = st.s + 10 * NM, win = Sm.filter((p, i) => i % 2 === 0 && p.s >= s0 && p.s <= s1);
