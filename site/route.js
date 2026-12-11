@@ -319,6 +319,18 @@
 
   // ---------- terrain (Terrarium tiles, cached for the page) ----------
   const merc = (lat, lon, z) => { const n = 2 ** z, s = Math.log(Math.tan(rad(lat)) + 1 / Math.cos(rad(lat))); return [(lon + 180) / 360 * n, (1 - s / Math.PI) / 2 * n]; };
+  // v0.82 (Wayne: tall cones in San Diego Bay): Terrain Tiles have bad pixels along some coasts (3,096 m in the bay off Coronado, next to
+  // sea-level pixels). A pixel more than 400 m above the median of the 5 × 5 pixels around it is taken as bad and set to that median
+  // (real terrain doesn't stand 400 m above everything within two pixels, about 250 m at zoom 10); two passes for clusters.
+  function despike(a, w, h){
+    for (let pass = 0; pass < 2; pass++){ const fix = [];
+      for (let j = 2; j < h - 2; j++) for (let i = 2; i < w - 2; i++){ const k = j * w + i, v = a[k];
+        if (v - Math.min(a[k - 1], a[k + 1], a[k - w], a[k + w]) < 200) continue;
+        const win = []; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) if (di || dj) win.push(a[k + dj * w + di]);
+        win.sort((x, y) => x - y); const med = (win[11] + win[12]) / 2; if (v > med + 400) fix.push(k, med); }
+      for (let n = 0; n < fix.length; n += 2) a[fix[n]] = fix[n + 1];
+      if (!fix.length) break; }
+  }
   const TT = new Map();
   function terrainTile(z, x, y){
     const k = z + '/' + x + '/' + y; if (TT.has(k)) return TT.get(k);
@@ -330,6 +342,7 @@
       const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(bmp, 0, 0);
       const d = cx.getImageData(0, 0, bmp.width, bmp.height).data, a = new Float32Array(bmp.width * bmp.height);
       for (let i = 0; i < a.length; i++) a[i] = Math.max(0, d[i*4] * 256 + d[i*4+1] + d[i*4+2] / 256 - 32768);   // sea floor drawn at sea level
+      despike(a, bmp.width, bmp.height);
       return { w: bmp.width, h: bmp.height, a };
     })();
     p.catch(() => TT.delete(k)); TT.set(k, p); return p;

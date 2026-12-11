@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.82 (10-Dec-2026, Wayne): bad terrain pixels removed (tall cones in San Diego Bay: Terrain Tiles had 3,096 m next to sea level); a pixel 400 m above the median of its 5 × 5 neighbours takes that median. -->
 <!-- v0.81 (10-Dec-2026, Wayne): v0.79 (OpenStreetMap buildings at Mexican airports, from Deploy Preview #3) merged into public after v0.80. -->
 <!-- v0.80 (10-Dec-2026, Wayne): in a Class B only the sector holding the departure or arrival field is "home" (no pulse, Auto-Spot, slow-down); its other shelves now pulse and Auto-Spot (KTEB-KLGA missed the New York Class B 1,300-7,000 shelf). v0.79 (OpenStreetMap buildings) is still on its own preview. -->
 <!-- v0.79 (10-Dec-2026, Wayne): 3-D buildings outside FEMA's US coverage (Mexican airports first) from OpenStreetMap, within about 2 km of each airport, via netlify/functions/osmbld.js (OSM main API, a week's CDN cache per airport). -->
@@ -515,7 +516,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.81 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.82 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
