@@ -78,12 +78,30 @@
 
   // ---------- route text ----------
   // "KSBA HENER/F055 VNY SMO SLI KSNA": a token "FIX/Fnnn" (or /Annn) = from that fix, climb or descend to nnn × 100 ft.
+  function latLonTok(t){
+    const ALT = '(?:\\/(?:[NK]\\d{4})?([FA])(\\d{3}))?$';
+    let lat, lon, alt, raw;
+    let m = t.match(new RegExp('^([+-]?\\d{1,2}(?:\\.\\d+)?)\\/([+-]?\\d{1,3}(?:\\.\\d+)?)' + ALT));
+    if (m && (m[1].includes('.') || m[2].includes('.') || m[2].replace(/^[+-]/, '').length === 3)){ lat = +m[1]; lon = +m[2]; alt = m[4]; raw = m[1] + '/' + m[2]; }
+    else {
+      m = t.match(new RegExp('^(\\d{2})(\\d{2})?(\\d{2})?([NS])(\\d{3})(\\d{2})?(\\d{2})?([EW])' + ALT));
+      if (!m || !!m[2] !== !!m[6] || !!m[3] !== !!m[7]) return null;
+      lat = (+m[1] + (+m[2] || 0) / 60 + (+m[3] || 0) / 3600) * (m[4] === 'S' ? -1 : 1);
+      lon = (+m[5] + (+m[6] || 0) / 60 + (+m[7] || 0) / 3600) * (m[8] === 'W' ? -1 : 1); alt = m[10]; raw = t.replace(/\/.*$/, '');
+    }
+    if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
+    const short = Math.abs(lat).toFixed(2) + (lat < 0 ? 'S' : 'N') + ' ' + Math.abs(lon).toFixed(2) + (lon < 0 ? 'W' : 'E');
+    return { id: raw, label: raw, ll: [lat, lon], short, altFt: alt ? +alt * 100 : null };
+  }
   function parseRoute(text){
     const toks = String(text || '').toUpperCase().replace(/[,;]+/g, ' ').split(/\s+/).filter(Boolean).filter(t => t !== 'DCT' && t !== 'DIRECT');
     return toks.map(t => {
       // v0.97 (Wayne): fix/radial/distance, as SMO/120/15 or ForeFlight's SMO120015 (magnetic radial, NM), with /F085 after it too
       const fr = t.match(/^([A-Z][A-Z0-9]{1,4})\/(\d{3})\/(\d{1,3})(?:\/(?:[NK]\d{4})?([FA])(\d{3}))?$/) || t.match(/^([A-Z]{2,5})(\d{3})(\d{3})(?:\/(?:[NK]\d{4})?([FA])(\d{3}))?$/);
       if (fr && +fr[2] <= 360 && +fr[3] > 0) return { id: fr[1], frd: { rad: +fr[2] % 360, nm: +fr[3] }, label: fr[1] + '/' + fr[2] + '/' + (+fr[3]), altFt: fr[5] ? +fr[5] * 100 : null };
+      // v1.01 (Wayne): latitude/longitude points: decimal degrees as ForeFlight writes them (35.166305/-118.033902, south and west
+      // negative) or the ICAO forms 3510N11802W / 351000N1180200W / 35N118W; /F085 may follow either
+      const ll = latLonTok(t); if (ll) return ll;
       const m = t.match(/^([A-Z0-9]{2,5})(?:\/(?:[NK]\d{4})?([FA])(\d{3}))?$/);
       if (!m) return { bad: t, id: t };
       return { id: m[1], altFt: m[3] ? +m[3] * 100 : null }; });
@@ -104,7 +122,7 @@
     const AWY = /^[VTJQ]\d{1,4}$/;
     toksAll.forEach((t, i) => { t.awy = !t.bad && !t.altFt && i > 0 && i < toksAll.length - 1 && AWY.test(t.id); });
     const toks = toksAll.filter(t => !t.awy);
-    const ids = [...new Set(toks.map(t => t.id))], icao = ids.filter(i => i.length === 4), lid = ids.map(i => i.length === 4 && i[0] === 'K' ? i.slice(1) : i);
+    const ids = [...new Set(toks.filter(t => !t.ll).map(t => t.id))], icao = ids.filter(i => i.length === 4), lid = ids.map(i => i.length === 4 && i[0] === 'K' ? i.slice(1) : i);
     const [apt, nav, fix] = await Promise.all([
       addsAll('US_Airport', { where: `ICAO_ID IN (${sqlList(icao.length ? icao : ['-'])}) OR IDENT IN (${sqlList(lid)})`, outFields: 'GLOBAL_ID,IDENT,ICAO_ID,NAME,ELEVATION,SERVCITY,STATE' }),
       addsAll('NAVAIDSystem', { where: `IDENT IN (${sqlList(ids)})`, outFields: 'IDENT,NAME_TXT,CLASS_TXT,STATUS,STATE' }),
@@ -123,6 +141,7 @@
     const out = []; let prev = null;
     toks.forEach((t, i) => {
       if (t.bad){ out.push({ id: t.id, bad: true }); return; }
+      if (t.ll){ const w = { id: t.short, altFt: t.altFt, kind: 'fix', p: t.ll, latlon: true, name: `${t.ll[0].toFixed(5)}, ${t.ll[1].toFixed(5)} (lat/lon)` }; out.push(w); prev = w; return; }   // v1.01
       const end = i === 0 || i === toks.length - 1;
       let cands = [];
       const asApt = aptOf(t.id).map(f => ({ kind: 'apt', f, p: ll(f), name: f.properties.NAME, elevFt: +f.properties.ELEVATION || 0, gid: f.properties.GLOBAL_ID, icao: f.properties.ICAO_ID || f.properties.IDENT,

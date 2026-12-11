@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.01 (11-Dec-2026, Wayne): latitude/longitude points in the route (and, while flying in 3-D, a waypoint label shows only from 12 NM before it to 1 NM past it; the flight clock fixed, the v0.99 slip that left the 3-D view blue sky only; time and camera kept finite): third sample route KWJF L09 Trona Gap (KWJF KMHV JEBUR two lat/lon points L06 TUCKY L09, 5,500, runway 24); decimal degrees as ForeFlight writes them (35.166305/-118.033902) or the ICAO forms 3510N11802W, 351000N1180200W, 35N118W, with /F085 after either; labelled like 35.17N 118.03W. -->
 <!-- v1.00 (11-Dec-2026, Wayne): in a flight, the phone's view button no longer reads "Spotlight" while Spotlight is on (two Spotlight buttons, no Chase): it shows the view Spotlight goes back to, and a tap leaves Spotlight for it; Fly the route started after picking an airspace on the profile starts in Chase, not Spotlight. -->
 <!-- v0.99 (11-Dec-2026, Wayne): Sample routes pull-down (KOXR KAVX SFRA; KFUL KWHP Coastal, runways 24 and 12); LA Special Flight Rules Area (14 CFR 93.93–93.97): a Class B stretch flown level at 3,500 southeast-bound / 4,500 northwest-bound within 0.5 NM of the SMO 132° radial is marked SFRA, no clearance; off the radial or at the wrong altitude it flashes red, clearance required; the line of route chips under the route dropped (only items not found still show); pick an airspace on the vertical profile, or a row in the lists, to select that one piece: bright outline on the profile (others dimmed), row highlighted in the lists with a "↓ in the list" hint, thicker outline on the 2-D map; tap again, tap empty profile or press Esc to clear. -->
 <!-- v0.98 (11-Dec-2026, Wayne): Reverse button (two circular arrows) between Route and Arrival: swaps the airports and runways, reverses the en-route items, and keeps each leg's altitude; the version line drops its date, as in the other apps. -->
@@ -648,7 +649,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v1.00</span>
+    <span class="ver mono">v1.01</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
@@ -658,7 +659,7 @@
       <div class="step-num">1</div>
       <div class="step-body">
         <h2>Route</h2>
-        <p class="hint">Departure and arrival: an ICAO or FAA/IATA code, an airport name or a city; the list also shows public-use airports within 30 NM. Route: the fixes in between, as in a flight plan (blank = direct; a whole route pasted here is split into the three fields). US; Canada and the Mexican border area with cautions. VFR waypoints too (VPLSR), and fix/radial/distance (SMO/120/15 or SMO120015: magnetic radial, NM). Airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
+        <p class="hint">Departure and arrival: an ICAO or FAA/IATA code, an airport name or a city; the list also shows public-use airports within 30 NM. Route: the fixes in between, as in a flight plan (blank = direct; a whole route pasted here is split into the three fields). US; Canada and the Mexican border area with cautions. VFR waypoints too (VPLSR), fix/radial/distance (SMO/120/15 or SMO120015: magnetic radial, NM), and latitude/longitude (35.1663/-118.0339, south and west negative, or 3510N11802W). Airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
         <div class="rt3">
           <div class="apf"><label class="lbl" for="dep">Departure airport</label>
             <div class="acbox"><input id="dep" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSBA, SBA or Santa Barbara" value="KOXR" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="depL"><button type="button" id="depX" class="clr" title="Clear the departure airport" aria-label="Clear the departure airport">✕</button><div class="acl" id="depL" role="listbox" hidden></div></div>
@@ -679,7 +680,7 @@
           <label>Arrival runway<select id="arrRwy" class="fld rw"><option value="">Auto</option></select></label>
           <span class="gobtns" style="display:inline-flex;gap:8px;align-items:flex-end;align-self:flex-end;flex-wrap:wrap">
           <button class="btn primary" id="go" type="button">Show route</button>
-          <select class="btn samp-sel" id="sample" title="Load one of our sample routes, with its settings, and show it" aria-label="Sample routes"><option value="" selected>Sample routes ▾</option><option value="0">KOXR KAVX SFRA</option><option value="1">KFUL KWHP Coastal</option></select><span class="samp-note">Note: our sample routes may contain intentional "gotchas".</span>
+          <select class="btn samp-sel" id="sample" title="Load one of our sample routes, with its settings, and show it" aria-label="Sample routes"><option value="" selected>Sample routes ▾</option><option value="0">KOXR KAVX SFRA</option><option value="1">KFUL KWHP Coastal</option><option value="2">KWJF L09 Trona Gap</option></select><span class="samp-note">Note: our sample routes may contain intentional "gotchas".</span>
           </span>
         </div>
         <div class="wps" id="wps"></div>
@@ -887,6 +888,7 @@
   const SAMPLES = [
     { name: 'KOXR KAVX SFRA', dep: 'KOXR', route: 'SMO VPLSR/F085', arr: 'KAVX', initFt: '3500', climb: '500', desc: '500', gs: '120', rw: {} },
     { name: 'KFUL KWHP Coastal', dep: 'KFUL', route: 'LAX/123/13 LAX LAX/323/10 CHATY', arr: 'KWHP', initFt: '6500', climb: '500', desc: '500', gs: '120', rw: { KFUL: '24', KWHP: '12' } },
+    { name: 'KWJF L09 Trona Gap', dep: 'KWJF', route: 'KMHV JEBUR 35.818594/-117.262815 35.887024/-116.797384 L06 TUCKY', arr: 'L09', initFt: '5500', climb: '500', desc: '500', gs: '120', rw: { KWJF: '24' } },   // v1.01 (Wayne)
   ];
   $('sample').addEventListener('change', () => {
     const SAMPLE = SAMPLES[+$('sample').value]; $('sample').value = ''; if (!SAMPLE) return;

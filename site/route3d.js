@@ -410,7 +410,7 @@
       path.marks.forEach(m => { const p = Sm.reduce((a, q) => Math.abs(q.s - m.s) < Math.abs(a.s - m.s) ? q : a, Sm[0]);
         const g2 = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p.x, hAt(p.x, p.z), p.z), new THREE.Vector3(p.x, p.alt, p.z)]);
         world.add(new THREE.Line(g2, new THREE.LineBasicMaterial({ color: 0xffffff })));
-        label(m.id + ' ' + fmt(r10(p.altFt)) + "'", '#ffd27a', p.x, p.alt + 120, p.z, .03); }); }
+        label(m.id + ' ' + fmt(r10(p.altFt)) + "'", '#ffd27a', p.x, p.alt + 120, p.z, .03).wpS = m.s; }); }   // v1.01: wpS = its distance along the route
 
     // fade factor per airspace: inside it (laterally and between its floor and ceiling) → 0.12; within 1 NM of its sides → rising to 1
     const inR = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++){ const xi = r[i][0], zi = r[i][1], xj = r[j][0], zj = r[j][1];
@@ -1128,7 +1128,7 @@
       ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml(); paintSlider();
       strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn);
       F.spotAuto = false; F.spotManual = false;
-      box.classList.add('flying'); setCam(F.cam === 'dir' || F.cam === 'spot' ? (F.spotV || 'chase') : F.cam || 'chase'); syncBar();   // v0.99 (Wayne): a flight started after a profile pick (Spotlight) starts in Chase, not Spotlight F.last = performance.now(); window.dispatchEvent(new Event('resize'));
+      box.classList.add('flying'); setCam(F.cam === 'dir' || F.cam === 'spot' ? (F.spotV || 'chase') : F.cam || 'chase'); syncBar(); /* v0.99 (Wayne): a flight started after a profile pick (Spotlight) starts in Chase, not Spotlight; v1.01: this note was a line comment and swallowed the code after it (F.last unset → NaN times) */ F.last = performance.now(); window.dispatchEvent(new Event('resize'));
       if (FP.rec === 'on') recStart();
     }
     function flyEnd(){
@@ -1180,7 +1180,10 @@
 
     const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(0, 0, 0, 'YXZ'), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
     function flyStep(now){
-      const dt = Math.min(.1, (now - F.last) / 1000); F.last = now;
+      let dt = Math.min(.1, (now - F.last) / 1000); F.last = now;
+      // v1.01 (Wayne: "blue sky only in Fly mode"): one NaN here (an unset F.last) poisoned the flight time and, through the
+      // smoothed chase camera, the camera itself, which then drew nothing but sky; keep every one of them finite
+      if (!isFinite(dt) || dt < 0) dt = 0; if (!isFinite(F.t)) F.t = 0; if (!isFinite(F.rate)) F.rate = 0;
       { const sv = state().s, tgt = FP.rate || (REC.on ? vidRate(sv, FP.vLen) : autoRate(sv)); if (F.snap || !F.rate) F.rate = tgt; else F.rate += (tgt - F.rate) * (1 - Math.exp(-dt / .45)); }
       if (F.play && F.spotForce){ F.spotForce = null; F.spotT = 0; }
       if (F.play && !F.drag){ F.t += dt * F.rate; if (F.t >= path.T){ F.t = path.T; F.play = false; } }
@@ -1334,12 +1337,16 @@
     const loop = (now) => { if (!my.alive) return;
       if (F.on) flyStep(now || performance.now());
       else { controls.update(); const g = Y(hAt(camera.position.x, camera.position.z)) + 30; if (camera.position.y < g) camera.position.y = g; }
-      labels.forEach(L => { L.s.visible = (!L.forAs || !L.forAs.every(off)) && (SPOT && F.on ? !!L.spotFor && spotOn.has(L.spotFor) : !L.spotFor && camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1)); });
+      // v1.01 (Wayne): while flying, a waypoint's label shows only from 12 NM before it until 1 NM past it (they had piled up along the horizon)
+      const sNow = F.on && !SPOT ? state().s : 0;
+      labels.forEach(L => { L.s.visible = (!L.forAs || !L.forAs.every(off)) && (SPOT && F.on ? !!L.spotFor && spotOn.has(L.spotFor) : !L.spotFor && camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1)
+        && (!F.on || L.wpS == null || (L.wpS - sNow < 12 * NM && sNow - L.wpS < NM))); });
       if (obsPosts.length && !(++obsTick % 6)) obsPosts.forEach(m => { const d = camera.position.distanceTo(m.position), w = Math.max(3, Math.min(120, d * .004)); m.scale.x = m.scale.z = w; });
       if (F.on && !(obsTick % 9)) fadeAirspace(true);
       if (F.on) applyAirspace(now || performance.now(), F.sNow);
       hud.textContent = `eye ${fmt(camera.position.y / EX * FT)}' MSL`;
       { const dir = new THREE.Vector3(); camera.getWorldDirection(dir); north.style.transform = `rotate(${(-Math.atan2(dir.x, -dir.z)) * 180 / Math.PI}deg)`; }
+      if (F.on && !(isFinite(camera.position.x + camera.position.y + camera.position.z) && isFinite(controls.target.x + controls.target.y + controls.target.z))){ controls.target.set(0, 0, 0); setCam(F.cam === 'spot' || F.cam === 'dir' ? 'chase' : F.cam); }   // v1.01: a camera gone NaN is put back behind the aircraft
       renderer.render(scene, camera); if (REC.on) recFrame(now || performance.now()); raf = requestAnimationFrame(loop); };
     loop();
     my.dispose = () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); try { SND.ctx && SND.ctx.close(); } catch (e){}
