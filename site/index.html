@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.85 (10-Dec-2026, Wayne): leaving the Departure / Route / Arrival fields (Tab, or a click elsewhere) shows the route by itself once both airports are in and the route changed; picking an arrival from its list (click or Enter) shows it too. -->
 <!-- v0.84 (10-Dec-2026, Wayne): the Route field split into Departure, Route (en route only) and Arrival; the airport fields take an ICAO or FAA/IATA code, a name or a city, and list matches plus up to 5 public-use airports within 30 NM (distance, longest runway); private airports and heliports only by exact code; a pasted full route is split into the three fields. -->
 <!-- v0.83 (10-Dec-2026, Wayne): outside FEMA's coverage the 3-D buildings come from OpenStreetMap or Microsoft's Global ML Building Footprints (netlify/functions/msbld.js, copied from Mexican Airstrips v1.42), whichever has more. -->
 <!-- v0.82 (10-Dec-2026, Wayne): bad terrain pixels removed (tall cones in San Diego Bay: Terrain Tiles had 3,096 m next to sea level); a pixel 400 m above the median of its 5 × 5 neighbours takes that median. -->
@@ -535,7 +536,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.84 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.85 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -714,7 +715,7 @@
       else if (e.key === 'Escape'){ open(false); }
       else if (e.key === 'Tab' && !L.hidden && on >= 0 && items[on] && !code(k)){ pick(items[on]); }
     });
-    L.addEventListener('mousedown', e => { const el = e.target.closest('.aci'); if (!el) return; e.preventDefault(); pick(items[+el.dataset.i]); });
+    L.addEventListener('mousedown', e => { const el = e.target.closest('.aci'); if (!el) return; e.preventDefault(); pick(items[+el.dataset.i]); if (k === 'arr') autoShow(); });
   }
   acSetup('dep'); acSetup('arr');
   confirmCode('dep'); confirmCode('arr');
@@ -761,7 +762,16 @@
   let G = null;   // the loaded route: { wps, rwD, rwA, endsD, endsA, bbox, P, ASP, terr, magVar }
   const num = (id, d) => { const v = parseFloat(String($(id).value).replace(/,/g, '')); return isFinite(v) && v > 0 ? v : d; };
 
+  // v0.85 (Wayne): leaving the Departure / Route / Arrival fields (Tab, Shift-Tab, a click elsewhere) shows the route by itself
+  // once both airports are filled in and the route differs from the one shown; moving between the three fields doesn't
+  let shown = '';
+  const norm = () => fullRoute().toUpperCase().replace(/\s+/g, ' ');
+  function autoShow(){ if ($('go').disabled || !$('dep').value.trim() || !$('arr').value.trim() || norm() === shown) return; load(); }
+  document.querySelector('.rt3').addEventListener('focusout', e => { const to = e.relatedTarget;
+    if (to && (to.closest('.rt3') || ['go', 'sample', 'clr'].includes(to.id))) return;
+    setTimeout(() => { if (!document.activeElement || !document.activeElement.closest('.rt3')) autoShow(); }, 150); });
   async function load(){
+    shown = norm();
     save(); Route3D.close(); $('map3d').hidden = true; $('map').hidden = false; $('b3d').textContent = '3-D view';
     await splitRoute(false);
     if (!$('dep').value.trim() || !$('arr').value.trim()){ status('Enter a departure and an arrival airport.', 'warn'); return; }
