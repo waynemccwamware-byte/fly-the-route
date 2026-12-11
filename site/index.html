@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.91 (11-Dec-2026, Wayne): phone portrait: the flight readout and the inset map are separate boxes sized to their content (one box the inset's height left empty space under the readout). -->
 <!-- v0.90 (11-Dec-2026, Wayne): shared footer v1.20: the floating Feedback button no longer bobs up and down over the 3-D flight bar on iPhone. -->
 <!-- v0.89 (11-Dec-2026, Wayne): the computer layout (compact 3-D buttons, inset map top-right, shorter mini profile, taller map) applies from 560 px wide with a mouse, not 900 px: a narrower or zoomed-in window had fallen back to the phone-size layout. -->
 <!-- v0.88 (cont.): MOAs, Warning and Alert areas from FAA ADDS (openAIP Danger areas in Canada drawn as Warning areas); airspace chips inside the map, 2-D and 3-D (B · C · D · P/R · MOA/W/A · Nearby, All · None), remembered on the device; hidden airspace is left out of the map, profile, tables, pulses, Spotlight, Auto-Spot and playback slow-downs, and switching doesn't restart a flight; "TFRs are not shown" in the notice. -->
@@ -232,6 +233,10 @@
     .map3d.flying:not(.big){ height:85vh !important; height:85svh !important; }
     .map3d .v3-fhud{ left:58px; right:8px; top:calc(40px + var(--ch, 0px)); max-width:none; display:flex; gap:6px; align-items:flex-start; justify-content:space-between; font-size:9.5px; line-height:1.4; padding:4px 6px; }
     .map3d .v3-fhud .v3-fh-t{ flex:1; min-width:0; }
+    /* v0.91 (Wayne: wasted space): the readout and the inset map each get their own dark box, sized to what's in it */
+    .map3d .v3-fhud{ background:none; padding:0; }
+    .map3d .v3-fhud .v3-fh-t{ flex:0 1 auto; align-self:flex-start; background:rgba(10,12,16,.72); border-radius:8px; padding:4px 7px; }
+    .map3d .v3-fhud .v3-mini{ margin-left:auto; }
     .map3d .v3-fhud .v3-mini{ flex:none; margin:0; }
     .map3d .v3-fhud[hidden]{ display:none; }   /* v0.87: the portrait rule's display:flex had shown the (empty, black) flight readout and inset map before flying */
     .v3-fbar .v3-grp.rates, .v3-fbar .v3-grp.cams{ display:none; }
@@ -594,7 +599,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.90 · 11-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.91 · 11-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
