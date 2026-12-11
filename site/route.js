@@ -336,7 +336,7 @@
   const limTxt = L => L.unl ? 'UNL' : L.ref === 'SFC' ? 'SFC' : L.fl ? 'FL' + String(Math.round(L.ft / 100)).padStart(3, '0') : Math.round(L.ft).toLocaleString('en-US') + (L.ref === 'AGL' ? ' AGL' : '');
   async function airspace(b){
     const [cls, sua] = await Promise.all([
-      addsAll('Class_Airspace', Object.assign({ where: "CLASS IN ('B','C','D')", outFields: 'IDENT,STATE,NAME,CLASS,LOCAL_TYPE,UPPER_DESC,UPPER_VAL,UPPER_UOM,UPPER_CODE,LOWER_DESC,LOWER_VAL,LOWER_UOM,LOWER_CODE,WKHR_CODE,WKHR_RMK', geometryPrecision: 5 }, env(b))),
+      addsAll('Class_Airspace', Object.assign({ where: "CLASS IN ('B','C','D')", outFields: 'IDENT,ICAO_ID,STATE,NAME,CLASS,LOCAL_TYPE,UPPER_DESC,UPPER_VAL,UPPER_UOM,UPPER_CODE,LOWER_DESC,LOWER_VAL,LOWER_UOM,LOWER_CODE,WKHR_CODE,WKHR_RMK', geometryPrecision: 5 }, env(b))),
       addsAll('Special_Use_Airspace', Object.assign({ where: "TYPE_CODE IN ('R','P','MOA','W','A','D')", outFields: 'NAME,STATE,TYPE_CODE,UPPER_DESC,UPPER_VAL,UPPER_UOM,UPPER_CODE,LOWER_DESC,LOWER_VAL,LOWER_UOM,LOWER_CODE,TIMESOFUSE,CONT_AGENT,REMARKS', geometryPrecision: 5 }, env(b))),
     ]);
     const norm = (f, kind) => { const p = f.properties, g = f.geometry; if (!g) return null;
@@ -347,11 +347,16 @@
       // drawing top for an open ceiling: 18,000 for SUA (the regulatory areas here run to unlimited or a flight level), 10,000 otherwise
       const topFt = ceil.unl ? (kind === 'sua' ? 18000 : 10000) : Math.min(ceil.ft, 18000);
       let w = 1e9, e = -1e9, s = 1e9, n = -1e9; polys.forEach(pl => pl[0].forEach(q => { s = Math.min(s, q[0]); n = Math.max(n, q[0]); w = Math.min(w, q[1]); e = Math.max(e, q[1]); }));
-      return { kind: k, name: p.NAME || (k + ' ' + (p.IDENT || '')), floor, ceil, topFt, polys, bb: { w, e, s, n },
+      return { kind: k, name: p.NAME || (k + ' ' + (p.IDENT || '')), apt: kind === 'sua' ? '' : (p.ICAO_ID || p.IDENT || ''), floor, ceil, topFt, polys, bb: { w, e, s, n },
         times: kind === 'sua' ? (p.TIMESOFUSE || '') : p.WKHR_CODE === 'NOTAM' ? 'by NOTAM' : (p.WKHR_RMK || ''),   // FAA remark for NOTAM hours: "Legal description references NOTAM"
         agent: p.CONT_AGENT || '', band: limTxt(floor) + '–' + limTxt(ceil), country: kind === 'sua' ? 'US' : faaCountry(p), src: 'FAA' };
     };
     let out = cls.map(f => norm(f, 'cls')).concat(sua.map(f => norm(f, 'sua'))).filter(Boolean);
+    // v0.95 (Wayne, KOXR → SMO: Point Mugu's Class D is also named "OXNARD CLASS D" by the FAA): when one name covers airspace of
+    // two or more airports, each gets its airport's code ("OXNARD CLASS D (KNTD)"), so labels tell them apart and the departure /
+    // arrival airport's own airspace (matched by name) no longer takes in a neighbour's
+    const aptsBy = {}; out.forEach(a => { if (a.apt) (aptsBy[a.name] = aptsBy[a.name] || new Set()).add(a.apt); });
+    out.forEach(a => { if (a.apt && aptsBy[a.name] && aptsBy[a.name].size > 1) a.name = a.name + ' (' + a.apt + ')'; });
     // v0.78: Canada from openAIP (the FAA's own Canadian records, kept only if openAIP can't be reached)
     if (touchesCanada(b)){
       try {

@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.95 (11-Dec-2026, Wayne): airspace of two airports under one FAA name (Point Mugu's Class D is "OXNARD CLASS D" too) is labelled with each airport's code, and only the departure / arrival airport's own airspace is exempt from pulses and Spotlight (KOXR SMO: Point Mugu's D had been treated as Oxnard's and wasn't spotlighted). -->
 <!-- v0.94 (11-Dec-2026, Wayne): sample route KOXR SMO VPLSR/F085 KAVX, with a grey note that sample routes may hold intentional "gotchas"; VFR waypoints (VPLSR …) and other fixes the FAA's ADDS layers lack, from the FAA's 28-day NASR FIX data via netlify/functions/nasrfix.js (downloaded once a cycle, kept in Netlify Blobs). -->
 <!-- v0.93 (11-Dec-2026, Wayne): "prototype" dropped from the version line; the flight readout and the inset map each fold to a small tab on a tap (Readout / Map), remembered on the device; phone portrait: the flight bar in two rows (short Speed / View labels, smaller buttons). -->
 <!-- v0.92 (11-Dec-2026, Wayne): phone landscape: inset map in the top-right corner with the readout under it, as on computers (it had sat lower, under the chips). -->
@@ -623,7 +624,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.94 · 11-Dec-2026</span>
+    <span class="ver mono">v0.95 · 11-Dec-2026</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
