@@ -14,8 +14,9 @@
   const fmt = n => Math.round(n).toLocaleString('en-US'), r10 = n => Math.round(n / 10) * 10;
   // sectional-chart colours (the FAA prints inks, not web colours: these are close matches chosen to read on imagery)
   const COL = { B: 0x2f6fd0, C: 0xa8327f,   // v0.5: Class C the sectional's deeper magenta, apart from the active leg's hot magenta
-    D: 0x2f6fd0, R: 0x2f6fd0, P: 0x2f6fd0 };
-  const CSS = { B: '#4a8ae8', C: '#c9529b', D: '#4a8ae8', R: '#4a8ae8', P: '#4a8ae8' };
+    D: 0x2f6fd0, R: 0x2f6fd0, P: 0x2f6fd0, W: 0x2f6fd0, M: 0xa8327f, A: 0xa8327f };   // v0.88: Warning areas blue, MOAs and Alert areas magenta (sectional legend)
+  const CSS = { B: '#4a8ae8', C: '#c9529b', D: '#4a8ae8', R: '#4a8ae8', P: '#4a8ae8', W: '#4a8ae8', M: '#c9529b', A: '#c9529b' };
+  const HATCHED = k => k === 'R' || k === 'P' || k === 'W' || k === 'M' || k === 'A', MAG = k => k === 'M' || k === 'A';
   // ForeFlight's route colours (Wayne, v0.2): flown legs amber/yellow, the active leg magenta, legs ahead cyan
   const RTE_CSS = { flown: '#ffc72c', active: '#ff2bd6', ahead: '#29c5f6' };
   let S = null;
@@ -75,6 +76,7 @@
       <div class="v3-grp" role="group" aria-label="Relief"><button data-ex="1" aria-pressed="true">1×</button><button data-ex="2" aria-pressed="false">2×</button><button data-ex="3" aria-pressed="false">3×</button></div></div>
       <div class="v3-hud"></div><button type="button" class="v3-big"></button><button type="button" class="v3-flybtn">Fly the route</button>
       <div class="v3-north" title="True north" aria-label="North arrow"><svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="18" fill="rgba(16,20,26,.72)" stroke="#3a4454"/><path d="M20 9 L25 24 L20 21.5 L15 24 Z" fill="#ff5a4a"/><text x="20" y="35" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-weight="700" font-size="9" fill="#fff">N</text></svg></div>`;
+    if (D.onBox) D.onBox(box);   // v0.88: the page puts its airspace chips in
     { const bb = box.querySelector('.v3-big'); bb.addEventListener('click', e => { e.stopPropagation(); setBig3(box, !big3); }); setBig3(box, keepBig);
       box.querySelector('.v3-flybtn').addEventListener('click', e => { e.stopPropagation(); flyPanel(); }); }
     const status = t => { const el = box.querySelector('.v3-load'); if (el){ el.hidden = !t; el.textContent = t || ''; } };
@@ -154,25 +156,26 @@
     const placeLabels = () => labels.forEach(L => L.s.position.set(L.x, Y(L.h), L.z));
 
     // ---------- airspace volumes ----------
-    let hatchTex = null;
-    const hatch = () => { if (hatchTex) return hatchTex; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-      x.fillStyle = 'rgba(47,111,208,.06)'; x.fillRect(0, 0, 64, 64); x.strokeStyle = 'rgba(80,140,235,.6)'; x.lineWidth = 5;
+    
+    const hatchT = {};
+    const hatch = (mag) => { const key = mag ? 'm' : 'b'; if (hatchT[key]) return hatchT[key]; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+      x.fillStyle = mag ? 'rgba(168,50,127,.06)' : 'rgba(47,111,208,.06)'; x.fillRect(0, 0, 64, 64); x.strokeStyle = mag ? 'rgba(214,92,170,.6)' : 'rgba(80,140,235,.6)'; x.lineWidth = 5;
       for (let k = -64; k <= 128; k += 22){ x.beginPath(); x.moveTo(k, 64); x.lineTo(k + 64, 0); x.stroke(); }
-      hatchTex = new THREE.CanvasTexture(c); hatchTex.wrapS = hatchTex.wrapT = THREE.RepeatWrapping; return hatchTex; };
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return hatchT[key] = t; };
     const asGroup = new THREE.Group(); world.add(asGroup);
     const asXZ = [];   // for the inset map: { kind, rings (xz) }
-    const ORDER = { R: 1, P: 1, D: 2, C: 3, B: 4 };
+    const ORDER = { M: 1, W: 1, A: 1, R: 1, P: 1, D: 2, C: 3, B: 4 };
     const FADE = [];
     D.ASP.forEach(a => {
-      const col = COL[a.kind] || 0x2f6fd0, hatched = a.kind === 'R' || a.kind === 'P', dash = a.kind === 'D';
-      const wallMat = hatched ? new THREE.MeshBasicMaterial({ map: hatch(), transparent: true, opacity: .6, side: THREE.DoubleSide, depthWrite: false })
+      const col = COL[a.kind] || 0x2f6fd0, hatched = HATCHED(a.kind), dash = a.kind === 'D';
+      const wallMat = hatched ? new THREE.MeshBasicMaterial({ map: hatch(MAG(a.kind)), transparent: true, opacity: .6, side: THREE.DoubleSide, depthWrite: false })
         : new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: a.kind === 'D' ? .08 : .12, side: THREE.DoubleSide, depthWrite: false });
       const capMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: a.kind === 'D' ? .02 : .03, side: THREE.DoubleSide, depthWrite: false });   // v0.4: ceilings lighter than the walls
       const lineMat = dash ? new THREE.LineDashedMaterial({ color: CSS[a.kind] ? new THREE.Color(CSS[a.kind]) : col, dashSize: 900, gapSize: 600, transparent: true, opacity: .95 })
         : new THREE.LineBasicMaterial({ color: new THREE.Color(CSS[a.kind] || '#4a8ae8'), transparent: true, opacity: .9 });
       let labelAt = null, bestArea = -1;
       // v0.4 (Wayne): while flying, the airspace you're in or close to fades so it doesn't wash out the view
-      const FA = { a, mats: [[wallMat, wallMat.opacity], [capMat, capMat.opacity], [lineMat, lineMat.opacity]], rings: [], f: 1 }; FADE.push(FA);
+      const FA = { a, mats: [[wallMat, wallMat.opacity], [capMat, capMat.opacity], [lineMat, lineMat.opacity]], rings: [], f: 1, objs: [] }; FADE.push(FA);
       a.polys.forEach(pl => {
         const rings = pl.map(r => { const q = r.map(p => P.toXZ(p)); if (q.length > 2 && q[0][0] === q[q.length-1][0] && q[0][1] === q[q.length-1][1]) q.pop(); return q; }).filter(r => r.length >= 3);
         if (!rings.length) return;
@@ -188,18 +191,18 @@
             uvW.push(per / 1500, f0 / 1500, (per + L) / 1500, f1 / 1500, (per + L) / 1500, t1 / 1500, per / 1500, t0 / 1500);
             idxW.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3); per += L; } });
         const gw = new THREE.BufferGeometry(); gw.setAttribute('position', new THREE.Float32BufferAttribute(posW, 3)); gw.setAttribute('uv', new THREE.Float32BufferAttribute(uvW, 2)); gw.setIndex(idxW);
-        const mw = new THREE.Mesh(gw, wallMat); mw.renderOrder = ORDER[a.kind] || 1; asGroup.add(mw);
+        const mw = new THREE.Mesh(gw, wallMat); mw.renderOrder = ORDER[a.kind] || 1; asGroup.add(mw); FA.objs.push(mw);
         // top (and bottom when the floor isn't the surface)
         const outer = rings[0].map(p => new THREE.Vector2(p[0], p[1])), holes = rings.slice(1).map(r => r.map(p => new THREE.Vector2(p[0], p[1])));
         let tris = []; try { tris = THREE.ShapeUtils.triangulateShape(outer, holes); } catch (e){}
         const all = rings.flat();
         const cap = (yf) => { const pc = []; all.forEach(p => pc.push(p[0], yf(p[0], p[1]), p[1])); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pc, 3)); g.setIndex(tris.flat());
-          const m = new THREE.Mesh(g, capMat); m.renderOrder = ORDER[a.kind] || 1; asGroup.add(m); };
+          const m = new THREE.Mesh(g, capMat); m.renderOrder = ORDER[a.kind] || 1; asGroup.add(m); FA.objs.push(m); };
         if (tris.length){ cap(cl); if (a.floor.ref !== 'SFC') cap(fl); }
         // outlines at the top and at the floor (on the ground for a surface floor)
         rings.forEach(r => { for (const yf of [cl, a.floor.ref === 'SFC' ? (x, z) => hAt(x, z) + 25 : fl]){
           const g = new THREE.BufferGeometry().setFromPoints(r.concat([r[0]]).map(p => new THREE.Vector3(p[0], yf(p[0], p[1]), p[1])));
-          const ln = new THREE.Line(g, lineMat); if (dash) ln.computeLineDistances(); ln.renderOrder = 5; asGroup.add(ln); } });
+          const ln = new THREE.Line(g, lineMat); if (dash) ln.computeLineDistances(); ln.renderOrder = 5; asGroup.add(ln); FA.objs.push(ln); } });
         // label over the biggest piece
         let ar = 0; const r0 = rings[0]; for (let i = 0; i < r0.length; i++){ const p = r0[i], q = r0[(i + 1) % r0.length]; ar += p[0] * q[1] - q[0] * p[1]; } ar = Math.abs(ar / 2);
         if (ar > bestArea){ bestArea = ar; let cx = 0, cz = 0; r0.forEach(p => { cx += p[0]; cz += p[1]; }); labelAt = [cx / r0.length, cz / r0.length, a.topFt / FT]; }
@@ -209,7 +212,13 @@
     // one label per airspace name (the B's many shelves share one), with its limits
     { const seen = new Set();
       D.ASP.slice().sort((p, q) => (q._label ? 1 : 0) - (p._label ? 1 : 0)).forEach(a => { if (!a._label) return; const key = a.name + (a.kind === 'B' ? '' : a.band); if (seen.has(key)) return; seen.add(key);
-        const nm = a.kind === 'B' ? a.name : a.name + ' ' + a.band; label(nm, CSS[a.kind] || '#fff', a._label[0], a._label[2] + 60, a._label[1], .026, a.kind === 'B' ? 260000 : 90000); }); }
+        const nm = a.kind === 'B' ? a.name : a.name + ' ' + a.band, L = label(nm, CSS[a.kind] || '#fff', a._label[0], a._label[2] + 60, a._label[1], .026, a.kind === 'B' ? 260000 : 90000);
+        L.forAs = D.ASP.filter(q => q.name + (q.kind === 'B' ? '' : q.band) === key); }); }
+    // v0.88 (Wayne): airspace switched off with the chips (or not on the route, without Nearby) is hidden, and doesn't pulse, banner,
+    // Spotlight or slow playback; switching shows / hides what's built, so a flight carries on
+    const off = a => !!(D.isOff && D.isOff(a));
+    function applyVis(){ FADE.forEach(FA => { const h = off(FA.a); if (FA.hid === h) return; FA.hid = h; FA.objs.forEach(o => { o.visible = !h; }); if (h && FA.glow) FA.glow.grp.visible = false; }); }
+    applyVis(); my.refreshVis = () => { applyVis(); if (F && F.on) applyAirspace(performance.now(), F.sNow); };
 
     // ---------- runways of the two airports (v0.73: on the lifted runway plane, RWP) ----------
     (D.rws || []).forEach(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, w = Math.max(20, rw.widthFt / FT) / 2;
@@ -410,7 +419,7 @@
     }
     function applyAirspace(now, sv){
       const flying = F.on && sv != null, tg = flying ? targetsAt(sv) : { spot: new Set(), pulse: new Map() }, pw = .5 + .5 * Math.sin(now / 1000 * 2 * Math.PI);
-      FADE.forEach(FA => { const [w, c, l] = FA.mats, nm = FA.a.name, hatched = FA.a.kind === 'R' || FA.a.kind === 'P';
+      FADE.forEach(FA => { if (FA.hid) return; const [w, c, l] = FA.mats, nm = FA.a.name, hatched = HATCHED(FA.a.kind);
         if (!FA.col) FA.col = [w[0].color.clone(), c[0].color.clone(), l[0].color.clone()];
         // v0.57 (Wayne): only the outline edges pulse: amber when nearing (about to enter, or passing close), red when inside
         const pk = flying ? tg.pulse.get(FA.a) : null, pc = pk === 'in' ? PULSE.inside : pk ? PULSE.close : null;
@@ -768,16 +777,16 @@
       let depEnd = -1; ins.forEach(I => { if (dep.has(I.a.name) && I.s0 <= Math.max(0, depEnd) + NM) depEnd = Math.max(depEnd, I.s1); });
       let arrStart = len + 1; ins.slice().reverse().forEach(I => { if (arr.has(I.a.name) && I.s1 >= Math.min(len, arrStart) - NM) arrStart = Math.min(arrStart, I.s0); });
       return { dep, arr, depEnd, arrStart, sect }; })();
-    const isHome = a => a.kind === 'B' ? HOME.sect.has(a) : (HOME.dep.has(a.name) || HOME.arr.has(a.name));   // v0.60 (Wayne): the two airports' own airspace never pulses, alerts or slows playback
+    const isHome = a => off(a) || (a.kind === 'B' ? HOME.sect.has(a) : (HOME.dep.has(a.name) || HOME.arr.has(a.name)));   // v0.88: hidden airspace acts like home (no pulse, banner or slow-down)   // v0.60 (Wayne): the two airports' own airspace never pulses, alerts or slows playback
     // v0.54 (Wayne): targets are the individual sector (one Class B shelf), not every sector sharing the name
     function targetsAt(sv){
       const spot = new Set(), pulse = new Map(), band = new Map();
       if (SPOT && F.spotForce){ const a = F.spotForce, I = (D.cross ? D.cross.ins : []).find(q => q.a === a && sv >= q.s0 && sv <= q.s1);
         spot.add(a); band.set(a, a.band + (I ? ', you are in it here' : ', picked on the profile')); return { spot, pulse, band }; }
-      (D.cross ? D.cross.ins : []).forEach(I => { if (sv >= I.s0 && sv <= I.s1){ spot.add(I.a); band.set(I.a, 'in, ' + I.a.band); if (!isHome(I.a, sv)) pulse.set(I.a, 'in'); } });
-      ENTRIES.forEach(e => { const a = e.a; if (sv >= e.s0 - 3 * NM && sv < e.s0){ spot.add(a); if (!band.has(a)) band.set(a, `${a.band} ahead in ${((e.s0 - sv) / NM).toFixed(1)} NM`); }
+      (D.cross ? D.cross.ins : []).forEach(I => { if (off(I.a)) return; if (sv >= I.s0 && sv <= I.s1){ spot.add(I.a); band.set(I.a, 'in, ' + I.a.band); if (!isHome(I.a, sv)) pulse.set(I.a, 'in'); } });
+      ENTRIES.forEach(e => { const a = e.a; if (off(a)) return; if (sv >= e.s0 - 3 * NM && sv < e.s0){ spot.add(a); if (!band.has(a)) band.set(a, `${a.band} ahead in ${((e.s0 - sv) / NM).toFixed(1)} NM`); }
         if (sv >= e.s0 - 2 * NM && sv < e.s0 && !pulse.has(a) && !isHome(a, sv)) pulse.set(a, 'enter'); });
-      SKIMS.forEach(k => { if (sv >= k.s0 - NM && sv <= k.s1 + .3 * NM){ spot.add(k.a); if (!band.has(k.a)) band.set(k.a, k.a.band + (k.kind === 'below' ? ', you pass under it' : k.kind === 'above' ? ', you pass over it' : ', you pass beside it')); if (!pulse.has(k.a) && !isHome(k.a, sv)) pulse.set(k.a, 'skim'); } });
+      SKIMS.forEach(k => { if (off(k.a)) return; if (sv >= k.s0 - NM && sv <= k.s1 + .3 * NM){ spot.add(k.a); if (!band.has(k.a)) band.set(k.a, k.a.band + (k.kind === 'below' ? ', you pass under it' : k.kind === 'above' ? ', you pass over it' : ', you pass beside it')); if (!pulse.has(k.a) && !isHome(k.a, sv)) pulse.set(k.a, 'skim'); } });
       return { spot, pulse, band };
     }
     function autoRate(sv){
@@ -1084,8 +1093,8 @@
       let dh = b.h - a.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
       return { i: lo, x: l('x'), z: l('z'), alt: l('alt'), altFt: l('altFt'), y: Y(Math.max(l('alt'), hG(l('x'), l('z')) + 4)) + 1.5, h: a.h + dh * f, bank: l('bank'), pitch: l('pitch'), v: l('v'), vs: l('vs'), gnd: l('gnd'), s: l('s'), gam: l('gam'), leg: a.leg, ph: a.ph };
     }
-    const insideAt = s => (D.cross ? D.cross.ins : []).filter(I => s >= I.s0 && s <= I.s1);
-    const nextIn = s => (D.cross ? D.cross.ins : []).find(I => I.s0 > s);
+    const insideAt = s => (D.cross ? D.cross.ins : []).filter(I => !off(I.a) && s >= I.s0 && s <= I.s1);
+    const nextIn = s => (D.cross ? D.cross.ins : []).find(I => !off(I.a) && I.s0 > s);
 
     // Pilot view's HSI: compass card on magnetic heading, course pointer on the current leg's course, deviation from that leg (full scale 1 NM)
     function drawHsi(x, s){
@@ -1167,7 +1176,7 @@
       const leg = path.legs[Math.min(path.legs.length - 1, s.leg)], agl = (s.alt - s.gnd) * FT;
       const inn = insideAt(s.s), nx = nextIn(s.s);
       const asTxt = inn.length ? inn.map(I => `<span style="color:${CSS[I.a.kind]}">In ${esc(short(I.a))} ${esc(I.a.band)}</span>`).join('<br>')
-        : nx ? `<span class="mut">Next: ${esc(short(nx.a))} in ${((nx.s0 - s.s) / NM).toFixed(1)} NM</span>` : '<span class="mut">Clear of B, C, D, P, R ahead</span>';
+        : nx ? `<span class="mut">Next: ${esc(short(nx.a))} in ${((nx.s0 - s.s) / NM).toFixed(1)} NM</span>` : '<span class="mut">Clear of the airspace shown, ahead</span>';
       fhudT.innerHTML = `<b>${esc(leg.from)} → ${esc(leg.to)}</b> · ${PH[s.ph] || s.ph}<br>GS ${Math.round(s.v / KT)} kt · VS ${s.vs > -40 && s.vs < 40 ? 0 : fmt(r10(s.vs))} fpm<br>${fmt(r10(s.altFt))}' MSL · ${fmt(r10(Math.max(0, agl)))}' AGL<br>${asTxt}`;
       { const bn = SPOT ? null : bannerFor(s.s); alertEl.hidden = !bn;   // v0.53: the Spotlight tag replaces the banner, which sat over the aircraft
         if (bn){ const t = bn.txt + (FP.rate ? '' : bn.leave ? '' : ' · slowed to 4×');
@@ -1193,10 +1202,10 @@
       c.fillStyle = 'rgba(10,12,16,.82)'; c.fillRect(0, 0, w, h);
       c.font = '10px "IBM Plex Mono", monospace'; c.fillStyle = '#8b93a1'; c.textAlign = 'right'; c.textBaseline = 'middle';
       for (let a = 0; a <= top; a += top > 10000 ? 4000 : 2000){ const y = Yf(a); c.strokeStyle = 'rgba(139,147,161,.15)'; c.beginPath(); c.moveTo(L0, y); c.lineTo(w - 6, y); c.stroke(); c.fillText(a ? (a / 1000) + 'k' : '0', L0 - 4, y); }
-      (D.cross ? D.cross.lat : []).forEach(Lr => { const pts = Lr.pts.filter(q => q.s >= s0 - 600 && q.s <= s1 + 600); if (pts.length < 2) return;
+      (D.cross ? D.cross.lat : []).forEach(Lr => { if (off(Lr.a)) return; const pts = Lr.pts.filter(q => q.s >= s0 - 600 && q.s <= s1 + 600); if (pts.length < 2) return;
         const lo = q => Math.max(q.gFt, Math.min(top, q.lo)), hi = q => Math.min(top, q.hi), k = Lr.a.kind;
         c.beginPath(); pts.forEach((q, i) => i ? c.lineTo(X(q.s), Yf(hi(q))) : c.moveTo(X(q.s), Yf(hi(q)))); for (let i = pts.length - 1; i >= 0; i--) c.lineTo(X(pts[i].s), Yf(lo(pts[i]))); c.closePath();
-        c.fillStyle = k === 'C' ? 'rgba(168,50,127,.28)' : 'rgba(47,111,208,.22)'; c.fill(); c.strokeStyle = CSS[k]; c.lineWidth = 1.2; c.setLineDash(k === 'D' ? [5, 3] : []); c.stroke(); c.setLineDash([]); });
+        c.fillStyle = k === 'C' || MAG(k) ? 'rgba(168,50,127,.28)' : 'rgba(47,111,208,.22)'; c.fill(); c.strokeStyle = CSS[k]; c.lineWidth = 1.2; c.setLineDash(k === 'D' ? [5, 3] : []); c.stroke(); c.setLineDash([]); });
       c.beginPath(); c.moveTo(X(s0), Yf(0)); win.forEach(p => c.lineTo(X(p.s), Yf(p.gnd * FT))); c.lineTo(X(s1), Yf(0)); c.closePath(); c.fillStyle = '#5a4630'; c.fill();
       (D.obs || []).forEach(o => { if (o.s < s0 || o.s > s1) return; const cl = o.clr < 500 && !o.term; c.strokeStyle = cl ? '#ff5a4a' : 'rgba(220,225,232,.6)'; c.lineWidth = cl ? 2 : 1; c.beginPath(); c.moveTo(X(o.s), Yf(o.amsl - o.agl)); c.lineTo(X(o.s), Yf(o.amsl)); c.stroke(); });
       c.lineWidth = 2.4; let cur = null; win.forEach(p => { const col = p.leg < st.leg ? RTE_CSS.flown : p.leg === st.leg ? RTE_CSS.active : RTE_CSS.ahead; if (col !== cur){ if (cur){ c.lineTo(X(p.s), Yf(p.altFt)); c.stroke(); } cur = col; c.strokeStyle = col; c.beginPath(); c.moveTo(X(p.s), Yf(p.altFt)); } else c.lineTo(X(p.s), Yf(p.altFt)); }); if (cur) c.stroke();
@@ -1216,11 +1225,11 @@
       // v0.68 (Wayne): auto-highlight, as ForeFlight does: airspace whose floor is more than 500 ft above you or whose ceiling is more
       // than 500 ft below you is dimmed; airspace at your altitude stays bright
       const gFt = s.gnd * FT;
-      asXZ.forEach(A => { const col = CSS[A.kind] || '#4a8ae8';
+      asXZ.forEach(A => { if (off(A.a)) return; const col = CSS[A.kind] || '#4a8ae8';
         { const bd = RC.band(A.a, gFt), d = s.altFt > bd.hi ? s.altFt - bd.hi : s.altFt < bd.lo ? bd.lo - s.altFt : 0; c.globalAlpha = d > 500 ? .22 : 1; }
         A.rings.forEach(r => { if (!r.some(p => Math.abs(p[0] - s.x) < half * 1.6 && Math.abs(p[1] - s.z) < half * 1.6)) return;
           c.beginPath(); r.forEach((p, i) => i ? c.lineTo(X(p[0]), Z(p[1])) : c.moveTo(X(p[0]), Z(p[1]))); c.closePath();
-          c.strokeStyle = col; c.lineWidth = A.kind === 'B' || A.kind === 'C' ? 1.6 : 1.2; c.setLineDash(A.kind === 'D' ? [5, 4] : A.kind === 'R' || A.kind === 'P' ? [2, 2] : []); c.stroke(); }); });
+          c.strokeStyle = col; c.lineWidth = A.kind === 'B' || A.kind === 'C' ? 1.6 : 1.2; c.setLineDash(A.kind === 'D' ? [5, 4] : HATCHED(A.kind) ? [2, 2] : []); c.stroke(); }); });
       c.globalAlpha = 1;
       // the route in ForeFlight's leg colours: flown amber/yellow, active magenta, ahead cyan
       c.lineCap = 'round'; c.lineJoin = 'round';
@@ -1273,7 +1282,7 @@
     const loop = (now) => { if (!my.alive) return;
       if (F.on) flyStep(now || performance.now());
       else { controls.update(); const g = Y(hAt(camera.position.x, camera.position.z)) + 30; if (camera.position.y < g) camera.position.y = g; }
-      labels.forEach(L => { L.s.visible = SPOT && F.on ? !!L.spotFor && spotOn.has(L.spotFor) : !L.spotFor && camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1); });
+      labels.forEach(L => { L.s.visible = (!L.forAs || !L.forAs.every(off)) && (SPOT && F.on ? !!L.spotFor && spotOn.has(L.spotFor) : !L.spotFor && camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1)); });
       if (obsPosts.length && !(++obsTick % 6)) obsPosts.forEach(m => { const d = camera.position.distanceTo(m.position), w = Math.max(3, Math.min(120, d * .004)); m.scale.x = m.scale.z = w; });
       if (F.on && !(obsTick % 9)) fadeAirspace(true);
       if (F.on) applyAirspace(now || performance.now(), F.sNow);
@@ -1291,5 +1300,5 @@
   function seek(sv, dragging){ if (S && S.seek) S.seek(sv, dragging); }
   function pick(a, sv){ if (S && S.pick) S.pick(a, sv); else if (S) S.wantPick = [a, sv]; }
   function goto(sv){ if (S && S.goto) S.goto(sv); else if (S) S.wantGoto = sv; }
-  window.Route3D = { open, close, flyPanel, seek, pick, goto };
+  window.Route3D = { open, close, flyPanel, seek, pick, goto, vis: () => { if (S && S.refreshVis) S.refreshVis(); } };
 })();

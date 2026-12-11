@@ -1,7 +1,7 @@
 /* Fly the Route — core: route parsing, FAA ADDS lookups, airspace normalizing, terrain, the flown path and the profile.
    v0.1 (10-Dec-2026, prototype). Exposes window.RC. Advisory only: a picture for planning, not for navigation.
    Data: FAA ADDS open data (services6.arcgis.com/ssFJjBXIUyZDrSYZ, FAA AIS): US_Airport, NAVAIDSystem, DesignatedPoints,
-   Runways, Class_Airspace (B, C, D), Special_Use_Airspace (P and R only: the regulatory SUA, 14 CFR Part 73).
+   Runways, Class_Airspace (B, C, D), Special_Use_Airspace (P and R, the regulatory SUA, 14 CFR Part 73; v0.88: also MOAs, Warning and Alert areas).
    Terrain: AWS Terrain Tiles via netlify/functions/terrain.js (same as Mexican Airstrips). */
 (function(){
   const NM = 1852, FT = 3.28084, R = 6371008.8, KT = 0.514444, G0 = 9.80665;
@@ -333,11 +333,12 @@
   async function airspace(b){
     const [cls, sua] = await Promise.all([
       addsAll('Class_Airspace', Object.assign({ where: "CLASS IN ('B','C','D')", outFields: 'IDENT,STATE,NAME,CLASS,LOCAL_TYPE,UPPER_DESC,UPPER_VAL,UPPER_UOM,UPPER_CODE,LOWER_DESC,LOWER_VAL,LOWER_UOM,LOWER_CODE,WKHR_CODE,WKHR_RMK', geometryPrecision: 5 }, env(b))),
-      addsAll('Special_Use_Airspace', Object.assign({ where: "TYPE_CODE IN ('R','P')", outFields: 'NAME,STATE,TYPE_CODE,UPPER_DESC,UPPER_VAL,UPPER_UOM,UPPER_CODE,LOWER_DESC,LOWER_VAL,LOWER_UOM,LOWER_CODE,TIMESOFUSE,CONT_AGENT,REMARKS', geometryPrecision: 5 }, env(b))),
+      addsAll('Special_Use_Airspace', Object.assign({ where: "TYPE_CODE IN ('R','P','MOA','W','A','D')", outFields: 'NAME,STATE,TYPE_CODE,UPPER_DESC,UPPER_VAL,UPPER_UOM,UPPER_CODE,LOWER_DESC,LOWER_VAL,LOWER_UOM,LOWER_CODE,TIMESOFUSE,CONT_AGENT,REMARKS', geometryPrecision: 5 }, env(b))),
     ]);
     const norm = (f, kind) => { const p = f.properties, g = f.geometry; if (!g) return null;
       const polys = (g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]).map(poly => poly.map(ring => ring.map(c => [c[1], c[0]])));
-      const k = kind === 'sua' ? p.TYPE_CODE : p.CLASS;
+      // v0.88 (Wayne): MOAs, Warning and Alert areas too (kinds M, W, A; a foreign Danger area, TYPE_CODE D, is drawn as a Warning area)
+      const k = kind === 'sua' ? ({ MOA: 'M', D: 'W' })[p.TYPE_CODE] || p.TYPE_CODE : p.CLASS;
       const floor = lim(p.LOWER_VAL, p.LOWER_UOM, p.LOWER_CODE, p.LOWER_DESC), ceil = lim(p.UPPER_VAL, p.UPPER_UOM, p.UPPER_CODE, p.UPPER_DESC);
       // drawing top for an open ceiling: 18,000 for SUA (the regulatory areas here run to unlimited or a flight level), 10,000 otherwise
       const topFt = ceil.unl ? (kind === 'sua' ? 18000 : 10000) : Math.min(ceil.ft, 18000);
@@ -357,7 +358,7 @@
     }
     return out;
   }
-  // openAIP airspace → the app's form: Class B / C / D (type Other, CTR, TMA, ATZ, CTA, …), Restricted (1) and Prohibited (3)
+  // openAIP airspace → the app's form: Class B / C / D (type Other, CTR, TMA, ATZ, CTA, …), Restricted (1), Prohibited (3) and, v0.88, Danger (2, drawn as a Warning area)
   function limOaip(L){ L = L || {}; const v = +L.value || 0, u = L.unit, ref = L.referenceDatum;
     if (ref === 0 && v === 0) return { ft: 0, ref: 'SFC' };
     const ft = u === 6 ? v * 100 : u === 0 ? v * M2FT : v;
@@ -366,7 +367,7 @@
     const NOTCLS = new Set([10, 11, 12, 15, 16, 25, 27, 30, 31, 33, 34, 35]);   // FIR, UIR, ADIZ, airways, routes, ACC sectors, …: not drawn
     // Canadian low- and high-level airways come in as "V23 AIRWAY", "T618 AIRWAY" (Class B/E corridors): not drawn, like the US airways (Wayne)
     if (/\bAIRWAY\b/i.test(p.name || '')) return null;
-    const k = p.type === 1 ? 'R' : p.type === 3 ? 'P' : NOTCLS.has(p.type) ? null : ({ 1: 'B', 2: 'C', 3: 'D' })[p.icaoClass];
+    const k = p.type === 1 ? 'R' : p.type === 3 ? 'P' : p.type === 2 ? 'W' : NOTCLS.has(p.type) ? null : ({ 1: 'B', 2: 'C', 3: 'D' })[p.icaoClass];
     if (!k) return null;
     const polys = (g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]).map(poly => poly.map(ring => ring.map(c => [c[1], c[0]])));
     const floor = limOaip(p.lowerLimit), ceil = limOaip(p.upperLimit), topFt = Math.min(ceil.ft, 18000);
