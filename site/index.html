@@ -1241,7 +1241,7 @@
   let down = null;
   cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
   cv.addEventListener('pointerup', e => { const wasDrag = dragEnd(e), d = down; down = null;
-    if (wasDrag || !d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 600) return;
+    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 600) return;   // v0.99: a tap that only touched the aircraft (it sits where the last pick put it) still counts as a tap
     const on3d = () => { if ($('map3d').hidden){ $('map').hidden = true; $('map3d').hidden = false; $('b3d').textContent = '2-D map'; open3d(); } };
     const P = onPath(e.clientX, e.clientY); if (P != null){ on3d(); Route3D.goto(P); fitFly(); return; }   // v0.57: the route line moves the aircraft
     const L = layerAt(e.clientX, e.clientY); if (!L){ setSel(null); return; }   // v0.99: a tap on empty profile clears the selection
