@@ -1,5 +1,7 @@
 <!DOCTYPE html>
+<!-- v0.81 (10-Dec-2026, Wayne): v0.79 (OpenStreetMap buildings at Mexican airports, from Deploy Preview #3) merged into public after v0.80. -->
 <!-- v0.80 (10-Dec-2026, Wayne): in a Class B only the sector holding the departure or arrival field is "home" (no pulse, Auto-Spot, slow-down); its other shelves now pulse and Auto-Spot (KTEB-KLGA missed the New York Class B 1,300-7,000 shelf). v0.79 (OpenStreetMap buildings) is still on its own preview. -->
+<!-- v0.79 (10-Dec-2026, Wayne): 3-D buildings outside FEMA's US coverage (Mexican airports first) from OpenStreetMap, within about 2 km of each airport, via netlify/functions/osmbld.js (OSM main API, a week's CDN cache per airport). -->
 <!-- v0.78 (cont.): Canadian airway corridors from openAIP left out (they were labelled in 3-D); the 3-D banner names openAIP when its airspace is shown. -->
 <!-- v0.78 (10-Dec-2026, Wayne): Canada: airspace (Class B/C/D, Restricted, Prohibited) and airports/navaids missing from the FAA data, from openAIP's daily export files via netlify/functions/openaip.js; Mexican airports, points and airspace that the FAA data has near the border are used; caution box for both. -->
 <!-- v0.77 (10-Dec-2026, Wayne): airways in the route, as ForeFlight writes them (VNY V186 PDZ; V, T, J and Q routes): flown along the FAA ADDS ATS_Route line, with its named points added in between (shown "· V186"). -->
@@ -513,7 +515,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.80 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.81 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -571,7 +573,7 @@
     </section>
   </div>
 
-  <p class="fine">Data: route fixes, runways, Class B / C / D airspace and the Prohibited and Restricted areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Canada: airspace, and airports and navaids the FAA doesn't list, from <a href="https://www.openaip.net" target="_blank" rel="noopener">openAIP</a> (daily export files; community data, CC BY-NC 4.0). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. 3-D buildings near the airports (all within 1.5 NM; the larger ones out to 5 NM): FEMA <a href="https://gis-fema.hub.arcgis.com/pages/usa-structures" target="_blank" rel="noopener">USA Structures</a> (FEMA / Oak Ridge National Laboratory, public domain); measured heights where FEMA has them (lighter), otherwise stylized by building use (darker). Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited and Restricted areas blue hatched.</p>
+  <p class="fine">Data: route fixes, runways, Class B / C / D airspace and the Prohibited and Restricted areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Canada: airspace, and airports and navaids the FAA doesn't list, from <a href="https://www.openaip.net" target="_blank" rel="noopener">openAIP</a> (daily export files; community data, CC BY-NC 4.0). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. 3-D buildings near the airports (all within 1.5 NM; the larger ones out to 5 NM): FEMA <a href="https://gis-fema.hub.arcgis.com/pages/usa-structures" target="_blank" rel="noopener">USA Structures</a> (FEMA / Oak Ridge National Laboratory, public domain); outside the US, OpenStreetMap buildings within about 2 km of each airport (© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL); measured heights where FEMA has them (lighter), otherwise stylized by building use (darker). Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited and Restricted areas blue hatched.</p>
 
   <!-- GGP-FOOTER START v1.19 · 10-Dec-2026 · shared footer, App Conventions §5a · master: Control Panel repo tools/ggp-footer -->
 <footer class="ggp-footer" data-ggp-app="Fly the Route — thru 3D Airspace">
