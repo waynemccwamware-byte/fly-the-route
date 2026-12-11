@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.87 (10-Dec-2026, Wayne): 3-D view lighter on phones (Safari crashed on KPDX KSEA/F035 CYVR): imagery mosaics at most 2,048 px a side at a zoom that fits, tile images dropped once drawn, mosaic canvases emptied once on the GPU, WebGL context released when the view closes; the flight readout and inset map no longer show as a black box in portrait before you fly. -->
 <!-- v0.86 (10-Dec-2026, Wayne): Departure, Route and Arrival each get their own ✕, clearing only that field (the route ✕ had cleared both airports). -->
 <!-- v0.85 (10-Dec-2026, Wayne): leaving the Departure / Route / Arrival fields (Tab, or a click elsewhere) shows the route by itself once both airports are in and the route changed; picking an arrival from its list (click or Enter) shows it too. -->
 <!-- v0.84 (10-Dec-2026, Wayne): the Route field split into Departure, Route (en route only) and Arrival; the airport fields take an ICAO or FAA/IATA code, a name or a city, and list matches plus up to 5 public-use airports within 30 NM (distance, longest runway); private airports and heliports only by exact code; a pasted full route is split into the three fields. -->
@@ -226,6 +227,7 @@
     .map3d .v3-fhud{ left:58px; right:8px; top:40px; max-width:none; display:flex; gap:6px; align-items:flex-start; justify-content:space-between; font-size:9.5px; line-height:1.4; padding:4px 6px; }
     .map3d .v3-fhud .v3-fh-t{ flex:1; min-width:0; }
     .map3d .v3-fhud .v3-mini{ flex:none; margin:0; }
+    .map3d .v3-fhud[hidden]{ display:none; }   /* v0.87: the portrait rule's display:flex had shown the (empty, black) flight readout and inset map before flying */
     .v3-fbar .v3-grp.rates, .v3-fbar .v3-grp.cams{ display:none; }
     .v3-fbar .cyc{ display:inline-flex; align-items:center; }
   }
@@ -537,7 +539,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.86 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.87 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 

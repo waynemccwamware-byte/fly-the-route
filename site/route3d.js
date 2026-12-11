@@ -34,12 +34,19 @@
     const p = new Promise(ok => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => { IT.delete(k); ok(null); }; im.src = `${ESRI}${z}/${y}/${x}`; });
     IT.set(k, p); return p;
   }
+  // v0.87 (Wayne, iPhone: the 3-D view crashed Safari on KPDX-KSEA-CYVR): phones get mosaics of at most 2,048 px a side (a zoom low
+  // enough that it needn't shrink), the tile images aren't kept once drawn, and each mosaic canvas is emptied once the GPU has it
+  const MAXPX = PHONE ? 2048 : 4096;
+  const fitZ = (b, z) => { while (z > 8){ const I = RC.tileRange(b, z); if (Math.max(I.tx1 - I.tx0 + 1, I.ty1 - I.ty0 + 1) * 256 <= MAXPX * 1.25) break; z--; } return z; };
+  const freeOnUpload = tex => { tex.onUpdate = () => { tex.onUpdate = null; const c = tex.image; setTimeout(() => { if (c && c.width > 64){ c.width = 1; c.height = 1; } }, 0); }; return tex; };
   async function imagery(b, z, onProg){
+    if (PHONE) z = fitZ(b, z);
     const I = RC.tileRange(b, z), ims = await RC.pool(I.list, 8, ([x, y]) => imageTile(z, x, y), onProg);
     const W = (I.tx1 - I.tx0 + 1) * 256, H = (I.ty1 - I.ty0 + 1) * 256, cv = document.createElement('canvas');
-    const K = Math.min(1, 4096 / Math.max(W, H)); cv.width = Math.round(W * K); cv.height = Math.round(H * K);
+    const K = Math.min(1, MAXPX / Math.max(W, H)); cv.width = Math.round(W * K); cv.height = Math.round(H * K);
     const cx = cv.getContext('2d'); cx.fillStyle = '#6b6252'; cx.fillRect(0, 0, cv.width, cv.height);
     I.list.forEach(([x, y], i) => { if (ims[i]) cx.drawImage(ims[i], (x - I.tx0) * 256 * K, (y - I.ty0) * 256 * K, 256 * K + 1, 256 * K + 1); });
+    if (PHONE || z >= 14) I.list.forEach(([x, y]) => IT.delete(z + '/' + x + '/' + y));
     return { cv, I, z };
   }
 
@@ -116,7 +123,7 @@
     const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); tg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     { const idx = []; for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++){ const a = j * NX + i, b2 = a + 1, c = a + NX, d = c + 1; idx.push(a, c, b2, b2, c, d); } tg.setIndex(idx); }
     tg.computeVertexNormals();
-    const tex = new THREE.CanvasTexture(img.cv); tex.anisotropy = aniso;
+    const tex = freeOnUpload(new THREE.CanvasTexture(img.cv)); tex.anisotropy = aniso;
     world.add(new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ map: tex })));
     const hAt0 = (x, z) => { const fi = (x - x0) / cell, fj = (z - z0) / cell; if (fi < 0 || fj < 0 || fi > NX - 1 || fj > NZ - 1) return 0;
       const i = Math.min(NX - 2, Math.floor(fi)), j = Math.min(NZ - 2, Math.floor(fj)), u = fi - i, v = fj - j;
@@ -255,11 +262,11 @@
         const pc = 90, nx = Math.ceil((px1 - px0) / pc) + 1, nz = Math.ceil((pz1 - pz0) / pc) + 1, ps = new Float32Array(nx * nz * 3), pu = new Float32Array(nx * nz * 2);
         const { tx0: u0, ty0: v0, tx1: u1, ty1: v1 } = im.I;
         for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++){ const x = px0 + i * pc, z = pz0 + j * pc, k = j * nx + i, ll = P.toLL(x, z);
-          ps[k*3] = x; ps[k*3+1] = hAt(x, z) + 2; ps[k*3+2] = z; const [mx, my2] = RC.merc(ll[0], ll[1], 15); pu[k*2] = (mx - u0) / (u1 - u0 + 1); pu[k*2+1] = 1 - (my2 - v0) / (v1 - v0 + 1); }
+          ps[k*3] = x; ps[k*3+1] = hAt(x, z) + 2; ps[k*3+2] = z; const [mx, my2] = RC.merc(ll[0], ll[1], im.z); pu[k*2] = (mx - u0) / (u1 - u0 + 1); pu[k*2+1] = 1 - (my2 - v0) / (v1 - v0 + 1); }
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(ps, 3)); g.setAttribute('uv', new THREE.BufferAttribute(pu, 2));
         { const idx = []; for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++){ const q = j * nx + i; idx.push(q, q + nx, q + 1, q + 1, q + nx, q + nx + 1); } g.setIndex(idx); }
         g.computeVertexNormals();
-        const t = new THREE.CanvasTexture(im.cv); t.anisotropy = aniso;
+        const t = freeOnUpload(new THREE.CanvasTexture(im.cv)); t.anisotropy = aniso;
         const mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2 });
         world.add(new THREE.Mesh(g, mat));
         const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade); else { mat.transparent = false; mat.needsUpdate = true; } }; fade(); }
@@ -1275,7 +1282,7 @@
       renderer.render(scene, camera); if (REC.on) recFrame(now || performance.now()); raf = requestAnimationFrame(loop); };
     loop();
     my.dispose = () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); try { SND.ctx && SND.ctx.close(); } catch (e){}
-      scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); renderer.dispose(); };
+      scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e){} };
   }
 
   function close(keepBig){ if (!keepBig && big3 && S) setBig3(S.box, false); if (!S) return; try { S.flyEnd && S.flyEnd(); } catch (e){}   // v0.59: a rebuild ends any flight cleanly (sound, classes, page profile)
