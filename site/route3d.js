@@ -127,6 +127,38 @@
     tg.computeVertexNormals();
     const tex = freeOnUpload(new THREE.CanvasTexture(img.cv)); tex.anisotropy = aniso;
     world.add(new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ map: tex })));
+    // v0.96 (Wayne: sky showed past the edge of the terrain): an outer ring of coarse terrain and imagery, the box grown to twice
+    // its span (half its width / height more on each side), loaded after the view opens so it costs no wait: terrain at a zoom of at
+    // most 16 tiles, imagery at most ~64 tiles (one mosaic, freed once on the GPU), a grid of about 30,000 points with a hole where
+    // the main terrain is, drawn just behind it (polygon offset) where the two overlap at the seam
+    (async () => {
+      try {
+        const bw = b.e - b.w, bh = b.n - b.s, B2 = { w: b.w - bw / 2, e: b.e + bw / 2, s: Math.max(-80, b.s - bh / 2), n: Math.min(80, b.n + bh / 2) };
+        let tz = 9; while (tz > 5 && RC.tileRange(B2, tz).list.length > 16) tz--;
+        let iz = Math.max(8, (D.imgZ || 11) - 1); while (iz > 6 && RC.tileRange(B2, iz).list.length > 64) iz--;
+        const [T2, im2] = await Promise.all([RC.terrain(B2, tz), imagery(B2, iz)]);
+        if (!my.alive) return;
+        const d0 = P.toXZ([B2.n, B2.w]), d1 = P.toXZ([B2.s, B2.e]);
+        const X0 = Math.min(d0[0], P.toXZ([B2.s, B2.w])[0]), X1 = Math.max(d1[0], P.toXZ([B2.n, B2.e])[0]), Z0 = d0[1], Z1 = d1[1];
+        const c2 = Math.max(cell * 2, Math.sqrt((X1 - X0) * (Z1 - Z0) / 30000)), NX2 = Math.ceil((X1 - X0) / c2) + 1, NZ2 = Math.ceil((Z1 - Z0) / c2) + 1;
+        const pos2 = new Float32Array(NX2 * NZ2 * 3), uv2 = new Float32Array(NX2 * NZ2 * 2), J = im2.I, sx = J.tx1 - J.tx0 + 1, sy = J.ty1 - J.ty0 + 1;
+        for (let j = 0; j < NZ2; j++) for (let i = 0; i < NX2; i++){
+          const x = X0 + i * c2, z = Z0 + j * c2, k = j * NX2 + i, ll = P.toLL(x, z);
+          pos2[k*3] = x; pos2[k*3+1] = T2.elevM(ll[0], ll[1]); pos2[k*3+2] = z;
+          const [mx, my2] = RC.merc(ll[0], ll[1], im2.z); uv2[k*2] = (mx - J.tx0) / sx; uv2[k*2+1] = 1 - (my2 - J.ty0) / sy;
+        }
+        const inner = (x, z) => x > x0 + cell && x < x1 - cell && z > z0 + cell && z < z1 - cell, idx2 = [];
+        for (let j = 0; j < NZ2 - 1; j++) for (let i = 0; i < NX2 - 1; i++){
+          const xa = X0 + i * c2, za = Z0 + j * c2;
+          if (inner(xa, za) && inner(xa + c2, za) && inner(xa, za + c2) && inner(xa + c2, za + c2)) continue;   // the main terrain covers it
+          const a = j * NX2 + i, b2 = a + 1, c = a + NX2, d = c + 1; idx2.push(a, c, b2, b2, c, d);
+        }
+        const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(pos2, 3)); g2.setAttribute('uv', new THREE.BufferAttribute(uv2, 2)); g2.setIndex(idx2); g2.computeVertexNormals();
+        const t2 = freeOnUpload(new THREE.CanvasTexture(im2.cv)); t2.anisotropy = aniso;
+        const m2 = new THREE.Mesh(g2, new THREE.MeshLambertMaterial({ map: t2, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }));
+        m2.renderOrder = -1; world.add(m2);
+      } catch (e){ /* the main terrain stands alone */ }
+    })();
     const hAt0 = (x, z) => { const fi = (x - x0) / cell, fj = (z - z0) / cell; if (fi < 0 || fj < 0 || fi > NX - 1 || fj > NZ - 1) return 0;
       const i = Math.min(NX - 2, Math.floor(fi)), j = Math.min(NZ - 2, Math.floor(fj)), u = fi - i, v = fj - j;
       return H[j*NX+i]*(1-u)*(1-v) + H[j*NX+i+1]*u*(1-v) + H[(j+1)*NX+i]*(1-u)*v + H[(j+1)*NX+i+1]*u*v; };

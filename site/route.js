@@ -80,13 +80,24 @@
   // "KSBA HENER/F055 VNY SMO SLI KSNA": a token "FIX/Fnnn" (or /Annn) = from that fix, climb or descend to nnn × 100 ft.
   function parseRoute(text){
     const toks = String(text || '').toUpperCase().replace(/[,;]+/g, ' ').split(/\s+/).filter(Boolean).filter(t => t !== 'DCT' && t !== 'DIRECT');
-    return toks.map(t => { const m = t.match(/^([A-Z0-9]{2,5})(?:\/(?:[NK]\d{4})?([FA])(\d{3}))?$/);
+    return toks.map(t => {
+      // v0.97 (Wayne): fix/radial/distance, as SMO/120/15 or ForeFlight's SMO120015 (magnetic radial, NM), with /F085 after it too
+      const fr = t.match(/^([A-Z][A-Z0-9]{1,4})\/(\d{3})\/(\d{1,3})(?:\/(?:[NK]\d{4})?([FA])(\d{3}))?$/) || t.match(/^([A-Z]{2,5})(\d{3})(\d{3})(?:\/(?:[NK]\d{4})?([FA])(\d{3}))?$/);
+      if (fr && +fr[2] <= 360 && +fr[3] > 0) return { id: fr[1], frd: { rad: +fr[2] % 360, nm: +fr[3] }, label: fr[1] + '/' + fr[2] + '/' + (+fr[3]), altFt: fr[5] ? +fr[5] * 100 : null };
+      const m = t.match(/^([A-Z0-9]{2,5})(?:\/(?:[NK]\d{4})?([FA])(\d{3}))?$/);
       if (!m) return { bad: t, id: t };
       return { id: m[1], altFt: m[3] ? +m[3] * 100 : null }; });
   }
 
   // resolve every identifier: first and last as airports; in between NAVAIDs, then designated points, then airports,
   // and where an identifier has several matches, the one nearest the previous point
+  // the point at distance d (m) on true bearing brgT (deg) from p [lat, lon] (spherical earth)
+  function destPt(p, brgT, d){
+    const R = 6371008.8, d2 = d / R, th = rad(brgT), f1 = rad(p[0]), l1 = rad(p[1]);
+    const f2 = Math.asin(Math.sin(f1) * Math.cos(d2) + Math.cos(f1) * Math.sin(d2) * Math.cos(th));
+    const l2 = l1 + Math.atan2(Math.sin(th) * Math.sin(d2) * Math.cos(f1), Math.cos(d2) - Math.sin(f1) * Math.sin(f2));
+    return [deg(f2), ((deg(l2) + 540) % 360) - 180];
+  }
   async function resolve(toksAll){
     // v0.77 (Wayne): airways as ForeFlight writes them, "VNY V186 PDZ": a token like V186 / T278 / J65 / Q120 between two points is
     // flown along that airway (FAA ADDS ATS_Route), adding the airway's points in between
@@ -121,7 +132,7 @@
         .concat(oNav.filter(f => f.properties.identifier === t.id).map(f => ({ kind: 'nav', p: ll(f), name: f.properties.name, cls: 'navaid', country: 'CA', src: 'openAIP' })));
       const asFix = fix.filter(f => f.properties.IDENT === t.id).map(f => ({ kind: 'fix', p: ll(f), name: 'fix' }))
         .concat(nFix.filter(x => x.id === t.id).map(x => ({ kind: 'fix', p: [x.lat, x.lon], vfr: /VFR/i.test(x.use || '') || /^VP/.test(x.id), name: (/VFR/i.test(x.use || '') || /^VP/.test(x.id)) ? 'VFR waypoint' : 'fix', src: 'NASR' })));
-      cands = end ? (asApt.length ? asApt : asNav.concat(asFix)) : (asNav.length ? asNav : asFix.length ? asFix : asApt);
+      cands = end && !t.frd ? (asApt.length ? asApt : asNav.concat(asFix)) : (asNav.length ? asNav : asFix.length ? asFix : asApt);
       if (!cands.length){ out.push({ id: t.id, bad: true, why: 'not found in FAA (ADDS, NASR) or openAIP (Canada) data' }); return; }
       let c = cands[0];
       if (cands.length > 1){
@@ -129,7 +140,14 @@
         const r0 = prev ? prev.p : null;
         if (r0) c = cands.reduce((a, b) => distM(a.p, r0) <= distM(b.p, r0) ? a : b);
       }
-      const w = Object.assign({ id: t.id, altFt: t.altFt }, c); out.push(w); prev = w;
+      let w = Object.assign({ id: t.id, altFt: t.altFt }, c);
+      if (t.frd){
+        // the radial is magnetic: to true with WMM-2025 at the fix (as ForeFlight places it; topics/magnetic-variation), even for a VOR
+        let dec = 0; try { dec = window.WMM ? WMM.declination(c.p[0], c.p[1], new Date()) : 0; } catch (e){}
+        w = { id: t.label, altFt: t.altFt, kind: 'fix', frd: Object.assign({ base: t.id, baseKind: c.kind, trueBrg: (t.frd.rad + dec + 360) % 360 }, t.frd),
+          p: destPt(c.p, (t.frd.rad + dec + 360) % 360, t.frd.nm * NM), name: `${t.frd.nm} NM from ${t.id} on the ${String(t.frd.rad).padStart(3, '0')} radial (magnetic; true ${Math.round((t.frd.rad + dec + 360) % 360)}°)` };
+      }
+      out.push(w); prev = w;
     });
     if (!toksAll.some(t => t.awy)) return out;
     return expandAirways(toksAll, out);

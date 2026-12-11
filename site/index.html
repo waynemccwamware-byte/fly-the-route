@@ -1,4 +1,6 @@
 <!DOCTYPE html>
+<!-- v0.97 (11-Dec-2026, Wayne): fix/radial/distance waypoints, SMO/120/15 or ForeFlight's SMO120015 (magnetic radial, NM; /F085 after it too), the radial made true with WMM-2025 at the fix, as ForeFlight places it. -->
+<!-- v0.96 (11-Dec-2026, Wayne): 3-D terrain reaches twice as far: an outer ring of coarse terrain and imagery around the route's box, loaded after the view opens. -->
 <!-- v0.95 (11-Dec-2026, Wayne): airspace of two airports under one FAA name (Point Mugu's Class D is "OXNARD CLASS D" too) is labelled with each airport's code, and only the departure / arrival airport's own airspace is exempt from pulses and Spotlight (KOXR SMO: Point Mugu's D had been treated as Oxnard's and wasn't spotlighted). -->
 <!-- v0.94 (11-Dec-2026, Wayne): sample route KOXR SMO VPLSR/F085 KAVX, with a grey note that sample routes may hold intentional "gotchas"; VFR waypoints (VPLSR …) and other fixes the FAA's ADDS layers lack, from the FAA's 28-day NASR FIX data via netlify/functions/nasrfix.js (downloaded once a cycle, kept in Netlify Blobs). -->
 <!-- v0.93 (11-Dec-2026, Wayne): "prototype" dropped from the version line; the flight readout and the inset map each fold to a small tab on a tap (Readout / Map), remembered on the device; phone portrait: the flight bar in two rows (short Speed / View labels, smaller buttons). -->
@@ -624,7 +626,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.95 · 11-Dec-2026</span>
+    <span class="ver mono">v0.97 · 11-Dec-2026</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
@@ -634,7 +636,7 @@
       <div class="step-num">1</div>
       <div class="step-body">
         <h2>Route</h2>
-        <p class="hint">Departure and arrival: an ICAO or FAA/IATA code, an airport name or a city; the list also shows public-use airports within 30 NM. Route: the fixes in between, as in a flight plan (blank = direct; a whole route pasted here is split into the three fields). US; Canada and the Mexican border area with cautions. VFR waypoints too (VPLSR). Airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
+        <p class="hint">Departure and arrival: an ICAO or FAA/IATA code, an airport name or a city; the list also shows public-use airports within 30 NM. Route: the fixes in between, as in a flight plan (blank = direct; a whole route pasted here is split into the three fields). US; Canada and the Mexican border area with cautions. VFR waypoints too (VPLSR), and fix/radial/distance (SMO/120/15 or SMO120015: magnetic radial, NM). Airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
         <div class="rt3">
           <div class="apf"><label class="lbl" for="dep">Departure airport</label>
             <div class="acbox"><input id="dep" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSBA, SBA or Santa Barbara" value="KOXR" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="depL"><button type="button" id="depX" class="clr" title="Clear the departure airport" aria-label="Clear the departure airport">✕</button><div class="acl" id="depL" role="listbox" hidden></div></div>
@@ -876,7 +878,7 @@
     try {
       const wps = await RC.resolve(toks);
       $('wps').innerHTML = wps.map(w => w.bad ? `<span class="bad">${esc(w.id)}: ${esc(w.why || 'not understood')}</span>`
-        : `<span title="${esc(w.name || '')}"><b>${esc(w.id)}</b> ${w.kind === 'apt' ? 'airport' : w.kind === 'nav' ? esc((w.cls || 'navaid').replace(/^[A-Z]-/, '')) : w.vfr ? 'VFR waypoint' : 'fix'}${w.awy ? ' · ' + esc(w.awy) : ''}${w.altFt ? ' → ' + fmt(w.altFt) + "'" : ''}</span>`).join('');
+        : `<span title="${esc(w.name || '')}"><b>${esc(w.id)}</b> ${w.kind === 'apt' ? 'airport' : w.kind === 'nav' ? esc((w.cls || 'navaid').replace(/^[A-Z]-/, '')) : w.frd ? 'fix/radial/distance' : w.vfr ? 'VFR waypoint' : 'fix'}${w.awy ? ' · ' + esc(w.awy) : ''}${w.altFt ? ' → ' + fmt(w.altFt) + "'" : ''}</span>`).join('');
       if (wps.some(w => w.bad)){ status('Some of the route wasn\'t found in the FAA data (see above). US airports, navaids and fixes, the Canadian and Mexican ones the FAA lists near the border, and Canadian airports and navaids from openAIP.', 'warn'); return; }
       if (wps[0].kind !== 'apt' || wps[wps.length - 1].kind !== 'apt'){ status('The route has to start and end at an airport.', 'warn'); return; }
       status('Loading runways, airspace and terrain…'); $('intl').hidden = true;
