@@ -410,7 +410,7 @@
       path.marks.forEach(m => { const p = Sm.reduce((a, q) => Math.abs(q.s - m.s) < Math.abs(a.s - m.s) ? q : a, Sm[0]);
         const g2 = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p.x, hAt(p.x, p.z), p.z), new THREE.Vector3(p.x, p.alt, p.z)]);
         world.add(new THREE.Line(g2, new THREE.LineBasicMaterial({ color: 0xffffff })));
-        label(m.id + ' ' + fmt(r10(p.altFt)) + "'", '#ffd27a', p.x, p.alt + 120, p.z, .03); }); }
+        label(m.id + ' ' + fmt(r10(p.altFt)) + "'", '#ffd27a', p.x, p.alt + 120, p.z, .03).wpS = m.s; }); }   // v1.01: wpS = its distance along the route
 
     // fade factor per airspace: inside it (laterally and between its floor and ceiling) → 0.12; within 1 NM of its sides → rising to 1
     const inR = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++){ const xi = r[i][0], zi = r[i][1], xj = r[j][0], zj = r[j][1];
@@ -1334,7 +1334,10 @@
     const loop = (now) => { if (!my.alive) return;
       if (F.on) flyStep(now || performance.now());
       else { controls.update(); const g = Y(hAt(camera.position.x, camera.position.z)) + 30; if (camera.position.y < g) camera.position.y = g; }
-      labels.forEach(L => { L.s.visible = (!L.forAs || !L.forAs.every(off)) && (SPOT && F.on ? !!L.spotFor && spotOn.has(L.spotFor) : !L.spotFor && camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1)); });
+      // v1.01 (Wayne): while flying, a waypoint's label shows only from 12 NM before it until 1 NM past it (they had piled up along the horizon)
+      const sNow = F.on && !SPOT ? state().s : 0;
+      labels.forEach(L => { L.s.visible = (!L.forAs || !L.forAs.every(off)) && (SPOT && F.on ? !!L.spotFor && spotOn.has(L.spotFor) : !L.spotFor && camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1)
+        && (!F.on || L.wpS == null || (L.wpS - sNow < 12 * NM && sNow - L.wpS < NM))); });
       if (obsPosts.length && !(++obsTick % 6)) obsPosts.forEach(m => { const d = camera.position.distanceTo(m.position), w = Math.max(3, Math.min(120, d * .004)); m.scale.x = m.scale.z = w; });
       if (F.on && !(obsTick % 9)) fadeAirspace(true);
       if (F.on) applyAirspace(now || performance.now(), F.sNow);
