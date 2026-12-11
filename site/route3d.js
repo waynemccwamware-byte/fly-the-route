@@ -1029,6 +1029,8 @@
     const RPM = { takeoff: 2700, climb: 2650, cruise: 2400, descent: 2150, final: 1800, landing: 1000 };
     function sndStep(s, dt){
       if (!SND.ctx) return; const c = SND.ctx, ct = c.currentTime, playing = F.on && F.play && SND.on;
+      if (!isFinite(dt) || dt < 0) dt = 0; if (!isFinite(SND.rpm)) SND.rpm = 1000; if (!isFinite(SND.g)) SND.g = 0;   // v1.00: a non-finite value here threw and closed the 3-D view
+      const fin = (v, d) => isFinite(v) ? v : d;
       let tgtR = RPM[s.ph] || 2300; if (s.ph === 'takeoff' && s.v < 3) tgtR = 1000; if (s.ph === 'landing' && s.s > path.sThr + 300) tgtR = 850;
       SND.rpm += (tgtR - SND.rpm) * (1 - Math.exp(-dt / 1.2));
       const p = Math.max(0, Math.min(1, (SND.rpm - 800) / 1500)), f = SND.rpm / 60 * 2 * (1 + (Math.random() - .5) * .004);
@@ -1037,7 +1039,7 @@
       SND.master.gain.setTargetAtTime(SND.g, ct, .03);
       SND.o1.frequency.setTargetAtTime(f, ct, .05); SND.o2.frequency.setTargetAtTime(f / 2, ct, .05); SND.lfo.frequency.setTargetAtTime(f / 4, ct, .05);
       SND.lp.frequency.setTargetAtTime(380 + 900 * p, ct, .1);
-      SND.ng.gain.setTargetAtTime(.35 * Math.min(1, (s.v / 64) ** 2), ct, .2);
+      SND.ng.gain.setTargetAtTime(fin(.35 * Math.min(1, (s.v / 64) ** 2), 0), ct, .2);
     }
     const sndOff = () => { if (SND.ctx){ SND.g = 0; SND.master.gain.setTargetAtTime(0, SND.ctx.currentTime, .12); } };
 
