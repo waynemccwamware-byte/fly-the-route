@@ -1239,7 +1239,7 @@
         F.snap = false;
       }
       // readout: leg, phase, speeds, altitude, and the airspace you're in or next
-      const leg = path.legs[Math.min(path.legs.length - 1, s.leg)], agl = (s.alt - s.gnd) * FT;
+      const leg = path.legs[Math.min(path.legs.length - 1, s.leg)], agl = (s.alt - (rwPlane(s.x, s.z) ?? s.gnd)) * FT;   /* v1.03: over a runway, height above the runway as drawn (0 on the roll) */
       const inn = insideAt(s.s), nx = nextIn(s.s);
       const asTxt = inn.length ? inn.map(I => `<span style="color:${CSS[I.a.kind]}">In ${esc(short(I.a))} ${esc(I.a.band)}</span>`).join('<br>')
         : nx ? `<span class="mut">Next: ${esc(short(nx.a))} in ${((nx.s0 - s.s) / NM).toFixed(1)} NM</span>` : '<span class="mut">Clear of the airspace shown, ahead</span>';
