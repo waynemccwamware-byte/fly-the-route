@@ -177,7 +177,7 @@
   .map3d.big:not(.flying) .v3-flybtn{ display:block; }
   .v3-load{ position:absolute; inset:0; display:grid; place-items:center; padding:20px; text-align:center; color:#fff; background:rgba(16,20,26,.7); font-size:14px; z-index:3; }
   .v3-load[hidden]{ display:none; }
-  .v3-cau{ position:absolute; left:8px; right:8px; top:calc(8px + var(--ch, 0px)); padding:5px 10px; border-radius:6px; background:#ffb000; color:#1a1200; font-size:12.5px; z-index:2; }
+  .v3-cau{ position:absolute; left:8px; right:8px; top:calc(8px + var(--cb, 0px)); padding:5px 10px; border-radius:6px; background:#ffb000; color:#1a1200; font-size:12.5px; z-index:2; }
   .v3-cau[hidden]{ display:none; }
   .v3-ctl{ position:absolute; left:8px; right:8px; bottom:8px; display:flex; flex-wrap:wrap; gap:6px 10px; justify-content:space-between; z-index:2; }
   .v3-grp{ display:flex; flex-wrap:wrap; gap:6px; }
@@ -899,9 +899,12 @@
   function placeChips(){
     const in3 = !$('map3d').hidden, host = in3 ? $('map3d') : $('map');
     if (chipBar.parentElement !== host) host.appendChild(chipBar);
-    if (in3) requestAnimationFrame(() => $('map3d').style.setProperty('--ch', (chipBar.offsetHeight + 6) + 'px'));
+    if (in3) requestAnimationFrame(setCh);
   }
-  window.addEventListener('resize', () => { if (!$('map3d').hidden && chipBar.isConnected) $('map3d').style.setProperty('--ch', (chipBar.offsetHeight + 6) + 'px'); });
+  // the 3-D overlays move down by the chip row, and by the Advisory banner's second line where it wraps (phones)
+  function setCh(){ const m = $('map3d'), cau = m.querySelector('.v3-cau'); if (m.hidden || !chipBar.isConnected) return;
+    const cb = chipBar.offsetHeight + 6; m.style.setProperty('--cb', cb + 'px'); m.style.setProperty('--ch', (cb + (cau ? Math.max(0, cau.offsetHeight - 28) : 0)) + 'px'); }
+  window.addEventListener('resize', () => requestAnimationFrame(setCh));
 
   // v0.77: Douglas-Peucker on lat/lon points, tolerance in metres
   function dpLL(pts, tol){ if (pts.length < 3) return pts; const k = Math.cos(pts[0][0] * Math.PI / 180), M = 111320;
