@@ -1180,7 +1180,10 @@
 
     const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(0, 0, 0, 'YXZ'), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
     function flyStep(now){
-      const dt = Math.min(.1, (now - F.last) / 1000); F.last = now;
+      let dt = Math.min(.1, (now - F.last) / 1000); F.last = now;
+      // v1.01 (Wayne: "blue sky only in Fly mode"): one NaN here (an unset F.last) poisoned the flight time and, through the
+      // smoothed chase camera, the camera itself, which then drew nothing but sky; keep every one of them finite
+      if (!isFinite(dt) || dt < 0) dt = 0; if (!isFinite(F.t)) F.t = 0; if (!isFinite(F.rate)) F.rate = 0;
       { const sv = state().s, tgt = FP.rate || (REC.on ? vidRate(sv, FP.vLen) : autoRate(sv)); if (F.snap || !F.rate) F.rate = tgt; else F.rate += (tgt - F.rate) * (1 - Math.exp(-dt / .45)); }
       if (F.play && F.spotForce){ F.spotForce = null; F.spotT = 0; }
       if (F.play && !F.drag){ F.t += dt * F.rate; if (F.t >= path.T){ F.t = path.T; F.play = false; } }
@@ -1343,6 +1346,7 @@
       if (F.on) applyAirspace(now || performance.now(), F.sNow);
       hud.textContent = `eye ${fmt(camera.position.y / EX * FT)}' MSL`;
       { const dir = new THREE.Vector3(); camera.getWorldDirection(dir); north.style.transform = `rotate(${(-Math.atan2(dir.x, -dir.z)) * 180 / Math.PI}deg)`; }
+      if (F.on && !(isFinite(camera.position.x + camera.position.y + camera.position.z) && isFinite(controls.target.x + controls.target.y + controls.target.z))){ controls.target.set(0, 0, 0); setCam(F.cam === 'spot' || F.cam === 'dir' ? 'chase' : F.cam); }   // v1.01: a camera gone NaN is put back behind the aircraft
       renderer.render(scene, camera); if (REC.on) recFrame(now || performance.now()); raf = requestAnimationFrame(loop); };
     loop();
     my.dispose = () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); try { SND.ctx && SND.ctx.close(); } catch (e){}
