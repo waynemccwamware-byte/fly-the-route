@@ -179,10 +179,14 @@
     // path is shifted to the drawn runway: fully on the roll and the rollout, blending out over the first and last 3 NM in the air.
     // MSL readouts keep the planned altitudes; AGL readouts are then taken from the terrain as drawn.
     (() => { const S = Sm; if (!S.length) return; S.forEach(p => { if (p.alt0 == null) p.alt0 = p.alt; p.alt = p.alt0; });
-      const dep = S[0], arr = S[S.length - 1], dD = hG(dep.x, dep.z) + 4 - dep.alt0, dA = hG(arr.x, arr.z) + 4 - arr.alt0;
-      const sOff = S.find(p => p.ph !== 'takeoff') || dep, sOn = [...S].reverse().find(p => p.ph !== 'landing' && p.ph !== 'rollout') || arr, B = 3 * NM;
+      // v1.04 (Wayne: landing at MMNG "hovering a few feet above the runway"): on the ground (the takeoff roll, and from touchdown on)
+      // every point follows the drawn runway itself, which can slope; the shift is taken at liftoff and touchdown for the blends in the air
+      const arrFt = S[S.length - 1].altFt, onGround = p => p.ph === 'takeoff' || (p.ph === 'landing' && p.altFt <= arrFt + 1);
+      const lo = [...S].reverse().find(p => p.ph === 'takeoff') || S[0], td = S.find(p => p.ph === 'landing' && p.altFt <= arrFt + 1) || S[S.length - 1];
+      const dD = hG(lo.x, lo.z) + 4 - lo.alt0, dA = hG(td.x, td.z) + 4 - td.alt0, B = 3 * NM;
       if (!isFinite(dD) || !isFinite(dA) || Math.abs(dD) > 150 || Math.abs(dA) > 150) return;   // a mismatch that large is a data problem, not drift
-      S.forEach(p => { const wD = p.s <= sOff.s ? 1 : Math.max(0, 1 - (p.s - sOff.s) / B), wA = p.s >= sOn.s ? 1 : Math.max(0, 1 - (sOn.s - p.s) / B);
+      S.forEach(p => { if (onGround(p)){ p.alt = hG(p.x, p.z) + 4; return; }
+        const wD = p.s <= lo.s ? 1 : Math.max(0, 1 - (p.s - lo.s) / B), wA = p.s >= td.s ? 1 : Math.max(0, 1 - (td.s - p.s) / B);
         p.alt = p.alt0 + dD * wD + dA * wA; }); })();
 
     // ---------- labels (outside the scaled group, so they keep their shape) ----------
