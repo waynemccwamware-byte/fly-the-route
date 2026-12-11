@@ -1128,7 +1128,7 @@
       ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml(); paintSlider();
       strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn);
       F.spotAuto = false; F.spotManual = false;
-      box.classList.add('flying'); setCam(F.cam === 'dir' || F.cam === 'spot' ? (F.spotV || 'chase') : F.cam || 'chase'); syncBar();   // v0.99 (Wayne): a flight started after a profile pick (Spotlight) starts in Chase, not Spotlight F.last = performance.now(); window.dispatchEvent(new Event('resize'));
+      box.classList.add('flying'); setCam(F.cam === 'dir' || F.cam === 'spot' ? (F.spotV || 'chase') : F.cam || 'chase'); syncBar(); /* v0.99 (Wayne): a flight started after a profile pick (Spotlight) starts in Chase, not Spotlight; v1.01: this note was a line comment and swallowed the code after it (F.last unset → NaN times) */ F.last = performance.now(); window.dispatchEvent(new Event('resize'));
       if (FP.rec === 'on') recStart();
     }
     function flyEnd(){
