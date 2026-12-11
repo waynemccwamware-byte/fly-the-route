@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.84 (10-Dec-2026, Wayne): the Route field split into Departure, Route (en route only) and Arrival; the airport fields take an ICAO or FAA/IATA code, a name or a city, and list matches plus up to 5 public-use airports within 30 NM (distance, longest runway); private airports and heliports only by exact code; a pasted full route is split into the three fields. -->
 <!-- v0.83 (10-Dec-2026, Wayne): outside FEMA's coverage the 3-D buildings come from OpenStreetMap or Microsoft's Global ML Building Footprints (netlify/functions/msbld.js, copied from Mexican Airstrips v1.42), whichever has more. -->
 <!-- v0.82 (10-Dec-2026, Wayne): bad terrain pixels removed (tall cones in San Diego Bay: Terrain Tiles had 3,096 m next to sea level); a pixel 400 m above the median of its 5 × 5 neighbours takes that median. -->
 <!-- v0.81 (10-Dec-2026, Wayne): v0.79 (OpenStreetMap buildings at Mexican airports, from Deploy Preview #3) merged into public after v0.80. -->
@@ -256,6 +257,23 @@
   .row .fld.num{ width:104px; }
   .row select.fld.rw{ width:150px; font:500 14px 'IBM Plex Mono', monospace; padding:8px 8px; }
   .rbox{ position:relative; } .rbox .fld{ padding-right:40px; }
+  /* v0.84: Departure / Route / Arrival */
+  .rt3{ display:grid; grid-template-columns:minmax(150px,1fr) minmax(220px,2.4fr) minmax(150px,1fr); gap:6px 14px; align-items:start; }
+  .rt3 .lbl{ display:block; font-size:12px; color:var(--text-muted); margin-bottom:3px; }
+  .rt3 .fld{ width:100%; }
+  .acbox{ position:relative; }
+  .apname{ display:block; font-size:11.5px; color:var(--text-muted); margin-top:3px; min-height:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .acl{ position:absolute; z-index:1200; left:0; top:calc(100% + 4px); min-width:100%; width:max-content; max-width:min(440px, 92vw); max-height:380px; overflow:auto; padding:4px 0;
+    background:var(--bg-panel); border:1px solid var(--bezel-hi); border-radius:8px; box-shadow:0 10px 28px rgba(0,0,0,.5); }
+  .acl[hidden]{ display:none; }
+  .apf.right .acl{ left:auto; right:0; }
+  .aci{ display:grid; grid-template-columns:auto 1fr; gap:1px 10px; padding:6px 12px; cursor:pointer; font-size:13px; color:var(--text-primary); }
+  .aci .c{ font:600 13px 'IBM Plex Mono', monospace; color:var(--amber); min-width:44px; }
+  .aci .m{ grid-column:2; color:var(--text-muted); font-size:11.5px; }
+  .aci.on, .aci:hover{ background:rgba(245,166,35,.12); }
+  .ach{ padding:7px 12px 3px; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--text-muted); border-top:1px solid var(--bezel); }
+  .ach:first-child{ border-top:0; }
+  @media (max-width:700px){ .rt3{ grid-template-columns:1fr; } .apf.right .acl{ left:0; right:auto; } }
   .clr{ position:absolute; right:6px; top:50%; transform:translateY(-50%); width:30px; height:30px; border-radius:50%; border:1px solid var(--bezel-hi); background:var(--bg-panel); color:var(--text-muted); font-size:14px; line-height:1; cursor:pointer; }
   .clr:hover{ color:var(--amber); border-color:var(--amber); } .clr[hidden]{ display:none; }
   .obs-k{ display:inline-block; width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-bottom:9px solid #d23b2f; margin-right:5px; vertical-align:0; }
@@ -517,7 +535,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.83 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.84 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -526,8 +544,17 @@
       <div class="step-num">1</div>
       <div class="step-body">
         <h2>Route</h2>
-        <p class="hint">Departure airport, fixes, arrival airport, as in a flight plan (US; Canada and the Mexican border area with cautions); airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
-        <div class="rbox"><input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" value="KSBA HENER/F055 VNY SMO SLI KSNA"><button type="button" id="clr" class="clr" title="Clear the route" aria-label="Clear the route">✕</button></div>
+        <p class="hint">Departure and arrival: an ICAO or FAA/IATA code, an airport name or a city; the list also shows public-use airports within 30 NM. Route: the fixes in between, as in a flight plan (blank = direct; a whole route pasted here is split into the three fields). US; Canada and the Mexican border area with cautions. Airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
+        <div class="rt3">
+          <div class="apf"><label class="lbl" for="dep">Departure airport</label>
+            <div class="acbox"><input id="dep" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSBA, SBA or Santa Barbara" value="KSBA" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="depL"><div class="acl" id="depL" role="listbox" hidden></div></div>
+            <span class="apname" id="depN"></span></div>
+          <div><label class="lbl" for="route">Route (en route)</label>
+            <div class="rbox"><input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HENER/F055 VNY V186 PDZ · blank = direct" value="HENER/F055 VNY SMO SLI"><button type="button" id="clr" class="clr" title="Clear departure, route and arrival" aria-label="Clear departure, route and arrival">✕</button></div></div>
+          <div class="apf right"><label class="lbl" for="arr">Arrival airport</label>
+            <div class="acbox"><input id="arr" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSNA, SNA or John Wayne" value="KSNA" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="arrL"><div class="acl" id="arrL" role="listbox" hidden></div></div>
+            <span class="apname" id="arrN"></span></div>
+        </div>
         <div class="row">
           <label>Initial altitude (ft)<input id="initFt" class="fld num" inputmode="numeric" value="3500"></label>
           <label>Climb (fpm)<input id="climb" class="fld num" inputmode="numeric" value="500"></label>
@@ -601,10 +628,18 @@
   const status = (t, cls) => { const el = $('status'); el.className = 'status' + (cls ? ' ' + cls : ''); el.innerHTML = t || ''; };
 
   // inputs remembered on this device
-  const KEYS = ['route', 'initFt', 'climb', 'desc', 'gs'];
-  try { const s = JSON.parse(localStorage.getItem('ftrPlan') || '{}'); KEYS.forEach(k => { if (s[k] != null) $(k).value = s[k]; }); } catch (e){}
+  const KEYS = ['dep', 'route', 'arr', 'initFt', 'climb', 'desc', 'gs'], RTK = ['dep', 'route', 'arr'];
+  try { const s = JSON.parse(localStorage.getItem('ftrPlan') || '{}');
+    // v0.84: a plan saved before (one Route field: departure, fixes, arrival) is split into the three fields
+    if (s.route != null && s.dep == null && s.arr == null){ const t = String(s.route).trim().split(/\s+/).filter(Boolean);
+      s.dep = t.length ? t[0] : ''; s.arr = t.length > 1 ? t[t.length - 1] : ''; s.route = t.slice(1, -1).join(' '); }
+    KEYS.forEach(k => { if (s[k] != null) $(k).value = s[k]; }); } catch (e){}
   const save = () => { try { const s = {}; KEYS.forEach(k => s[k] = $(k).value); localStorage.setItem('ftrPlan', JSON.stringify(s)); } catch (e){} };
-  KEYS.forEach(k => $(k).addEventListener('change', () => { save(); if (k !== 'route' && G) recompute(); }));
+  KEYS.forEach(k => $(k).addEventListener('change', () => { save(); if (!RTK.includes(k) && G) recompute(); }));
+  // v0.84: the airport code in a Departure / Arrival field (null while it holds a name being searched), and the whole route
+  const code = k => { const v = $(k).value.trim().toUpperCase(); return /^[A-Z0-9]{3,4}$/.test(v) ? v : null; };
+  const fullRoute = () => RTK.map(k => $(k).value.trim()).filter(Boolean).join(' ');
+  const anyRoute = () => RTK.some(k => $(k).value.trim());
   // v0.4 (Wayne): runway pull-downs — Auto, then every runway end with its length; filled as soon as the departure and arrival
   // airports are typed; each airport's last pick remembered on this device (a new airport starts on Auto)
   let RWP = {}; try { RWP = JSON.parse(localStorage.getItem('ftrRwyPick') || '{}'); } catch (e){}
@@ -619,27 +654,106 @@
   }
   ['depRwy', 'arrRwy'].forEach(k => $(k).addEventListener('change', () => { const L = RWL[k]; if (L){ RWP[L.id] = $(k).value; try { localStorage.setItem('ftrRwyPick', JSON.stringify(RWP)); } catch (e){} } if (G) recompute(); }));
   async function lookRunways(){
-    const toks = RC.parseRoute($('route').value).filter(t => !t.bad); if (toks.length < 1) return;
-    const want = { depRwy: toks[0].id, arrRwy: toks.length > 1 ? toks[toks.length - 1].id : null };
-    for (const k of ['depRwy', 'arrRwy']){ const id = want[k]; if (!id){ fillRw(k, null, [], ''); continue; } if (RWL[k] && RWL[k].id === id) continue;
-      try { const a = await RC.airport(id); if (!a){ continue; } const es = RC.ends(await RC.runwaysCached(a)); if ((RC.parseRoute($('route').value)[k === 'depRwy' ? 0 : RC.parseRoute($('route').value).length - 1] || {}).id !== id) continue; fillRw(k, id, es, ''); } catch (e){} }
+    const want = { depRwy: code('dep'), arrRwy: code('arr') }, fld = { depRwy: 'dep', arrRwy: 'arr' };
+    for (const k of ['depRwy', 'arrRwy']){ const id = want[k]; if (!id){ if (RWL[k]){ $(k).innerHTML = '<option value="">Auto</option>'; RWL[k] = null; } continue; } if (RWL[k] && RWL[k].id === id) continue;
+      try { const a = await RC.airport(id); if (!a){ continue; } const es = RC.ends(await RC.runwaysCached(a)); if (code(fld[k]) !== id) continue; fillRw(k, id, es, ''); } catch (e){} }
   }
-  let rwT = 0; $('route').addEventListener('input', () => { $('clr').hidden = !$('route').value; clearTimeout(rwT); rwT = setTimeout(lookRunways, 700); });
+  let rwT = 0; RTK.forEach(k => $(k).addEventListener('input', () => { $('clr').hidden = !anyRoute(); clearTimeout(rwT); rwT = setTimeout(lookRunways, 700); }));
+
+  // ---------- v0.84 (Wayne): Departure / Arrival fields: code, name or city; matches plus nearby public-use airports ----------
+  const AP = { dep: null, arr: null };   // the airport picked or confirmed in each field (RC.findAirports hit)
+  const tc = t => String(t || '').toLowerCase().replace(/(^|[\s\-\/(.'])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  const apName = h => h.src === 'openAIP' || h.name === String(h.name || '').toUpperCase() ? tc(h.name) : h.name;
+  const TYPE = { HP: 'heliport', SP: 'seaplane base', GL: 'gliderport', UL: 'ultralight', BP: 'balloonport', heliport: 'heliport', closed: 'closed', water: 'water' };
+  const nm1 = n => n < 10 ? n.toFixed(1) : String(Math.round(n));
+  function apLine(h){ return [apName(h), h.city ? tc(h.city) + (h.st ? ', ' + h.st : '') : (h.ctry && h.ctry !== 'UNITED STATES' ? tc(h.ctry) : '')].filter(Boolean).join(' · '); }
+  function showName(k){ const h = AP[k]; $(k + 'N').textContent = h ? apLine(h) : ''; $(k + 'N').title = h ? apLine(h) : ''; }
+  // look up the airport for a code typed or saved, so its name shows under the field
+  async function confirmCode(k){ const c = code(k); if (!c){ AP[k] = null; showName(k); return null; }
+    if (AP[k] && (AP[k].code === c || AP[k].ident === c || AP[k].icao === c)) return AP[k];
+    try { const hs = await RC.findAirports(c), lid = c.length === 4 && c[0] === 'K' ? c.slice(1) : c;
+      const h = hs.find(q => q.code === c || q.icao === c || q.ident === c || q.ident === lid) || null; if (code(k) === c){ AP[k] = h; showName(k); } return h; } catch (e){ return null; } }
+  function acSetup(k){
+    const inp = $(k), L = $(k + 'L'), other = k === 'dep' ? 'arr' : 'dep'; let items = [], on = -1, tok = 0, t = 0;
+    const open = v => { L.hidden = !v; inp.setAttribute('aria-expanded', v ? 'true' : 'false'); if (!v) on = -1; };
+    const hi = () => L.querySelectorAll('.aci').forEach((el, i) => { el.classList.toggle('on', i === on); if (i === on) el.scrollIntoView({ block: 'nearest' }); });
+    function render(matches, nearOf, near){
+      items = []; const from = AP[other];
+      const row = (h, nm, ref) => { const i = items.push(h) - 1;
+        const sub = [h.city ? tc(h.city) + (h.st ? ', ' + h.st : '') : (h.ctry && h.ctry !== 'UNITED STATES' ? tc(h.ctry) : ''),
+          h.lenFt ? fmt(h.lenFt) + "' longest runway" : '', h.priv ? 'private' : '', TYPE[h.type] || '', nm != null ? nm1(nm) + ' NM from ' + ref : ''].filter(Boolean).join(' · ');
+        return `<div class="aci" role="option" data-i="${i}"><span class="c">${esc(h.code)}</span><span class="n">${esc(apName(h))}</span><span></span><span class="m">${esc(sub)}</span></div>`; };
+      let html = matches.map(h => row(h, from && from.code !== h.code ? RC.distM(from.p, h.p) / NM : null, from && from.code)).join('');
+      if (near && near.length) html += `<div class="ach">Near ${esc(nearOf.code)} · public use, within 30 NM</div>` + near.map(h => row(h, h.nm, nearOf.code)).join('');
+      if (!html) html = '<div class="ach">No airport found (US public-use airports by name or city; any airport by its exact code)</div>';
+      L.innerHTML = html; open(true); on = items.length ? 0 : -1; hi();
+    }
+    async function search(showNear){
+      const v = inp.value.trim(), my = ++tok;
+      if (v.length < 2){ open(false); return; }
+      let ms = [];
+      try { ms = await RC.findAirports(v); } catch (e){ if (my === tok) render([]); return; }
+      if (my !== tok || document.activeElement !== inp) return;
+      render(ms);
+      const ref = ms[0]; if (!ref || !showNear) return;
+      try { const near = (await RC.nearAirports(ref.p, 30, 5, ref.code)).filter(h => !ms.some(m => m.code === h.code));
+        if (my === tok && document.activeElement === inp) render(ms, ref, near); } catch (e){}
+    }
+    function pick(h){ if (!h) return; tok++; inp.value = h.code; AP[k] = h; showName(k); open(false); save();
+      $('clr').hidden = !anyRoute(); clearTimeout(rwT); lookRunways(); }
+    inp.addEventListener('input', () => { AP[k] = null; showName(k); clearTimeout(t); t = setTimeout(() => search(true), 250); });
+    inp.addEventListener('focus', () => { const v = inp.value.trim(); if (!v) return;
+      // focused on an airport already chosen: show it and the airports near it (handy for an alternate)
+      if (AP[k] && code(k)){ const ref = AP[k], my = ++tok; render([ref]);
+        RC.nearAirports(ref.p, 30, 5, ref.code).then(near => { if (my === tok && document.activeElement === inp) render([ref], ref, near); }).catch(() => {}); }
+      else search(true); });
+    inp.addEventListener('blur', () => { setTimeout(() => open(false), 120); if (code(k)) confirmCode(k).then(() => {}); });
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ if (L.hidden){ search(true); return; } e.preventDefault(); if (!items.length) return; on = (on + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; hi(); }
+      else if (e.key === 'Enter'){ if (!L.hidden && on >= 0 && items[on]){ e.preventDefault(); const h = items[on]; pick(h); if (k === 'dep') $('route').focus(); else load(); } else { open(false); load(); } }
+      else if (e.key === 'Escape'){ open(false); }
+      else if (e.key === 'Tab' && !L.hidden && on >= 0 && items[on] && !code(k)){ pick(items[on]); }
+    });
+    L.addEventListener('mousedown', e => { const el = e.target.closest('.aci'); if (!el) return; e.preventDefault(); pick(items[+el.dataset.i]); });
+  }
+  acSetup('dep'); acSetup('arr');
+  confirmCode('dep'); confirmCode('arr');
+  // a name or city left in a field (nothing picked) takes its best match when the route is shown
+  async function settleFields(){
+    for (const k of ['dep', 'arr']){ const v = $(k).value.trim(); if (!v || code(k)) continue;
+      const hs = await RC.findAirports(v).catch(() => []); if (!hs.length) return `No airport found for "${esc(v)}".`;
+      $(k).value = hs[0].code; AP[k] = hs[0]; showName(k); }
+    for (const k of ['dep', 'arr']) if (code(k)) await confirmCode(k);
+    save(); return null;
+  }
+  // a whole route in the Route field (it starts and ends at an airport with a 4-letter code) is split into the three fields:
+  // when pasted, or when Departure and Arrival are both empty
+  async function splitRoute(force){
+    const t = $('route').value.trim().split(/\s+/).filter(Boolean); if (t.length < 2) return false;
+    if (!force && ($('dep').value.trim() || $('arr').value.trim())) return false;
+    const a = t[0].toUpperCase(), b = t[t.length - 1].toUpperCase(), ap4 = /^[A-Z][A-Z0-9]{3}$/;
+    if (!ap4.test(a) || !ap4.test(b)) return false;
+    const [A, B] = await Promise.all([RC.airport(a).catch(() => null), RC.airport(b).catch(() => null)]);
+    if (!A || !B || A.kind !== 'apt' || B.kind !== 'apt') return false;
+    $('dep').value = a; $('arr').value = b; $('route').value = t.slice(1, -1).join(' '); AP.dep = AP.arr = null;
+    save(); await Promise.all([confirmCode('dep'), confirmCode('arr')]); lookRunways(); return true;
+  }
+  $('route').addEventListener('paste', () => setTimeout(() => splitRoute(true), 0));
   // the runway end for a pull-down: its pick, or the default (Auto)
   function endFor(k, es, def){ const v = $(k).value, hit = v && es.find(e => e.id === v); return { e: hit || def }; }
   // v0.4: clear the route (the aircraft numbers stay)
-  $('clr').addEventListener('click', () => { $('route').value = ''; $('clr').hidden = true; save(); G = null; obsTok++; Route3D.close();
+  $('clr').addEventListener('click', () => { RTK.forEach(k => { $(k).value = ''; }); AP.dep = AP.arr = null; showName('dep'); showName('arr'); $('clr').hidden = true; save(); G = null; obsTok++; Route3D.close();
     $('map3d').hidden = true; $('map').hidden = false; $('step2').hidden = true; $('wps').innerHTML = ''; status(''); $('intl').hidden = true;
-    ['depRwy', 'arrRwy'].forEach(k => { $(k).innerHTML = '<option value="">Auto</option>'; RWL[k] = null; }); $('route').focus(); });
-  $('clr').hidden = !$('route').value;
+    ['depRwy', 'arrRwy'].forEach(k => { $(k).innerHTML = '<option value="">Auto</option>'; RWL[k] = null; }); $('dep').focus(); });
+  $('clr').hidden = !anyRoute();
   $('route').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
   $('go').addEventListener('click', load);
   // v0.68 (Wayne): the sample route (also what a first visit opens with), back at a tap; departure runway 15L, arrival Auto
-  const SAMPLE = { route: 'KSBA HENER/F055 VNY SMO SLI KSNA', initFt: '3500', climb: '500', desc: '500', gs: '120' };
+  const SAMPLE = { dep: 'KSBA', route: 'HENER/F055 VNY SMO SLI', arr: 'KSNA', initFt: '3500', climb: '500', desc: '500', gs: '120' };
   $('sample').addEventListener('click', () => {
-    const cur = $('route').value.trim().toUpperCase().replace(/\s+/g, ' ');
-    if (cur && cur !== SAMPLE.route && !confirm('Replace your route with the sample route?')) return;
-    KEYS.forEach(k => { $(k).value = SAMPLE[k]; }); save(); $('clr').hidden = false;
+    const cur = fullRoute().toUpperCase().replace(/\s+/g, ' ');
+    if (cur && cur !== RTK.map(k => SAMPLE[k]).join(' ') && !confirm('Replace your route with the sample route?')) return;
+    KEYS.forEach(k => { $(k).value = SAMPLE[k]; }); save(); $('clr').hidden = false; AP.dep = AP.arr = null; confirmCode('dep'); confirmCode('arr');
     delete RWP.KSNA; RWP.KSBA = '15L'; try { localStorage.setItem('ftrRwyPick', JSON.stringify(RWP)); } catch (e){}
     ['depRwy', 'arrRwy'].forEach(k => { $(k).value = ''; RWL[k] = null; });
     lookRunways(); load(); });
@@ -649,8 +763,11 @@
 
   async function load(){
     save(); Route3D.close(); $('map3d').hidden = true; $('map').hidden = false; $('b3d').textContent = '3-D view';
-    const toks = RC.parseRoute($('route').value);
-    if (toks.length < 2){ status('Enter at least a departure and an arrival airport.', 'warn'); return; }
+    await splitRoute(false);
+    if (!$('dep').value.trim() || !$('arr').value.trim()){ status('Enter a departure and an arrival airport.', 'warn'); return; }
+    const miss = await settleFields(); if (miss){ status(miss, 'warn'); return; }
+    const toks = RC.parseRoute(fullRoute());
+    if (toks.length < 2){ status('Enter a departure and an arrival airport.', 'warn'); return; }
     status('Looking up the route in the FAA data…'); $('go').disabled = true;
     try {
       const wps = await RC.resolve(toks);

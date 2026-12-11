@@ -5,6 +5,8 @@
 //
 // GET /.netlify/functions/openaip?f=ca_asp&w=..&s=..&e=..&n=..   features whose extent touches that box
 // GET /.netlify/functions/openaip?f=ca_apt&ids=CYYC,CYVR          airports by ICAO code (ca_nav: navaids by identifier)
+// GET /.netlify/functions/openaip?f=ca_apt&q=calgary              v0.84: airport search (name, ICAO or IATA code contains the words), up to 15;
+//                                                                  heliports, closed and water aerodromes and private ones only by exact code
 
 const BASE = 'https://storage.openaip.net/openaip-system-exports/';
 const OK = new Set(['ca_asp', 'ca_apt', 'ca_nav']);
@@ -33,9 +35,18 @@ exports.handler = async (event) => {
   try {
     const d = await load(f);
     let out;
-    if (q.ids){
+    if (q.q && f === 'ca_apt'){
+      const words = String(q.q).toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 5);
+      if (!words.length) return bad('Give q');
+      const one = words.length === 1 ? words[0] : '';
+      out = d.features.filter(ft => { const p = ft.properties || {}, code = String(p.icaoCode || '').toUpperCase(), iata = String(p.iataCode || '').toUpperCase();
+        if (one && (code === one || iata === one)) return true;
+        if (p.private || [4, 7, 8, 10].includes(p.type)) return false;
+        const hay = [p.name, code, iata].join(' ').toUpperCase();
+        return words.every(w => hay.includes(w)); }).slice(0, 15);
+    } else if (q.ids){
       const ids = new Set(String(q.ids).toUpperCase().split(',').filter(Boolean).slice(0, 50));
-      out = d.features.filter(ft => { const p = ft.properties || {}; return ids.has(String(p.icaoCode || '').toUpperCase()) || ids.has(String(p.identifier || '').toUpperCase()); });
+      out = d.features.filter(ft => { const p = ft.properties || {}; return ids.has(String(p.icaoCode || '').toUpperCase()) || ids.has(String(p.identifier || '').toUpperCase()) || (f === 'ca_apt' && ids.has(String(p.iataCode || '').toUpperCase())); });
     } else {
       const w = +q.w, s = +q.s, e = +q.e, n = +q.n;
       if (![w, s, e, n].every(Number.isFinite)) return bad('Give w, s, e, n or ids');
