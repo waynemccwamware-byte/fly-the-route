@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.94 (11-Dec-2026, Wayne): sample route KOXR SMO VPLSR/F085 KAVX, with a grey note that sample routes may hold intentional "gotchas"; VFR waypoints (VPLSR …) and other fixes the FAA's ADDS layers lack, from the FAA's 28-day NASR FIX data via netlify/functions/nasrfix.js (downloaded once a cycle, kept in Netlify Blobs). -->
 <!-- v0.93 (11-Dec-2026, Wayne): "prototype" dropped from the version line; the flight readout and the inset map each fold to a small tab on a tap (Readout / Map), remembered on the device; phone portrait: the flight bar in two rows (short Speed / View labels, smaller buttons). -->
 <!-- v0.92 (11-Dec-2026, Wayne): phone landscape: inset map in the top-right corner with the readout under it, as on computers (it had sat lower, under the chips). -->
 <!-- v0.91 (11-Dec-2026, Wayne): phone portrait: the flight readout and the inset map are separate boxes sized to their content (one box the inset's height left empty space under the readout). -->
@@ -110,6 +111,7 @@
   :root[lang^="es"] .es-beta{ display:block; }
   .purpose-line{ font-size:12.5px; color:var(--teal); margin:4px 4px 10px; line-height:1.5; }
   .purpose-label{ color:var(--text-primary); }
+  .samp-note{ color:var(--text-muted); font-size:12.5px; margin-left:4px; align-self:center; white-space:normal; }   /* v0.94 */
   .web-note{ margin:0 4px 12px; padding:8px 12px; border-radius:8px; background:var(--amber); color:#1a1200; font-size:12.5px; line-height:1.45; }   /* v0.88: inverted amber notice, as Mexican Airstrips v0.96 (Wayne) */
   .web-note b{ color:#1a1200; }
   .web-note{ margin:0 4px 12px; padding:8px 12px; border-radius:8px; background:var(--amber); color:#1a1200; font-size:12.5px; line-height:1.45; }   /* v0.96: inverted amber offline notice (Wayne) */
@@ -621,7 +623,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.93 · 11-Dec-2026</span>
+    <span class="ver mono">v0.94 · 11-Dec-2026</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
@@ -631,15 +633,15 @@
       <div class="step-num">1</div>
       <div class="step-body">
         <h2>Route</h2>
-        <p class="hint">Departure and arrival: an ICAO or FAA/IATA code, an airport name or a city; the list also shows public-use airports within 30 NM. Route: the fixes in between, as in a flight plan (blank = direct; a whole route pasted here is split into the three fields). US; Canada and the Mexican border area with cautions. Airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
+        <p class="hint">Departure and arrival: an ICAO or FAA/IATA code, an airport name or a city; the list also shows public-use airports within 30 NM. Route: the fixes in between, as in a flight plan (blank = direct; a whole route pasted here is split into the three fields). US; Canada and the Mexican border area with cautions. VFR waypoints too (VPLSR). Airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
         <div class="rt3">
           <div class="apf"><label class="lbl" for="dep">Departure airport</label>
-            <div class="acbox"><input id="dep" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSBA, SBA or Santa Barbara" value="KSBA" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="depL"><button type="button" id="depX" class="clr" title="Clear the departure airport" aria-label="Clear the departure airport">✕</button><div class="acl" id="depL" role="listbox" hidden></div></div>
+            <div class="acbox"><input id="dep" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSBA, SBA or Santa Barbara" value="KOXR" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="depL"><button type="button" id="depX" class="clr" title="Clear the departure airport" aria-label="Clear the departure airport">✕</button><div class="acl" id="depL" role="listbox" hidden></div></div>
             <span class="apname" id="depN"></span></div>
           <div><label class="lbl" for="route">Route (en route)</label>
-            <div class="rbox"><input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HENER/F055 VNY V186 PDZ · blank = direct" value="HENER/F055 VNY SMO SLI"><button type="button" id="clr" class="clr" title="Clear the route" aria-label="Clear the route">✕</button></div></div>
+            <div class="rbox"><input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HENER/F055 VNY V186 PDZ · blank = direct" value="SMO VPLSR/F085"><button type="button" id="clr" class="clr" title="Clear the route" aria-label="Clear the route">✕</button></div></div>
           <div class="apf right"><label class="lbl" for="arr">Arrival airport</label>
-            <div class="acbox"><input id="arr" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSNA, SNA or John Wayne" value="KSNA" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="arrL"><button type="button" id="arrX" class="clr" title="Clear the arrival airport" aria-label="Clear the arrival airport">✕</button><div class="acl" id="arrL" role="listbox" hidden></div></div>
+            <div class="acbox"><input id="arr" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSNA, SNA or John Wayne" value="KAVX" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="arrL"><button type="button" id="arrX" class="clr" title="Clear the arrival airport" aria-label="Clear the arrival airport">✕</button><div class="acl" id="arrL" role="listbox" hidden></div></div>
             <span class="apname" id="arrN"></span></div>
         </div>
         <div class="row">
@@ -649,9 +651,9 @@
           <label>Groundspeed (kt)<input id="gs" class="fld num" inputmode="numeric" value="120"></label>
           <label>Departure runway<select id="depRwy" class="fld rw"><option value="">Auto</option></select></label>
           <label>Arrival runway<select id="arrRwy" class="fld rw"><option value="">Auto</option></select></label>
-          <span class="gobtns" style="display:inline-flex;gap:8px;align-items:flex-end;align-self:flex-end;flex-wrap:nowrap">
+          <span class="gobtns" style="display:inline-flex;gap:8px;align-items:flex-end;align-self:flex-end;flex-wrap:wrap">
           <button class="btn primary" id="go" type="button">Show route</button>
-          <button class="btn" id="sample" type="button" title="Put the sample route and settings back and show it">Load sample route</button>
+          <button class="btn" id="sample" type="button" title="Put the sample route and settings back and show it">Load sample route</button><span class="samp-note">Note: our sample routes may contain intentional "gotchas".</span>
           </span>
         </div>
         <div class="wps" id="wps"></div>
@@ -689,7 +691,7 @@
     </section>
   </div>
 
-  <p class="fine">Data: route fixes, runways, Class B / C / D airspace, the Prohibited and Restricted areas, and MOAs, Warning and Alert areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). Canada: airspace, and airports and navaids the FAA doesn't list, from <a href="https://www.openaip.net" target="_blank" rel="noopener">openAIP</a> (daily export files; community data, CC BY-NC 4.0). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. 3-D buildings near the airports (all within 1.5 NM; the larger ones out to 5 NM): FEMA <a href="https://gis-fema.hub.arcgis.com/pages/usa-structures" target="_blank" rel="noopener">USA Structures</a> (FEMA / Oak Ridge National Laboratory, public domain); outside the US, buildings within about 2 km of each airport from OpenStreetMap (© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL) or Microsoft's machine-detected <a href="https://github.com/microsoft/GlobalMLBuildingFootprints" target="_blank" rel="noopener">Global ML Building Footprints</a> (CDLA Permissive 2.0), whichever has more; measured heights where FEMA has them (lighter), otherwise stylized by building use (darker). Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited, Restricted and Warning areas blue hatched, MOAs and Alert areas magenta hatched.</p>
+  <p class="fine">Data: route fixes, runways, Class B / C / D airspace, the Prohibited and Restricted areas, and MOAs, Warning and Alert areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). VFR waypoints and other fixes the ADDS layers don't carry: the FAA's 28-day NASR subscription (FIX data), fetched once a cycle. Canada: airspace, and airports and navaids the FAA doesn't list, from <a href="https://www.openaip.net" target="_blank" rel="noopener">openAIP</a> (daily export files; community data, CC BY-NC 4.0). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. 3-D buildings near the airports (all within 1.5 NM; the larger ones out to 5 NM): FEMA <a href="https://gis-fema.hub.arcgis.com/pages/usa-structures" target="_blank" rel="noopener">USA Structures</a> (FEMA / Oak Ridge National Laboratory, public domain); outside the US, buildings within about 2 km of each airport from OpenStreetMap (© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL) or Microsoft's machine-detected <a href="https://github.com/microsoft/GlobalMLBuildingFootprints" target="_blank" rel="noopener">Global ML Building Footprints</a> (CDLA Permissive 2.0), whichever has more; measured heights where FEMA has them (lighter), otherwise stylized by building use (darker). Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited, Restricted and Warning areas blue hatched, MOAs and Alert areas magenta hatched.</p>
 
   <!-- GGP-FOOTER START v1.20 · 11-Dec-2026 · shared footer, App Conventions §5a · master: Control Panel repo tools/ggp-footer -->
 <footer class="ggp-footer" data-ggp-app="Fly the Route — thru 3D Airspace">
@@ -731,7 +733,7 @@
   // airports are typed; each airport's last pick remembered on this device (a new airport starts on Auto)
   let RWP = {}; try { RWP = JSON.parse(localStorage.getItem('ftrRwyPick') || '{}'); } catch (e){}
   // v0.69 (Wayne): the sample departs KSBA runway 15L, the one most used; a first visit (nothing saved yet) starts with it
-  try { if (!localStorage.getItem('ftrPlan') && !('KSBA' in RWP)) RWP.KSBA = '15L'; } catch (e){ RWP.KSBA = '15L'; }
+
   const RWL = { depRwy: null, arrRwy: null };   // { id (airport), es (ends) }
   function fillRw(k, apId, es, autoId){
     const el = $(k), pick = RWP[apId] || '';
@@ -839,12 +841,13 @@
   $('route').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
   $('go').addEventListener('click', load);
   // v0.68 (Wayne): the sample route (also what a first visit opens with), back at a tap; departure runway 15L, arrival Auto
-  const SAMPLE = { dep: 'KSBA', route: 'HENER/F055 VNY SMO SLI', arr: 'KSNA', initFt: '3500', climb: '500', desc: '500', gs: '120' };
+  // v0.94 (Wayne): sample route Oxnard → Santa Monica VOR → VFR waypoint VPLSR, climbing to 8,500 → Catalina (runways on Auto)
+  const SAMPLE = { dep: 'KOXR', route: 'SMO VPLSR/F085', arr: 'KAVX', initFt: '3500', climb: '500', desc: '500', gs: '120' };
   $('sample').addEventListener('click', () => {
     const cur = fullRoute().toUpperCase().replace(/\s+/g, ' ');
     if (cur && cur !== RTK.map(k => SAMPLE[k]).join(' ') && !confirm('Replace your route with the sample route?')) return;
     KEYS.forEach(k => { $(k).value = SAMPLE[k]; }); save(); showX(); AP.dep = AP.arr = null; confirmCode('dep'); confirmCode('arr');
-    delete RWP.KSNA; RWP.KSBA = '15L'; try { localStorage.setItem('ftrRwyPick', JSON.stringify(RWP)); } catch (e){}
+    delete RWP.KOXR; delete RWP.KAVX; try { localStorage.setItem('ftrRwyPick', JSON.stringify(RWP)); } catch (e){}
     ['depRwy', 'arrRwy'].forEach(k => { $(k).value = ''; RWL[k] = null; });
     lookRunways(); load(); });
 
@@ -872,7 +875,7 @@
     try {
       const wps = await RC.resolve(toks);
       $('wps').innerHTML = wps.map(w => w.bad ? `<span class="bad">${esc(w.id)}: ${esc(w.why || 'not understood')}</span>`
-        : `<span title="${esc(w.name || '')}"><b>${esc(w.id)}</b> ${w.kind === 'apt' ? 'airport' : w.kind === 'nav' ? esc((w.cls || 'navaid').replace(/^[A-Z]-/, '')) : 'fix'}${w.awy ? ' · ' + esc(w.awy) : ''}${w.altFt ? ' → ' + fmt(w.altFt) + "'" : ''}</span>`).join('');
+        : `<span title="${esc(w.name || '')}"><b>${esc(w.id)}</b> ${w.kind === 'apt' ? 'airport' : w.kind === 'nav' ? esc((w.cls || 'navaid').replace(/^[A-Z]-/, '')) : w.vfr ? 'VFR waypoint' : 'fix'}${w.awy ? ' · ' + esc(w.awy) : ''}${w.altFt ? ' → ' + fmt(w.altFt) + "'" : ''}</span>`).join('');
       if (wps.some(w => w.bad)){ status('Some of the route wasn\'t found in the FAA data (see above). US airports, navaids and fixes, the Canadian and Mexican ones the FAA lists near the border, and Canadian airports and navaids from openAIP.', 'warn'); return; }
       if (wps[0].kind !== 'apt' || wps[wps.length - 1].kind !== 'apt'){ status('The route has to start and end at an airport.', 'warn'); return; }
       status('Loading runways, airspace and terrain…'); $('intl').hidden = true;

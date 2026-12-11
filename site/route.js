@@ -103,8 +103,11 @@
     // v0.78: identifiers the FAA data doesn't have, looked up in openAIP's Canada airports and navaids
     const has = id => apt.some(f => f.properties.ICAO_ID === id || f.properties.IDENT === id) || nav.some(f => f.properties.IDENT === id) || fix.some(f => f.properties.IDENT === id);
     const miss = ids.filter(i => !has(i));
-    let oApt = [], oNav = [];
-    if (miss.length){ try { [oApt, oNav] = await Promise.all([oaip({ f: 'ca_apt', ids: miss.join(',') }).then(j => j.features), oaip({ f: 'ca_nav', ids: miss.join(',') }).then(j => j.features)]); } catch (e){} }
+    let oApt = [], oNav = [], nFix = [];
+    // v0.94 (Wayne): VFR waypoints (VPLSR …) and any other fix ADDS lacks, from the FAA's NASR FIX data (netlify/functions/nasrfix.js)
+    const nasr = miss.filter(i => /^[A-Z0-9]{3,5}$/.test(i)).length
+      ? fetch('/.netlify/functions/nasrfix?ids=' + encodeURIComponent(miss.join(','))).then(r => r.ok ? r.json() : { fixes: [] }).then(j => j.fixes || []).catch(() => []) : Promise.resolve([]);
+    if (miss.length){ try { [oApt, oNav, nFix] = await Promise.all([oaip({ f: 'ca_apt', ids: miss.join(',') }).then(j => j.features).catch(() => []), oaip({ f: 'ca_nav', ids: miss.join(',') }).then(j => j.features).catch(() => []), nasr]); } catch (e){} }
     const aptOf = id => apt.filter(f => f.properties.ICAO_ID === id || f.properties.IDENT === id || (id.length === 4 && id[0] === 'K' && f.properties.IDENT === id.slice(1)));
     const out = []; let prev = null;
     toks.forEach((t, i) => {
@@ -116,9 +119,10 @@
         .concat(oApt.filter(f => f.properties.icaoCode === t.id).map(oaipApt));
       const asNav = nav.filter(f => f.properties.IDENT === t.id).map(f => ({ kind: 'nav', p: ll(f), name: f.properties.NAME_TXT, cls: f.properties.CLASS_TXT }))
         .concat(oNav.filter(f => f.properties.identifier === t.id).map(f => ({ kind: 'nav', p: ll(f), name: f.properties.name, cls: 'navaid', country: 'CA', src: 'openAIP' })));
-      const asFix = fix.filter(f => f.properties.IDENT === t.id).map(f => ({ kind: 'fix', p: ll(f), name: 'fix' }));
+      const asFix = fix.filter(f => f.properties.IDENT === t.id).map(f => ({ kind: 'fix', p: ll(f), name: 'fix' }))
+        .concat(nFix.filter(x => x.id === t.id).map(x => ({ kind: 'fix', p: [x.lat, x.lon], vfr: /VFR/i.test(x.use || '') || /^VP/.test(x.id), name: (/VFR/i.test(x.use || '') || /^VP/.test(x.id)) ? 'VFR waypoint' : 'fix', src: 'NASR' })));
       cands = end ? (asApt.length ? asApt : asNav.concat(asFix)) : (asNav.length ? asNav : asFix.length ? asFix : asApt);
-      if (!cands.length){ out.push({ id: t.id, bad: true, why: 'not found in FAA or openAIP (Canada) data' }); return; }
+      if (!cands.length){ out.push({ id: t.id, bad: true, why: 'not found in FAA (ADDS, NASR) or openAIP (Canada) data' }); return; }
       let c = cands[0];
       if (cands.length > 1){
         // nearest the previous point; for the first point, nearest the next token's candidates (rare)
