@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0.86 (10-Dec-2026, Wayne): Departure, Route and Arrival each get their own ✕, clearing only that field (the route ✕ had cleared both airports). -->
 <!-- v0.85 (10-Dec-2026, Wayne): leaving the Departure / Route / Arrival fields (Tab, or a click elsewhere) shows the route by itself once both airports are in and the route changed; picking an arrival from its list (click or Enter) shows it too. -->
 <!-- v0.84 (10-Dec-2026, Wayne): the Route field split into Departure, Route (en route only) and Arrival; the airport fields take an ICAO or FAA/IATA code, a name or a city, and list matches plus up to 5 public-use airports within 30 NM (distance, longest runway); private airports and heliports only by exact code; a pasted full route is split into the three fields. -->
 <!-- v0.83 (10-Dec-2026, Wayne): outside FEMA's coverage the 3-D buildings come from OpenStreetMap or Microsoft's Global ML Building Footprints (netlify/functions/msbld.js, copied from Mexican Airstrips v1.42), whichever has more. -->
@@ -262,7 +263,7 @@
   .rt3{ display:grid; grid-template-columns:minmax(150px,1fr) minmax(220px,2.4fr) minmax(150px,1fr); gap:6px 14px; align-items:start; }
   .rt3 .lbl{ display:block; font-size:12px; color:var(--text-muted); margin-bottom:3px; }
   .rt3 .fld{ width:100%; }
-  .acbox{ position:relative; }
+  .acbox{ position:relative; } .acbox .fld{ padding-right:40px; }
   .apname{ display:block; font-size:11.5px; color:var(--text-muted); margin-top:3px; min-height:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .acl{ position:absolute; z-index:1200; left:0; top:calc(100% + 4px); min-width:100%; width:max-content; max-width:min(440px, 92vw); max-height:380px; overflow:auto; padding:4px 0;
     background:var(--bg-panel); border:1px solid var(--bezel-hi); border-radius:8px; box-shadow:0 10px 28px rgba(0,0,0,.5); }
@@ -536,7 +537,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v0.85 · 10-Dec-2026 · prototype</span>
+    <span class="ver mono">v0.86 · 10-Dec-2026 · prototype</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
 
@@ -548,12 +549,12 @@
         <p class="hint">Departure and arrival: an ICAO or FAA/IATA code, an airport name or a city; the list also shows public-use airports within 30 NM. Route: the fixes in between, as in a flight plan (blank = direct; a whole route pasted here is split into the three fields). US; Canada and the Mexican border area with cautions. Airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
         <div class="rt3">
           <div class="apf"><label class="lbl" for="dep">Departure airport</label>
-            <div class="acbox"><input id="dep" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSBA, SBA or Santa Barbara" value="KSBA" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="depL"><div class="acl" id="depL" role="listbox" hidden></div></div>
+            <div class="acbox"><input id="dep" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSBA, SBA or Santa Barbara" value="KSBA" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="depL"><button type="button" id="depX" class="clr" title="Clear the departure airport" aria-label="Clear the departure airport">✕</button><div class="acl" id="depL" role="listbox" hidden></div></div>
             <span class="apname" id="depN"></span></div>
           <div><label class="lbl" for="route">Route (en route)</label>
-            <div class="rbox"><input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HENER/F055 VNY V186 PDZ · blank = direct" value="HENER/F055 VNY SMO SLI"><button type="button" id="clr" class="clr" title="Clear departure, route and arrival" aria-label="Clear departure, route and arrival">✕</button></div></div>
+            <div class="rbox"><input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HENER/F055 VNY V186 PDZ · blank = direct" value="HENER/F055 VNY SMO SLI"><button type="button" id="clr" class="clr" title="Clear the route" aria-label="Clear the route">✕</button></div></div>
           <div class="apf right"><label class="lbl" for="arr">Arrival airport</label>
-            <div class="acbox"><input id="arr" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSNA, SNA or John Wayne" value="KSNA" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="arrL"><div class="acl" id="arrL" role="listbox" hidden></div></div>
+            <div class="acbox"><input id="arr" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSNA, SNA or John Wayne" value="KSNA" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="arrL"><button type="button" id="arrX" class="clr" title="Clear the arrival airport" aria-label="Clear the arrival airport">✕</button><div class="acl" id="arrL" role="listbox" hidden></div></div>
             <span class="apname" id="arrN"></span></div>
         </div>
         <div class="row">
@@ -659,7 +660,7 @@
     for (const k of ['depRwy', 'arrRwy']){ const id = want[k]; if (!id){ if (RWL[k]){ $(k).innerHTML = '<option value="">Auto</option>'; RWL[k] = null; } continue; } if (RWL[k] && RWL[k].id === id) continue;
       try { const a = await RC.airport(id); if (!a){ continue; } const es = RC.ends(await RC.runwaysCached(a)); if (code(fld[k]) !== id) continue; fillRw(k, id, es, ''); } catch (e){} }
   }
-  let rwT = 0; RTK.forEach(k => $(k).addEventListener('input', () => { $('clr').hidden = !anyRoute(); clearTimeout(rwT); rwT = setTimeout(lookRunways, 700); }));
+  let rwT = 0; RTK.forEach(k => $(k).addEventListener('input', () => { showX(); clearTimeout(rwT); rwT = setTimeout(lookRunways, 700); }));
 
   // ---------- v0.84 (Wayne): Departure / Arrival fields: code, name or city; matches plus nearby public-use airports ----------
   const AP = { dep: null, arr: null };   // the airport picked or confirmed in each field (RC.findAirports hit)
@@ -701,7 +702,7 @@
         if (my === tok && document.activeElement === inp) render(ms, ref, near); } catch (e){}
     }
     function pick(h){ if (!h) return; tok++; inp.value = h.code; AP[k] = h; showName(k); open(false); save();
-      $('clr').hidden = !anyRoute(); clearTimeout(rwT); lookRunways(); }
+      showX(); clearTimeout(rwT); lookRunways(); }
     inp.addEventListener('input', () => { tok++; AP[k] = null; showName(k); clearTimeout(t); t = setTimeout(() => search(true), 250); });
     inp.addEventListener('focus', () => { const v = inp.value.trim(); if (!v) return;
       // focused on an airport already chosen: show it and the airports near it (handy for an alternate)
@@ -743,10 +744,13 @@
   // the runway end for a pull-down: its pick, or the default (Auto)
   function endFor(k, es, def){ const v = $(k).value, hit = v && es.find(e => e.id === v); return { e: hit || def }; }
   // v0.4: clear the route (the aircraft numbers stay)
-  $('clr').addEventListener('click', () => { RTK.forEach(k => { $(k).value = ''; }); AP.dep = AP.arr = null; showName('dep'); showName('arr'); $('clr').hidden = true; save(); G = null; obsTok++; Route3D.close();
-    $('map3d').hidden = true; $('map').hidden = false; $('step2').hidden = true; $('wps').innerHTML = ''; status(''); $('intl').hidden = true;
-    ['depRwy', 'arrRwy'].forEach(k => { $(k).innerHTML = '<option value="">Auto</option>'; RWL[k] = null; }); $('dep').focus(); });
-  $('clr').hidden = !anyRoute();
+  // v0.86 (Wayne): each field has its own ✕ and clears only itself (v0.84's route ✕ cleared both airports too)
+  const clrBtn = { route: 'clr', dep: 'depX', arr: 'arrX' }, rwOf = { dep: 'depRwy', arr: 'arrRwy' };
+  const showX = () => RTK.forEach(k => { $(clrBtn[k]).hidden = !$(k).value; });
+  RTK.forEach(k => $(clrBtn[k]).addEventListener('click', () => { $(k).value = ''; $(clrBtn[k]).hidden = true;
+    if (rwOf[k]){ AP[k] = null; showName(k); $(rwOf[k]).innerHTML = '<option value="">Auto</option>'; RWL[rwOf[k]] = null; $(k + 'L').hidden = true; }
+    save(); $(k).focus(); }));
+  showX();
   $('route').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
   $('go').addEventListener('click', load);
   // v0.68 (Wayne): the sample route (also what a first visit opens with), back at a tap; departure runway 15L, arrival Auto
@@ -754,7 +758,7 @@
   $('sample').addEventListener('click', () => {
     const cur = fullRoute().toUpperCase().replace(/\s+/g, ' ');
     if (cur && cur !== RTK.map(k => SAMPLE[k]).join(' ') && !confirm('Replace your route with the sample route?')) return;
-    KEYS.forEach(k => { $(k).value = SAMPLE[k]; }); save(); $('clr').hidden = false; AP.dep = AP.arr = null; confirmCode('dep'); confirmCode('arr');
+    KEYS.forEach(k => { $(k).value = SAMPLE[k]; }); save(); showX(); AP.dep = AP.arr = null; confirmCode('dep'); confirmCode('arr');
     delete RWP.KSNA; RWP.KSBA = '15L'; try { localStorage.setItem('ftrRwyPick', JSON.stringify(RWP)); } catch (e){}
     ['depRwy', 'arrRwy'].forEach(k => { $(k).value = ''; RWL[k] = null; });
     lookRunways(); load(); });
