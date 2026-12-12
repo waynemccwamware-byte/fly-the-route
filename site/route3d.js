@@ -568,19 +568,30 @@
         struts: null,
         cab: { w: .60, floor: .80, sill: 1.46, roof: 1.97, glZ: -2.02, glY: 1.56, glD: .26, wsTop: [-1.33, 1.97], rear: .92, posts: [-.30, .36], winTop: 1.87, eye: [-.28, 1.80, -.72] },
         flaps: [0, 10, 25, 40] },
-      high: { // 182S/T-like
-        fus: [[-3.95, .40, 1.02, 1.62, 2.2, 0], [-3.70, .52, .90, 1.72, 2.5, 0], [-2.45, .58, .84, 1.84, 2.7, .05], [-2.30, .59, .83, 1.92, 2.8, .14], [-1.72, .60, .81, 2.27, 2.8, .3],
-              [0.70, .60, .82, 2.27, 2.8, .3], [0.95, .58, .84, 2.20, 2.8, .28], [1.95, .45, .98, 1.72, 2.6, .15], [3.40, .24, 1.20, 1.62, 2.3, 0], [4.45, .10, 1.38, 1.60, 2.2, 0], [4.60, .03, 1.45, 1.56, 2, 0]],
-        fw: -2.45, thrustY: 1.32, spinner: [-3.95, -4.24, .24], propZ: -4.02, propR: 1.04,
-        glass: (x, y, z, t) => (z > -2.43 && z < -1.75 && y > 1.88) || (Math.abs(x) > .3 && y > 1.62 && y < 2.16 && ((z > -1.62 && z < -.55) || (z > -.45 && z < .55))) || (z > .98 && z < 1.85 && t > .3),
+      high: { // v1.05 (Wayne): Cessna 182 lines from the Owner's Manual "Principal Dimensions" drawing: length 28 ft 0.5 in, span 36 ft 2 in,
+              // height 8 ft 10.5 in, stabilizer span 11 ft 8 in, main track 7 ft 11.5 in, prop 6 ft 10 in. Side view levelled and traced
+              // (196.8 px/m along, 187.4 px/m up, from the length and height dimensions), z = 0 kept 1.75 m aft of the wing's leading edge
+        fus: [[-3.38, .30, 1.04, 1.52, 2.2, 0], [-3.20, .45, .81, 1.56, 2.4, 0], [-2.89, .53, .67, 1.60, 2.6, .05], [-2.44, .57, .58, 1.64, 2.8, .12],
+              [-1.76, .58, .51, 1.86, 2.8, .3], [-0.12, .58, .51, 1.80, 2.8, .3], [0.16, .56, .52, 1.60, 2.7, .25], [0.61, .50, .55, 1.41, 2.6, .18],
+              [1.22, .40, .59, 1.34, 2.4, .08], [1.68, .33, .62, 1.30, 2.3, 0], [2.75, .20, .69, 1.18, 2.2, 0], [3.51, .11, .76, 1.09, 2.2, 0], [3.99, .04, .90, 1.02, 2, 0]],
+        fw: -2.44, thrustY: 1.34, spinner: [-3.38, -3.80, .17], propZ: -3.69, propR: 1.04,
+        // windshield; door window and the tapered rear side window; the rear ("omni-vision") window over the tail cone, aft of the wing
+        glass: (x, y, z, t) => false && (z > -2.40 && z < -1.77 && y > 1.66) || (Math.abs(x) > .3 && ((z > -1.55 && z < -.76 && y > 1.32 && y < 1.71) || (z > -.68 && z < .08 && y > 1.30 && y < 1.62 - (z + .68) * .26)))
+          || (z > -.06 && z < .55 && t > .5),
+        // v1.05: real glass panes instead of painted squares: outlines traced from the drawing as [z, y] (side windows), and the
+        // windshield and rear window as bands over the top, between z0 and z1 above a lower edge [[z, y], ...]
+        panes: { side: [[[-1.537, 1.685], [-1.52, 1.745], [-1.47, 1.742], [-.83, 1.668], [-.79, 1.64], [-.785, 1.36], [-.82, 1.307], [-1.48, 1.384], [-1.53, 1.40]],
+                         [[-.673, 1.62], [-.64, 1.646], [-.30, 1.608], [-.10, 1.56], [.02, 1.45], [.06, 1.24], [.03, 1.208], [-.64, 1.286], [-.673, 1.31]]],
+                 top: [{ z0: -2.36, z1: -1.775, lo: [[-2.36, 1.654], [-1.775, 1.414]] }, { z0: -.04, z1: .58, lo: [[-.04, 1.72], [.15, 1.60], [.38, 1.47], [.58, 1.43]], wide: .7 }],
+                 lines: [[[-1.55, 1.75], [-.74, 1.66], [-.72, 1.0], [-.76, .655], [-.86, .62], [-1.55, .64]], [[-.15, 1.23], [.30, 1.23], [.33, .68], [.29, .615], [-.11, .61], [-.15, .67]]] },
         stripes: [[-.05, .06, 0], [-.15, -.10, 1]], colors: [0x7a1f2b, 0xc9a24a],
-        wing: { y: 2.36, dih: 1.7, cam: .02, st: [[0, -1.75, -.12, .15], [2.55, -1.75, -.12, .15], [5.40, -1.75, -.63, .12], [5.49, -1.73, -.68, .10]],
+        wing: { y: 1.98, dih: 1.7, cam: .02, st: [[0, -1.75, -.12, .15], [2.55, -1.75, -.12, .15], [5.40, -1.75, -.63, .12], [5.51, -1.73, -.68, .10]],
                 flap: [.62, 2.55, .45], ail: [2.80, 5.00, .30], walk: null },
-        stab: { y: 1.56, piv: 4.05, all: false, st: [[0, 3.45, 4.70, .09], [1.72, 3.78, 4.62, .09]] },
-        fin: [[1.58, 2.55, 4.58], [1.76, 3.35, 4.60], [2.83, 4.15, 4.68]], finBand: [2.55, 2.65], reg: [2.08, 4.12, .72],
-        gear: { main: [1.35, -.25, .28, .86], nose: [-3.25, .24, .96], leg: 'spring' },
-        struts: [[.55, .98, -.95], [2.90, 2.34, -1.10]],
-        cab: { w: .60, floor: .95, sill: 1.60, roof: 2.24, glZ: -2.40, glY: 1.84, glD: .28, wsTop: [-1.74, 2.25], rear: .90, posts: [-.50], winTop: 2.17, eye: [-.28, 2.04, -1.12] },
+        stab: { y: 1.02, piv: 3.47, all: false, st: [[0, 2.72, 4.02, .09], [1.78, 3.05, 3.94, .09]] },
+        fin: [[1.25, 1.60, 4.12], [1.51, 2.75, 4.27], [1.72, 3.20, 4.39], [2.01, 3.51, 4.56], [2.33, 3.82, 4.74], [2.55, 4.15, 4.84]], finBand: [2.05, 2.15], reg: [1.72, 3.90, .55],
+        gear: { main: [1.21, -1.04, .22, .50], nose: [-2.74, .19, .65], leg: 'spring' },
+        struts: [[.50, .62, -1.83], [2.54, 0, -1.52]],
+        cab: { w: .58, floor: .62, sill: 1.32, roof: 1.84, glZ: -2.40, glY: 1.64, glD: .28, wsTop: [-1.77, 1.86], rear: .55, posts: [-.72], winTop: 1.70, eye: [-.28, 1.62, -1.12] },
         flaps: [0, 10, 20, 38] }
     };
     const AF_U = [0, .015, .05, .12, .22, .35, .5, .65, .8, .92, 1];
@@ -615,13 +626,19 @@
       for (const t of FUS_T) R.push([Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), p)), 1 / p) * w * (1 - tum * Math.max(0, t)), mid + t * hh, z]);
       return R.concat(R.slice(1, -1).reverse().map(q => [-q[0], q[1], q[2]])); }
     let glowTex = null;
-    const glow = (color, size) => { if (!glowTex){ const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); glowTex = new THREE.CanvasTexture(cv); }
+    const glow = (color, size) => { if (!glowTex){
+        // v1.05 (Wayne: coloured speckles in the light glows on iPhone): Safari adds random noise to canvas pixels (its anti-fingerprinting
+        // protection), which showed in these smooth gradients; the glow is now computed directly, with no canvas
+        const N = 64, d = new Uint8Array(N * N * 4);
+        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const r = Math.hypot(i + .5 - N / 2, j + .5 - N / 2) / (N / 2), a = r >= 1 ? 0 : r < .25 ? 1 - r / .25 * .4 : .6 * (1 - (r - .25) / .75), k = (j * N + i) * 4;
+          d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = Math.round(255 * a); }
+        glowTex = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); glowTex.magFilter = glowTex.minFilter = THREE.LinearFilter; glowTex.needsUpdate = true; }
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); s.scale.setScalar(size); return s; };
     const rod = (a, b, r, mat, flat = 1) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), L = A.distanceTo(B);
       const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 10), mat); m.position.copy(A).add(B).multiplyScalar(.5);
       m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); if (flat !== 1) m.scale.set(1, 1, flat); m.castShadow = true; return m; };
 
+    window.__ftrAircraft = k => aircraft(k);   // v1.05: lets a developer look at the model on its own (no effect on the app)
     function aircraft(kind){
       const D = AC[kind] || AC.low, g = new THREE.Group(), ext = new THREE.Group(), cock = new THREE.Group(), DS = THREE.DoubleSide;
       const WHITE = 0xf3f3ef, GLASS = 0x223040, col = L_(0xffffff, { vertexColors: true, side: DS, emissive: 0x1c1c1c }), wm = L_(WHITE, { side: DS, emissive: 0x262626 }), dk = L_(0x2c3036, { side: DS }), tire = L_(0x1b1b1b);
@@ -634,6 +651,40 @@
       const zs = []; for (let z = K[0][0]; z < K[K.length - 1][0]; z += .12) zs.push(z); zs.push(K[K.length - 1][0]); K.forEach(k => zs.push(k[0]));
       const zz = [...new Set(zs.map(z => +z.toFixed(3)))].sort((a, b) => a - b);
       g.add(loft(zz.filter(z => z <= D.fw + 1e-6).map(z => fusRing(z, K, TT)), col, paint));
+      // v1.05: glass panes and panel lines, laid on the fuselage surface (the cabin's, so hidden with it in the Pilot view)
+      if (D.panes){ const surfX = (y, z) => { const [, w, bot, top, p, tum] = lerpK(K, z), mid = (top + bot) / 2, hh = (top - bot) / 2, t = Math.max(-1, Math.min(1, (y - mid) / hh));
+          return Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), p)), 1 / p) * w * (1 - tum * Math.max(0, t)); };
+        const glassM = new THREE.MeshPhongMaterial({ color: 0x1f3246, specular: 0x4a5866, shininess: 40, emissive: 0x081018, side: DS });
+        const inside = (P, z, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++){ const [zi, yi] = P[i], [zj, yj] = P[j];
+          if ((yi > y) !== (yj > y) && z < (zj - zi) * (y - yi) / (yj - yi) + zi) c = !c; } return c; };
+        // Sutherland-Hodgman: a polygon clipped to a convex outline
+        const clipCvx = (poly, C) => { let ar = 0; for (let i = 0; i < C.length; i++){ const [a, b] = C[i], [c, d] = C[(i + 1) % C.length]; ar += a * d - c * b; } const sg = Math.sign(ar);
+          let out = poly; for (let i = 0; i < C.length && out.length; i++){ const A = C[i], B = C[(i + 1) % C.length], inp = out; out = [];
+            const side = q => sg * ((B[0] - A[0]) * (q[1] - A[1]) - (B[1] - A[1]) * (q[0] - A[0])) >= 0;
+            const X = (p1, p2) => { const dx = p2[0] - p1[0], dy = p2[1] - p1[1], ex = B[0] - A[0], ey = B[1] - A[1], den = dx * ey - dy * ex; const t = ((A[0] - p1[0]) * ey - (A[1] - p1[1]) * ex) / den; return [p1[0] + t * dx, p1[1] + t * dy]; };
+            for (let k = 0; k < inp.length; k++){ const cur = inp[k], prv = inp[(k + inp.length - 1) % inp.length], ci = side(cur), pi = side(prv);
+              if (ci){ if (!pi) out.push(X(prv, cur)); out.push(cur); } else if (pi) out.push(X(prv, cur)); } }
+          return out; };
+        const mesh = (pos) => { const gm = new THREE.BufferGeometry(); gm.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gm.computeVertexNormals(); return new THREE.Mesh(gm, glassM); };
+        // side windows: a fine grid of the outline's inside, each vertex put on the surface just outside it
+        D.panes.side.forEach(P => { const zs_ = P.map(q => q[0]), ys_ = P.map(q => q[1]), z0 = Math.min(...zs_), z1 = Math.max(...zs_), y0 = Math.min(...ys_), y1 = Math.max(...ys_), h = .015;
+          for (const sx of [-1, 1]){ const pos = [], V = (z, y) => [sx * (surfX(y, z) + .012), y, z];
+            // each grid cell is clipped to the (convex) outline, so the edges are exact, not stepped (Wayne: the pointed tip looked ragged)
+            for (let z = z0; z < z1; z += h) for (let y = y0; y < y1; y += h){ const Q = clipCvx([[z, y], [z + h, y], [z + h, y + h], [z, y + h]], P); if (Q.length < 3) continue;
+              const A = V(...Q[0]); for (let i = 1; i < Q.length - 1; i++) pos.push(...A, ...V(...Q[i]), ...V(...Q[i + 1])); }
+            ext.add(mesh(pos));
+            const fr = new THREE.Line(new THREE.BufferGeometry().setFromPoints(P.concat([P[0]]).map(([z, y]) => new THREE.Vector3(sx * (surfX(y, z) + .016), y, z))), new THREE.LineBasicMaterial({ color: 0x3a3f46 })); ext.add(fr); } });
+        // windshield and rear window: bands over the top from one side's lower edge to the other's
+        D.panes.top.forEach(B => { const pos = [], nz = 14, nt = 24, row = []; const lo = z => lerpK(B.lo.map(q => [q[0], q[1]]), z)[1];
+          for (let i = 0; i <= nz; i++){ const z = B.z0 + (B.z1 - B.z0) * i / nz, [, , bot, top] = lerpK(K, z), r = []; let yb = Math.min(lo(z), top - .01);
+            // v1.05 (Wayne): 'wide' narrows the band side to side: its lower edge moves up until the band is that share of its width
+            if (B.wide){ const want = B.wide * surfX(yb, z); let a = yb, c = top; for (let q = 0; q < 30; q++){ const m = (a + c) / 2; if (surfX(m, z) > want) a = m; else c = m; } yb = a; }
+            for (let k = 0; k <= nt; k++){ const u = k / nt, side = u < .5 ? -1 : 1, f = Math.abs(u - .5) * 2, y = top - (top - yb) * f;   // f: 0 at the crown, 1 at the lower edge
+              r.push([side * (surfX(y, z) + .012), y + .008, z]); } row.push(r); }
+          for (let i = 0; i < nz; i++) for (let k = 0; k < nt; k++){ const a = row[i][k], b = row[i + 1][k], c = row[i + 1][k + 1], d = row[i][k + 1]; pos.push(...a, ...b, ...c, ...a, ...c, ...d); }
+          ext.add(mesh(pos)); });
+        // door and baggage door outlines
+        D.panes.lines.forEach(P => { for (const sx of [-1, 1]) ext.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(P.concat([P[0]]).map(([z, y]) => new THREE.Vector3(sx * (surfX(y, z) + .006), y, z))), new THREE.LineBasicMaterial({ color: 0x9aa0a8 }))); }); }
       ext.add(loft(zz.filter(z => z >= D.fw - 1e-6).map(z => fusRing(z, K, TT)), col, paint));
       // spinner, inlets, prop (blurred disc plus two faint blades)
       const [zb, zt, rs] = D.spinner, sp = new THREE.Mesh(new THREE.ConeGeometry(rs, zb - zt, 16), wm); sp.rotation.x = -Math.PI / 2; sp.position.set(0, D.thrustY, (zb + zt) / 2); g.add(sp);
