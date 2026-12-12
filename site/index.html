@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.11 (12-Dec-2026, Wayne saw "L is not defined"): CDN fallback: if jsDelivr drops the request, Leaflet (script and stylesheet) and three.js load from cdnjs, then unpkg (same versions). -->
 <!-- v1.10 (12-Dec-2026, Wayne): the Auto trims over the takeoff roll and the landing rollout are a cross-dissolve (the last frame before the cut, with the Pilot view's PFD, fades out over the playback after it, about 0.9 s) in place of the dip to black. -->
 <!-- v1.09 (12-Dec-2026, Wayne): Auto playback, takeoff and landing: the takeoff roll and the landing rollout stay at 1× but are trimmed with a quick dip to black (~3.5 s of the roll, then the last ~4 s before liftoff, ~8 s in all; ~2.5 s after touchdown, then the last ~2 s to the stop), engine sound running on through the dips; 1× holds ~3 s after liftoff, then eases to 4× to 400 ft AGL (then Auto as before); on the arrival Auto holds 4× to 0.25 NM final, then eases to 1×. Auto only, during continuous play; the clock shows real flight time; scrubbing shows the trimmed stretches normally. -->
 <!-- v1.08 (12-Dec-2026, Wayne: Pilot view looked wrong on the KOXR takeoff): the aircraft model is hidden in the Pilot view again (the Spotlight marker code switched it back on every frame, so the view was from inside the fuselage); pfd.js v1.2 leaves out the GS box when it would run into the profile strip. -->
@@ -82,8 +83,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <!-- Leaflet 1.9.4 (pinned, jsDelivr) for the 2-D map, App Conventions §7 -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" onerror="this.onerror=function(){this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'};this.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css'">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- CDN fallback (12-Dec-2026): jsDelivr now and then drops a request; then Leaflet comes from cdnjs, then unpkg (same 1.9.4 files) -->
+<script>window.L || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"><\/script>');</script>
+<script>window.L || document.write('<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>');</script>
 <!-- NOAA World Magnetic Model WMM-2025 via geomagnetism 0.2.0 (Apache-2.0), bundled (copied from Mexican Airstrips) -->
 <script src="vendor/wmm.js"></script>
 <script src="route.js"></script>
@@ -667,7 +671,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v1.10</span>
+    <span class="ver mono">v1.11</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>

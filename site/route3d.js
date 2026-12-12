@@ -8,8 +8,9 @@
    Advisory only: a picture for planning, not for navigation. window.Route3D.open(box, D) / close() / flyPanel(). */
 (function(){
   const { NM, FT, KT, G0, rad, deg } = window.RC;
-  const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js';
-  const ORBIT_URL = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js';
+  // CDN fallback (12-Dec-2026, Wayne saw "could not load three.min.js"): jsDelivr now and then drops a request; try cdnjs, then unpkg (same r128 files)
+  const THREE_URLS = ['https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', 'https://unpkg.com/three@0.128.0/build/three.min.js'];
+  const ORBIT_URLS = ['https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js', 'https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js'];
   const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/';
   const FEMA_BLD = 'https://services2.arcgis.com/FiaPA4ga0iQKduv3/ArcGIS/rest/services/USA_Structures_View/FeatureServer/0';   // v0.65: FEMA USA Structures (public domain)
   const fmt = n => Math.round(n).toLocaleString('en-US'), r10 = n => Math.round(n / 10) * 10;
@@ -25,9 +26,10 @@
   const PHONE = (() => { try { return matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 520; } catch (e){ return false; } })();
   const PORTRAIT = () => PHONE && window.innerWidth < 560;
 
-  const loadScript = src => new Promise((ok, bad) => { if ([...document.scripts].some(s => s.src === src)) return ok();
+  const loadScript = src => new Promise((ok, bad) => { const old = [...document.scripts].find(s => s.src === src); if (old) old.remove();   // a failed tag left behind used to make a retry 'succeed' without loading
     const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('could not load ' + src)); document.head.appendChild(s); });
-  async function libs(){ if (!window.THREE) await loadScript(THREE_URL); if (!THREE.OrbitControls) await loadScript(ORBIT_URL); }
+  const loadAny = async urls => { let err; for (const u of urls){ try { await loadScript(u); return; } catch (e){ err = e; } } throw err; };
+  async function libs(){ if (!window.THREE) await loadAny(THREE_URLS); if (!THREE.OrbitControls) await loadAny(ORBIT_URLS); }
 
   // Esri imagery mosaic over a box at zoom z (one canvas, at most 4096 px a side)
   const IT = new Map(), BLDCACHE = new Map();
