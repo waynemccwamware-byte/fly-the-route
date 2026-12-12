@@ -848,7 +848,7 @@
     drop.visible = false; drop.renderOrder = 12; drop.frustumCulled = false; scene.add(drop);
     const pv = new THREE.Vector3();
     function markAc(st){
-      const on = SPOT && F.on; acMark.hidden = !on; drop.visible = on; acSil.visible = on; if (F.model) F.model.visible = !on; if (!on) return;
+      const on = SPOT && F.on; acMark.hidden = !on; drop.visible = on; acSil.visible = on; if (F.model) F.model.visible = !on && F.cam !== 'pilot'; if (!on) return;   /* v1.08: not in the Pilot view (it showed the aircraft from inside) */
       acSil.position.set(st.x, st.y, st.z); acSil.rotation.set(st.pitch, -st.h, -st.bank);
       { const d = camera.position.distanceTo(acSil.position), px = renderer.domElement.clientHeight || 600; acSil.scale.setScalar(2 * d * Math.tan(rad(camera.fov) / 2) * 34 / px / 20); }
       const gy = Y(hAt(st.x, st.z)) + 1, A = dropG.attributes.position.array; A[0] = st.x; A[1] = st.y; A[2] = st.z; A[3] = st.x; A[4] = gy; A[5] = st.z;

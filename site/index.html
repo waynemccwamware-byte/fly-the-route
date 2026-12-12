@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.08 (12-Dec-2026, Wayne: Pilot view looked wrong on the KOXR takeoff): the aircraft model is hidden in the Pilot view again (the Spotlight marker code switched it back on every frame, so the view was from inside the fuselage); pfd.js v1.2 leaves out the GS box when it would run into the profile strip. -->
 <!-- v1.07 (12-Dec-2026, Wayne): Pilot view is a FlySto / G1000-style pseudo-PFD over the 3-D view (shared site/pfd.js v1.1, from Mexican Airstrips v1.46–v1.47) in place of the cockpit and panel: groundspeed tape, MSL tape with cyan target-altitude bug (planned altitude; 50 ft over the threshold on the 3 NM final) and VSI, AGL and G, conformal attitude with flight path marker, HSI on magnetic heading with course and CDI on the active leg, GPS ENR / TERM (within 30 NM of either airport); subdued so the terrain stays the focus; aircraft kept in Chase, Orbit and Spotlight; inset map at the lower left. -->
 <!-- v1.06 (12-Dec-2026, Wayne): the low wing gets the same glass panes as the high wing (windshield over the top, two side windows and the rear quarter window, clipped exactly to their outlines) in place of painted squares. -->
 <!-- v1.05 (12-Dec-2026, Wayne): high-wing aircraft redrawn from the Cessna 182 Owner's Manual Principal Dimensions drawing: fuselage profile, cowl, windshield, door and rear side windows, rear window, wing height, struts, fin and dorsal, stabilizer, gear positions and track; windows are real glass panes traced from the drawing (windshield and rear window wrap over the top), with door and baggage-door outlines. -->
@@ -84,7 +85,7 @@
 <!-- NOAA World Magnetic Model WMM-2025 via geomagnetism 0.2.0 (Apache-2.0), bundled (copied from Mexican Airstrips) -->
 <script src="vendor/wmm.js"></script>
 <script src="route.js"></script>
-<script src="pfd.js?v=1.1"></script>
+<script src="pfd.js?v=1.2"></script>
 <script src="route3d.js"></script>
 <style>
   :root{
@@ -663,7 +664,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v1.07</span>
+    <span class="ver mono">v1.08</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>

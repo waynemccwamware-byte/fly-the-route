@@ -11,6 +11,7 @@
    v1.1 (12-Dec-2026, Wayne: subdue it so the terrain stays the focus): the scales (ladder, roll scale, horizon line, tape
    ticks and numbers, VSI, compass card) drawn at reduced opacity and lighter weight, tapes and boxes more see-through;
    only the live readouts (speed, altitude, heading, target) stay full white. Title line can sit below a banner (s.top).
+   v1.2 (12-Dec-2026): the GS box under the speed tape is left out when it would run into a bar or profile strip (short views).
    Advisory only: a picture for getting to know the route or airstrip, not an instrument.
    API: const pfd = GGP_PFD.make(hostElement); pfd.show(true|false); const layout = pfd.draw(state);
    state = { fovDeg (camera's vertical field of view), pitchDeg, bankDeg (+ right), fpaDeg (flight path angle) | null,
@@ -114,8 +115,8 @@
         x.beginPath(); x.moveTo(xs, cy - bh / 2); x.lineTo(xs + bw, cy - bh / 2); x.lineTo(xs + bw, cy - 6); x.lineTo(xs + bw + 8, cy); x.lineTo(xs + bw, cy + 6);
         x.lineTo(xs + bw, cy + bh / 2); x.lineTo(xs, cy + bh / 2); x.closePath(); x.fill(); x.stroke();
         txt(String(Math.round(v)), xs + bw - 6, cy + 1, 20 * fs, '#fff', 'right');
-        x.fillStyle = C.box2; x.fillRect(xs, gsBoxY, spdW, 22); x.strokeStyle = '#4a5462'; x.strokeRect(xs + .5, gsBoxY + .5, spdW - 1, 21);
-        txt('GS', xs + 5, gsBoxY + 11.5, 10 * fs, C.dim, 'left'); txt(narrow ? String(Math.round(v)) : `${Math.round(v)} KT`, xs + spdW - 5, gsBoxY + 11.5, 12 * fs, '#fff', 'right'); }
+        if (gsBoxY + 22 <= H - bot){ x.fillStyle = C.box2; x.fillRect(xs, gsBoxY, spdW, 22); x.strokeStyle = '#4a5462'; x.strokeRect(xs + .5, gsBoxY + .5, spdW - 1, 21);
+        txt('GS', xs + 5, gsBoxY + 11.5, 10 * fs, C.dim, 'left'); txt(narrow ? String(Math.round(v)) : `${Math.round(v)} KT`, xs + spdW - 5, gsBoxY + 11.5, 12 * fs, '#fff', 'right'); } }
 
       // ---- altitude tape, target bug, VSI ----
       { const ppf = (2 * half) / 600, a = s.altFt, yA = ft => cy - (ft - a) * ppf;
@@ -204,5 +205,5 @@
     }
     return { el: cv, draw, show(on){ cv.hidden = !on; if (!on){ x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cv.width, cv.height); } } };
   }
-  window.GGP_PFD = { make, version: '1.1' };
+  window.GGP_PFD = { make, version: '1.2' };
 })();
