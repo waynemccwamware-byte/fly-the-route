@@ -657,12 +657,21 @@
         const glassM = new THREE.MeshPhongMaterial({ color: 0x1f3246, specular: 0x4a5866, shininess: 40, emissive: 0x081018, side: DS });
         const inside = (P, z, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++){ const [zi, yi] = P[i], [zj, yj] = P[j];
           if ((yi > y) !== (yj > y) && z < (zj - zi) * (y - yi) / (yj - yi) + zi) c = !c; } return c; };
+        // Sutherland-Hodgman: a polygon clipped to a convex outline
+        const clipCvx = (poly, C) => { let ar = 0; for (let i = 0; i < C.length; i++){ const [a, b] = C[i], [c, d] = C[(i + 1) % C.length]; ar += a * d - c * b; } const sg = Math.sign(ar);
+          let out = poly; for (let i = 0; i < C.length && out.length; i++){ const A = C[i], B = C[(i + 1) % C.length], inp = out; out = [];
+            const side = q => sg * ((B[0] - A[0]) * (q[1] - A[1]) - (B[1] - A[1]) * (q[0] - A[0])) >= 0;
+            const X = (p1, p2) => { const dx = p2[0] - p1[0], dy = p2[1] - p1[1], ex = B[0] - A[0], ey = B[1] - A[1], den = dx * ey - dy * ex; const t = ((A[0] - p1[0]) * ey - (A[1] - p1[1]) * ex) / den; return [p1[0] + t * dx, p1[1] + t * dy]; };
+            for (let k = 0; k < inp.length; k++){ const cur = inp[k], prv = inp[(k + inp.length - 1) % inp.length], ci = side(cur), pi = side(prv);
+              if (ci){ if (!pi) out.push(X(prv, cur)); out.push(cur); } else if (pi) out.push(X(prv, cur)); } }
+          return out; };
         const mesh = (pos) => { const gm = new THREE.BufferGeometry(); gm.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gm.computeVertexNormals(); return new THREE.Mesh(gm, glassM); };
         // side windows: a fine grid of the outline's inside, each vertex put on the surface just outside it
         D.panes.side.forEach(P => { const zs_ = P.map(q => q[0]), ys_ = P.map(q => q[1]), z0 = Math.min(...zs_), z1 = Math.max(...zs_), y0 = Math.min(...ys_), y1 = Math.max(...ys_), h = .015;
           for (const sx of [-1, 1]){ const pos = [], V = (z, y) => [sx * (surfX(y, z) + .012), y, z];
-            for (let z = z0; z < z1; z += h) for (let y = y0; y < y1; y += h){ if (!inside(P, z + h / 2, y + h / 2)) continue;
-              const a = V(z, y), b = V(z + h, y), c = V(z + h, y + h), d = V(z, y + h); pos.push(...a, ...b, ...c, ...a, ...c, ...d); }
+            // each grid cell is clipped to the (convex) outline, so the edges are exact, not stepped (Wayne: the pointed tip looked ragged)
+            for (let z = z0; z < z1; z += h) for (let y = y0; y < y1; y += h){ const Q = clipCvx([[z, y], [z + h, y], [z + h, y + h], [z, y + h]], P); if (Q.length < 3) continue;
+              const A = V(...Q[0]); for (let i = 1; i < Q.length - 1; i++) pos.push(...A, ...V(...Q[i]), ...V(...Q[i + 1])); }
             ext.add(mesh(pos));
             const fr = new THREE.Line(new THREE.BufferGeometry().setFromPoints(P.concat([P[0]]).map(([z, y]) => new THREE.Vector3(sx * (surfX(y, z) + .016), y, z))), new THREE.LineBasicMaterial({ color: 0x3a3f46 })); ext.add(fr); } });
         // windshield and rear window: bands over the top from one side's lower edge to the other's
