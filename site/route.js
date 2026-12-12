@@ -577,7 +577,10 @@
     S.forEach(p => { p.legName = legs[p.leg] ? legs[p.leg].to : ''; });
     // s where each leg starts (for the leg colours)
     const legS = legs.map((_, i) => { const q = S.find(p => p.leg === i); return q ? q.s : null; });
-    return { P, S, legs, legS, marks, sThr, sFF, sLO, FF, T: S[S.length - 1].t, len: sEnd, dep, arr };
+    // v1.07 (Wayne): the Pilot view PFD's target altitude (cyan bug): the planned altitude (initial, then each fix's), and on the
+    // 3 NM final the threshold crossing height (50 ft over the threshold)
+    const tgtFt = s => s > sFF ? thrFt : tgtAt(s);
+    return { P, S, legs, legS, marks, sThr, sFF, sLO, FF, T: S[S.length - 1].t, len: sEnd, dep, arr, tgtFt };
   }
 
   // where the flown path is inside each airspace: [{ a, s0, s1, altLo, altHi }] and, along the path, laterally-inside spans for the profile

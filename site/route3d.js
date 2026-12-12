@@ -4,6 +4,7 @@
    in the sectional chart's colours (B blue, C magenta, D blue dashed, P / R blue hatched); the planned path as an amber line
    with a light curtain to the ground. Fly the route: the aircraft, Chase / Orbit / Pilot views, the engine sound and the
    attitude display are taken from Mexican Airstrips' Fly the approach (v1.41). three.js r128 + OrbitControls.
+   v1.07 (12-Dec-2026, Wayne): Pilot view = shared pseudo-PFD (site/pfd.js v1.1) over the 3-D view, as in Mexican Airstrips v1.47.
    Advisory only: a picture for planning, not for navigation. window.Route3D.open(box, D) / close() / flyPanel(). */
 (function(){
   const { NM, FT, KT, G0, rad, deg } = window.RC;
@@ -779,22 +780,26 @@
       g.add(ext, cock); U.ext = ext; U.cock = cock; U.eye = D.cab.eye; U.flapDeg = D.flaps;
       g.userData = U; g.rotation.order = 'YXZ'; return g;
     }
-    // the attitude display: horizon turns with the bank, moves with the pitch; groundspeed and altitude boxes
+    // v1.07 (Wayne, 12-Dec-2026, from Mexican Airstrips v1.47): the Pilot view is a pseudo-PFD over the 3-D view (shared site/pfd.js,
+    // FlySto / G1000 synthetic-vision style) in place of the cockpit and panel: groundspeed tape (no wind or airspeed is modeled),
+    // MSL tape with the target-altitude bug (planned altitude; 50 ft over the threshold on the 3 NM final) and VSI, AGL, conformal
+    // attitude with the flight path marker, HSI on magnetic heading (WMM-2025) with the course and CDI on the active leg (full scale
+    // 1 NM), GPS ENR, or TERM within 30 NM of the departure or arrival airport. Advisory only.
     function drawPfd(U, s){
-      const { ctx: x, tex } = U.pfd, W = 256, H = 192, ppd = 4.2;
-      x.save(); x.beginPath(); x.rect(0, 0, W, H); x.clip(); x.translate(W / 2, H / 2); x.rotate(-s.bank); x.translate(0, deg(s.pitch) * ppd);   // right bank: horizon rises to the right; nose up: horizon moves down
-      x.fillStyle = '#2f73d0'; x.fillRect(-400, -600, 800, 600); x.fillStyle = '#8a5a2b'; x.fillRect(-400, 0, 800, 600);
-      x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.moveTo(-400, 0); x.lineTo(400, 0); x.stroke();
-      x.lineWidth = 1.5; for (let p = -20; p <= 20; p += 5){ if (!p) continue; const w = p % 10 ? 12 : 26; x.beginPath(); x.moveTo(-w, -p * ppd); x.lineTo(w, -p * ppd); x.stroke(); }
-      x.restore();
-      x.fillStyle = '#ffd200'; x.fillRect(W / 2 - 34, H / 2 - 2, 22, 4); x.fillRect(W / 2 + 12, H / 2 - 2, 22, 4); x.fillRect(W / 2 - 3, H / 2 - 3, 6, 6);
-      x.fillStyle = 'rgba(10,14,20,.78)'; x.fillRect(0, H / 2 - 16, 62, 32); x.fillRect(W - 76, H / 2 - 16, 76, 32);
-      x.fillStyle = '#fff'; x.font = 'bold 20px Arial, Helvetica, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center';
-      x.fillText(String(Math.round(s.v / KT)), 31, H / 2 + 1); x.fillText(fmt(r10(s.alt * FT)), W - 38, H / 2 + 1);
-      x.font = '12px Arial, Helvetica, sans-serif'; x.fillText('GS', 31, H / 2 - 26); x.fillText('ALT', W - 38, H / 2 - 26);
-      x.fillText((s.vs > -20 && s.vs < 20 ? 0 : fmt(r10(s.vs))) + ' fpm', W - 38, H / 2 + 28);
-      drawHsi(x, s);
-      tex.needsUpdate = true;
+      if (!F.pfd) return;
+      const mv = D.magVar || 0, mag = t => ((t - mv) % 360 + 360) % 360, leg = path.legs[Math.min(path.legs.length - 1, s.leg)];
+      const LX = leg.B[0] - leg.A[0], LZ = leg.B[1] - leg.A[1], LL = Math.hypot(LX, LZ) || 1;
+      const xt = (s.x - leg.A[0]) * -LZ / LL + (s.z - leg.A[1]) * LX / LL, toGo = Math.max(0, ((leg.B[0] - s.x) * LX + (leg.B[1] - s.z) * LZ) / LL);
+      const A0 = path.legs[0].A, AN = path.legs[path.legs.length - 1].B, term = Math.min(Math.hypot(s.x - A0[0], s.z - A0[1]), Math.hypot(s.x - AN[0], s.z - AN[1])) <= 30 * NM;
+      const agl = (s.alt - (rwPlane(s.x, s.z) ?? s.gnd)) * FT, ground = s.ph === 'takeoff' && agl < 5 || s.ph === 'landing' && agl < 5;
+      const bot = bar.offsetHeight + 14 + (strip.hidden ? 0 : strip.offsetHeight + 8);
+      if (!F.topT || performance.now() - F.topT > 500){ F.topT = performance.now(); const ch = box.querySelector('.as-chips'), cau = box.querySelector('.v3-cau');
+        F.topY = ch && ch.offsetParent ? ch.offsetTop + ch.offsetHeight + 6 : cau && !cau.hidden ? cau.offsetTop + cau.offsetHeight + 6 : 10; }
+      F.pfdL = F.pfd.draw({ fovDeg: camera.fov, pitchDeg: deg(s.pitch), bankDeg: deg(s.bank), fpaDeg: ground ? null : deg(s.gam || 0),
+        gsKt: s.v / KT, altFt: s.altFt, vsFpm: s.vs, tgtAltFt: path.tgtFt && s.ph !== 'landing' ? r10(path.tgtFt(s.s)) : null, aglFt: Math.max(0, agl),
+        hdgMag: mag(deg(s.h)), crsMag: mag(leg.crs), dev: Math.max(-1, Math.min(1, xt / NM)), mode: ['GPS', term ? 'TERM' : 'ENR'],
+        wpt: String(leg.to).slice(0, 12), dist: (toGo / NM).toFixed(1) + ' NM', title: `${leg.from} → ${leg.to} · ${PH[s.ph] || s.ph}`, top: F.topY, bottom: bot, lang: 'en' });
+      fhud.style.bottom = bot + 'px';
     }
 
     // v1.41 (Wayne): a stylized HSI in the lower half of the Pilot view's display: compass card turning with magnetic heading
@@ -1039,7 +1044,8 @@
       if (!F.on || on === SPOT) return; SPOT = on;
       const sb = bar.querySelector('[data-spot]'); if (sb){ sb.classList.toggle('on', on); sb.setAttribute('aria-pressed', String(on)); }
       if (on){
-        F.spotV = F.cam; if (F.cam === 'pilot' && F.model){ const U = F.model.userData; U.ext.visible = true; U.cock.visible = false; U.blades.visible = true; }
+        F.spotV = F.cam; if (F.cam === 'pilot' && F.model){ const U = F.model.userData; F.model.visible = true; U.ext.visible = true; U.cock.visible = false; U.blades.visible = true; }
+        if (F.pfd) F.pfd.show(false); box.classList.remove('pfd'); fhud.style.bottom = '';
         camera.fov = 50; camera.near = 1; camera.updateProjectionMatrix();
         controls.enabled = true; controls.autoRotate = false; controls.enablePan = false; F.cam = 'spot'; spotFrame(false);
         F.spotAuto = !!auto; if (!auto){ F.spotPlay = F.play; F.play = false; }   // v0.54 (Wayne): Spotlight pauses (v0.61: not when it came on by itself)
@@ -1050,7 +1056,10 @@
       if (SPOT && c !== 'spot'){ SPOT = false; F.spotV = null; const sb = bar.querySelector('[data-spot]'); if (sb){ sb.classList.remove('on'); sb.setAttribute('aria-pressed', 'false'); } }
       F.cam = c; const s = state();
       camera.fov = c === 'pilot' ? 62 : 50; camera.near = c === 'pilot' ? .05 : 1; camera.updateProjectionMatrix();
-      if (F.model){ const U = F.model.userData; U.ext.visible = c !== 'pilot'; U.cock.visible = c === 'pilot'; U.blades.visible = c !== 'pilot'; U.disc.material.opacity = c === 'pilot' ? .07 : .16; }
+      if (F.model){ const U = F.model.userData; F.model.visible = c !== 'pilot'; U.ext.visible = true; U.cock.visible = false; U.blades.visible = true; U.disc.material.opacity = .16; }
+      // v1.07: Pilot = the PFD over the 3-D view (no aircraft, no cockpit); the inset map moves to the lower left
+      if (!F.pfd && window.GGP_PFD) F.pfd = window.GGP_PFD.make(box);
+      if (F.pfd) F.pfd.show(c === 'pilot'); box.classList.toggle('pfd', c === 'pilot'); if (c !== 'pilot') fhud.style.bottom = '';
       controls.enabled = c !== 'pilot' && c !== 'dir'; controls.minDistance = 12; controls.enablePan = false; F.dirOff = null;
       controls.autoRotate = c === 'orbit'; controls.autoRotateSpeed = 3;
       F.look = { yaw: 0, pitch: 0 };
@@ -1203,6 +1212,7 @@
     function flyEnd(){
       if (!F.on) return; if (REC.on) recStop(); F.on = false; F.play = false; box.classList.remove('flying'); sndOff();
       if (F.model){ scene.remove(F.model); F.model.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); F.model = null; }
+      if (F.pfd) F.pfd.show(false); box.classList.remove('pfd'); fhud.style.bottom = '';
       bar.hidden = true; fhud.hidden = true; alertEl.hidden = true; strip.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1); SPOT = false; F.spotForce = null; markAc({}); applyAirspace(0, null);
       window.dispatchEvent(new CustomEvent('ftr-fly', { detail: { on: false } }));
       controls.enabled = true; controls.autoRotate = false; controls.enablePan = true; controls.minDistance = 40; camera.fov = 50; camera.near = 5; camera.updateProjectionMatrix(); view('dep');
@@ -1216,36 +1226,6 @@
     }
     const insideAt = s => (D.cross ? D.cross.ins : []).filter(I => !off(I.a) && s >= I.s0 && s <= I.s1);
     const nextIn = s => (D.cross ? D.cross.ins : []).find(I => !off(I.a) && I.s0 > s);
-
-    // Pilot view's HSI: compass card on magnetic heading, course pointer on the current leg's course, deviation from that leg (full scale 1 NM)
-    function drawHsi(x, s){
-      const y0 = 192, cx = 128, cy = 278, R = 60, mv = D.magVar || 0, n360 = a => ((Math.round(a) % 360) + 360) % 360;
-      const leg = path.legs[Math.min(path.legs.length - 1, s.leg)], hdg = deg(s.h) - mv, crs = leg.crs - mv;
-      const LX = leg.B[0] - leg.A[0], LZ = leg.B[1] - leg.A[1], LL = Math.hypot(LX, LZ) || 1, rx = -LZ / LL, rz = LX / LL;
-      const xt = (s.x - leg.A[0]) * rx + (s.z - leg.A[1]) * rz, dev = Math.max(-1, Math.min(1, xt / NM)), toGo = Math.hypot(leg.B[0] - s.x, leg.B[1] - s.z);
-      x.save(); x.fillStyle = '#0d1218'; x.fillRect(0, y0, 256, 160); x.strokeStyle = '#2a3440'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, y0 + 1); x.lineTo(256, y0 + 1); x.stroke();
-      x.translate(cx, cy);
-      x.save(); x.rotate(rad(-hdg));
-      x.strokeStyle = '#fff'; x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      for (let a = 0; a < 360; a += 5){ x.save(); x.rotate(rad(a)); x.lineWidth = a % 10 ? 1 : 1.6; x.beginPath(); x.moveTo(0, -R); x.lineTo(0, -R + (a % 10 ? 5 : 9)); x.stroke();
-        if (a % 30 === 0){ x.font = `bold ${a % 90 ? 11 : 13}px Arial, Helvetica, sans-serif`; x.fillText(a % 90 ? String(a / 10) : 'NESW'[a / 90], 0, -R + 19); } x.restore(); }
-      x.restore();
-      x.save(); x.rotate(rad(crs - hdg));
-      x.fillStyle = '#fff'; [-2, -1, 1, 2].forEach(i => { x.beginPath(); x.arc(i * R * .22, 0, 2.6, 0, 2 * Math.PI); x.fill(); });
-      x.strokeStyle = '#d14fd1'; x.fillStyle = '#d14fd1'; x.lineWidth = 4; x.lineCap = 'butt';
-      x.beginPath(); x.moveTo(0, -R + 12); x.lineTo(0, -R * .45); x.moveTo(0, R * .45); x.lineTo(0, R - 6); x.stroke();
-      x.beginPath(); x.moveTo(0, -R + 4); x.lineTo(-7, -R + 15); x.lineTo(7, -R + 15); x.closePath(); x.fill();
-      x.beginPath(); x.moveTo(-dev * R * .44, -R * .42); x.lineTo(-dev * R * .44, R * .42); x.stroke();
-      x.restore();
-      x.fillStyle = '#ffd200'; x.beginPath(); x.moveTo(0, -9); x.lineTo(2, -2); x.lineTo(9, 1); x.lineTo(9, 3); x.lineTo(2, 2); x.lineTo(1.5, 6); x.lineTo(4, 8); x.lineTo(-4, 8); x.lineTo(-1.5, 6); x.lineTo(-2, 2); x.lineTo(-9, 3); x.lineTo(-9, 1); x.lineTo(-2, -2); x.closePath(); x.fill();
-      x.restore();
-      x.fillStyle = '#fff'; x.beginPath(); x.moveTo(cx, cy - R + 2); x.lineTo(cx - 5, cy - R - 6); x.lineTo(cx + 5, cy - R - 6); x.closePath(); x.fill();
-      x.fillStyle = 'rgba(10,14,20,.9)'; x.fillRect(cx - 24, y0 + 3, 48, 18); x.strokeStyle = '#fff'; x.lineWidth = 1; x.strokeRect(cx - 24, y0 + 3, 48, 18);
-      x.fillStyle = '#fff'; x.font = 'bold 14px Arial, Helvetica, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(n360(hdg) || 360).padStart(3, '0') + '°', cx, y0 + 12.5);
-      x.font = '11px Arial, Helvetica, sans-serif'; x.textAlign = 'left'; x.fillStyle = '#9fb0c2'; x.fillText('CRS', 6, y0 + 12); x.fillStyle = '#d14fd1'; x.font = 'bold 13px Arial, Helvetica, sans-serif'; x.fillText(String(n360(crs) || 360).padStart(3, '0') + '°', 6, y0 + 27);
-      x.textAlign = 'right'; x.font = '11px Arial, Helvetica, sans-serif'; x.fillStyle = '#9fb0c2'; x.fillText(String(leg.to).slice(0, 10), 250, y0 + 12); x.fillStyle = '#fff'; x.font = 'bold 13px Arial, Helvetica, sans-serif';
-      x.fillText((toGo / NM).toFixed(1) + ' NM', 250, y0 + 27);
-    }
 
     const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(0, 0, 0, 'YXZ'), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
     function flyStep(now){
@@ -1293,7 +1273,7 @@
         m.scale.setScalar(Math.max(1, Math.min(60, camera.position.distanceTo(p) / 220)));
       } else {
         m.scale.setScalar(1); const eye = V3(...m.userData.eye).applyQuaternion(tmpQ); camera.position.set(s.x + eye.x, s.y + eye.y, s.z + eye.z);
-        tmpE.set(s.pitch - rad(8) + F.look.pitch, -s.h + F.look.yaw, -s.bank, 'YXZ'); camera.quaternion.setFromEuler(tmpE);
+        tmpE.set(s.pitch, -s.h, -s.bank, 'YXZ'); camera.quaternion.setFromEuler(tmpE);   // v1.07: on the aircraft's own axes, so the PFD's horizon and ladder sit on the 3-D horizon
         F.snap = false;
       }
       // readout: leg, phase, speeds, altitude, and the airspace you're in or next
@@ -1344,10 +1324,13 @@
     // north-up inset map, 10 NM around the aircraft: airspace in chart colours, the route dashed, the track flown solid
     function drawMini(s){   // (v0.64: hidden on a tap of the readout)
       if (mini.hidden) return;
+      const pfdOn = box.classList.contains('pfd'), L = F.pfdL;
+      if (pfdOn && (!L || L.miniRoom < 64 || L.miniMaxW < 80)){ mini.style.visibility = 'hidden'; return; }   // v1.07: no room beside the PFD (short screens)
+      mini.style.visibility = '';
       const dpr = Math.min(2, window.devicePixelRatio || 1), port = PORTRAIT();
-      const w = port ? Math.round(Math.min(130, box.clientWidth * .3)) : PHONE ? Math.max(100, fhudT.offsetWidth) : Math.max(150, fhudT.offsetWidth);
-      const h = port ? w : Math.round(Math.min(w, box.clientHeight * (PHONE ? .21 : .32)));   // v0.64: a third smaller on phones
-      if (mini.width !== w * dpr || mini.height !== h * dpr){ mini.width = w * dpr; mini.height = h * dpr; mini.style.height = h + 'px'; mini.style.width = port ? w + 'px' : ''; }
+      const w = pfdOn ? Math.round(Math.min(150, L.miniMaxW, L.miniRoom * 1.1)) : port ? Math.round(Math.min(130, box.clientWidth * .3)) : PHONE ? Math.max(100, fhudT.offsetWidth) : Math.max(150, fhudT.offsetWidth);
+      const h = pfdOn ? Math.round(Math.min(w, L.miniRoom)) : port ? w : Math.round(Math.min(w, box.clientHeight * (PHONE ? .21 : .32)));   // v0.64: a third smaller on phones
+      if (mini.width !== w * dpr || mini.height !== h * dpr){ mini.width = w * dpr; mini.height = h * dpr; mini.style.height = h + 'px'; mini.style.width = port || pfdOn ? w + 'px' : ''; }
       const c = mini.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
       const half = 10 * NM, k = Math.min(w, h) / 2 / half, X = x => w / 2 + (x - s.x) * k, Z = z => h / 2 + (z - s.z) * k;
       // v0.68 (Wayne): auto-highlight, as ForeFlight does: airspace whose floor is more than 500 ft above you or whose ceiling is more
@@ -1377,7 +1360,7 @@
     }
 
     { let drag = null; const el = renderer.domElement;
-      el.addEventListener('pointerdown', e => { if (F.on && F.cam === 'pilot'){ drag = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); } });
+      el.addEventListener('pointerdown', e => { if (F.on && F.cam === 'pilot' && !F.pfd){ drag = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); } });
       el.addEventListener('pointermove', e => { if (!drag) return; const k = rad(camera.fov) / el.clientHeight;
         F.look.yaw = Math.max(-Math.PI, Math.min(Math.PI, F.look.yaw + (e.clientX - drag.x) * k)); F.look.pitch = Math.max(rad(-60), Math.min(rad(45), F.look.pitch + (e.clientY - drag.y) * k));
         drag = { x: e.clientX, y: e.clientY }; });
