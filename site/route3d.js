@@ -581,8 +581,8 @@
         // v1.05: real glass panes instead of painted squares: outlines traced from the drawing as [z, y] (side windows), and the
         // windshield and rear window as bands over the top, between z0 and z1 above a lower edge [[z, y], ...]
         panes: { side: [[[-1.537, 1.685], [-1.52, 1.745], [-1.47, 1.742], [-.83, 1.668], [-.79, 1.64], [-.785, 1.36], [-.82, 1.307], [-1.48, 1.384], [-1.53, 1.40]],
-                         [[-.673, 1.55], [-.64, 1.585], [-.30, 1.56], [-.08, 1.47], [.04, 1.39], [.055, 1.355], [.02, 1.30], [-.64, 1.281], [-.673, 1.30]]],
-                 top: [{ z0: -2.36, z1: -1.775, lo: [[-2.36, 1.654], [-1.775, 1.414]] }, { z0: -.04, z1: .58, lo: [[-.04, 1.72], [.15, 1.60], [.38, 1.47], [.58, 1.43]] }],
+                         [[-.673, 1.62], [-.64, 1.646], [-.30, 1.608], [-.10, 1.56], [.02, 1.45], [.06, 1.24], [.03, 1.208], [-.64, 1.286], [-.673, 1.31]]],
+                 top: [{ z0: -2.36, z1: -1.775, lo: [[-2.36, 1.654], [-1.775, 1.414]] }, { z0: -.04, z1: .58, lo: [[-.04, 1.72], [.15, 1.60], [.38, 1.47], [.58, 1.43]], wide: .7 }],
                  lines: [[[-1.55, 1.75], [-.74, 1.66], [-.72, 1.0], [-.76, .655], [-.86, .62], [-1.55, .64]], [[-.15, 1.23], [.30, 1.23], [.33, .68], [.29, .615], [-.11, .61], [-.15, .67]]] },
         stripes: [[-.05, .06, 0], [-.15, -.10, 1]], colors: [0x7a1f2b, 0xc9a24a],
         wing: { y: 1.98, dih: 1.7, cam: .02, st: [[0, -1.75, -.12, .15], [2.55, -1.75, -.12, .15], [5.40, -1.75, -.63, .12], [5.51, -1.73, -.68, .10]],
@@ -676,7 +676,9 @@
             const fr = new THREE.Line(new THREE.BufferGeometry().setFromPoints(P.concat([P[0]]).map(([z, y]) => new THREE.Vector3(sx * (surfX(y, z) + .016), y, z))), new THREE.LineBasicMaterial({ color: 0x3a3f46 })); ext.add(fr); } });
         // windshield and rear window: bands over the top from one side's lower edge to the other's
         D.panes.top.forEach(B => { const pos = [], nz = 14, nt = 24, row = []; const lo = z => lerpK(B.lo.map(q => [q[0], q[1]]), z)[1];
-          for (let i = 0; i <= nz; i++){ const z = B.z0 + (B.z1 - B.z0) * i / nz, [, , bot, top] = lerpK(K, z), yb = Math.min(lo(z), top - .01), r = [];
+          for (let i = 0; i <= nz; i++){ const z = B.z0 + (B.z1 - B.z0) * i / nz, [, , bot, top] = lerpK(K, z), r = []; let yb = Math.min(lo(z), top - .01);
+            // v1.05 (Wayne): 'wide' narrows the band side to side: its lower edge moves up until the band is that share of its width
+            if (B.wide){ const want = B.wide * surfX(yb, z); let a = yb, c = top; for (let q = 0; q < 30; q++){ const m = (a + c) / 2; if (surfX(m, z) > want) a = m; else c = m; } yb = a; }
             for (let k = 0; k <= nt; k++){ const u = k / nt, side = u < .5 ? -1 : 1, f = Math.abs(u - .5) * 2, y = top - (top - yb) * f;   // f: 0 at the crown, 1 at the lower edge
               r.push([side * (surfX(y, z) + .012), y + .008, z]); } row.push(r); }
           for (let i = 0; i < nz; i++) for (let k = 0; k < nt; k++){ const a = row[i][k], b = row[i + 1][k], c = row[i + 1][k + 1], d = row[i][k + 1]; pos.push(...a, ...b, ...c, ...a, ...c, ...d); }
