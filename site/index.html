@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.09 (12-Dec-2026, Wayne): Auto playback, takeoff and landing: the takeoff roll and the landing rollout stay at 1× but are trimmed with a quick dip to black (~3.5 s of the roll, then the last ~4 s before liftoff, ~8 s in all; ~2.5 s after touchdown, then the last ~2 s to the stop), engine sound dipping with it; 1× holds ~3 s after liftoff, then eases to 4× to 400 ft AGL (then Auto as before); on the arrival Auto eases from 4× to 1× from 1 NM final. Auto only, during continuous play; the clock shows real flight time; scrubbing shows the trimmed stretches normally. -->
 <!-- v1.08 (12-Dec-2026, Wayne: Pilot view looked wrong on the KOXR takeoff): the aircraft model is hidden in the Pilot view again (the Spotlight marker code switched it back on every frame, so the view was from inside the fuselage); pfd.js v1.2 leaves out the GS box when it would run into the profile strip. -->
 <!-- v1.07 (12-Dec-2026, Wayne): Pilot view is a FlySto / G1000-style pseudo-PFD over the 3-D view (shared site/pfd.js v1.1, from Mexican Airstrips v1.46–v1.47) in place of the cockpit and panel: groundspeed tape, MSL tape with cyan target-altitude bug (planned altitude; 50 ft over the threshold on the 3 NM final) and VSI, AGL and G, conformal attitude with flight path marker, HSI on magnetic heading with course and CDI on the active leg, GPS ENR / TERM (within 30 NM of either airport); subdued so the terrain stays the focus; aircraft kept in Chase, Orbit and Spotlight; inset map at the lower left. -->
 <!-- v1.06 (12-Dec-2026, Wayne): the low wing gets the same glass panes as the high wing (windshield over the top, two side windows and the rear quarter window, clipped exactly to their outlines) in place of painted squares. -->
@@ -287,6 +288,7 @@
   /* v0.61: video recording message */
   .v3-recmsg{ position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:6; padding:14px 16px; border-radius:10px; background:rgba(22,28,36,.97); border:1px solid var(--bezel-hi); color:#fff; font:500 14px/1.5 'IBM Plex Sans', sans-serif; display:flex; gap:10px; align-items:center; flex-wrap:wrap; max-width:calc(100% - 40px); }
   .v3-recmsg[hidden]{ display:none; }
+  .v3-dip{ position:absolute; inset:0; z-index:3; background:#000; opacity:0; pointer-events:none; }   /* v1.09: Auto's dip to black over the ground rolls; under the readouts and the bar (later in the page, same z-index) */
   .v3-recmsg a.go, .v3-recmsg button{ min-height:36px; padding:0 12px; border-radius:8px; border:1px solid #d4a017; background:#ffb000; color:#1a1200; font:600 13px 'IBM Plex Sans', sans-serif; display:inline-flex; align-items:center; text-decoration:none; cursor:pointer; }
   .v3-recmsg button{ background:rgba(16,20,26,.85); color:#33d1ff; border-color:#3a4454; }
   /* v0.55: the aircraft flagged while Spotlight is zoomed out */
@@ -664,7 +666,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v1.08</span>
+    <span class="ver mono">v1.09</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>

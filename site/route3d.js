@@ -100,6 +100,7 @@
     const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     box.prepend(renderer.domElement);
+    const dipEl = document.createElement('div'); dipEl.className = 'v3-dip'; renderer.domElement.after(dipEl);   // v1.09: Auto's dip to black
     const scene = new THREE.Scene(); scene.background = new THREE.Color(0x7da3c9); scene.fog = new THREE.Fog(0x9db8d4, 160000, 520000);
     const camera = new THREE.PerspectiveCamera(50, 1, 5, 900000);
     const controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -901,8 +902,18 @@
       SKIMS.forEach(k => { if (off(k.a)) return; if (sv >= k.s0 - NM && sv <= k.s1 + .3 * NM){ spot.add(k.a); if (!band.has(k.a)) band.set(k.a, k.a.band + (k.kind === 'below' ? ', you pass under it' : k.kind === 'above' ? ', you pass over it' : ', you pass beside it')); if (!pulse.has(k.a) && !isHome(k.a, sv)) pulse.set(k.a, 'skim'); } });
       return { spot, pulse, band };
     }
+    const tAtS = sv => { let lo = 0, hi = Sm.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].s <= sv) lo = m; else hi = m; } return Sm[lo].t; };
+    // v1.09 (Wayne, 12-Dec-2026): Auto takeoff and landing. The takeoff roll and the landing rollout play at 1× but are trimmed with a
+    // quick dip to black (about 3.5 s of the roll, dip, the last ~4 s before liftoff, ~8 s in all; ~2.5 s after touchdown, dip, the last ~2 s to the
+    // stop). 1× holds ~3 s past liftoff, then eases to 4× up to 400 ft AGL; on the arrival it eases from 4× to 1× from 1 NM final.
+    // The dips are Auto only, during continuous play: the clock shows the jump, and scrubbing into a trimmed stretch shows it normally.
+    const sAtT = tv => { let lo = 0, hi = Sm.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].t <= tv) lo = m; else hi = m; } return Sm[lo].s; };
+    const tLO = tAtS(path.sLO), tTD = tAtS(path.sThr + 300), sLift3 = sAtT(tLO + 3), s1NM = path.sThr - NM;
+    const DIPS = [[3.5, tLO - 4], [tTD + 2.5, path.T - 2]].filter(d => d[1] - d[0] > 2).map(d => ({ t0: d[0], t1: d[1] }));
+    const DIP_MS = 220;   // each half of the dip (out, then in): about 0.45 s in all
     function autoRate(sv){
-      if (sv < s400 || sv >= sLast400) return 1;
+      if (sv < sLift3 || sv >= s1NM) return 1;
+      if (sv < s400) return 4;
       if (sv >= path.sFF - 5 * NM) return 4;
       if (ENTRIES.some(e => sv >= e.s0 - 2 * NM && sv <= e.s0 + NM && e.s0 > s400 && !isHome(e.a, e.s0))) return 4;
       if (CLOSE.some(o => sv >= o.s - NM && sv <= o.s + .3 * NM)) return 4;
@@ -910,7 +921,7 @@
       return 16;
     }
     // play time at Auto, for the panel's note
-    const autoT = (() => { let T = 0; for (let i = 1; i < Sm.length; i++) T += (Sm[i].t - Sm[i-1].t) / autoRate(Sm[i].s); return T; })();
+    const autoT = (() => { let T = 0; for (let i = 1; i < Sm.length; i++){ const tm = Sm[i].t; if (DIPS.some(d => tm > d.t0 && tm <= d.t1)) continue; T += (tm - Sm[i-1].t) / autoRate(Sm[i].s); } return T + DIPS.length * 2 * DIP_MS / 1000; })();
     // v0.61 (Wayne): video. Highlights: 2× for the takeoff and the last 400 ft, 8× nearing airspace / close calls, 16× inside, 6× on the final, else 64×
     function hlRate(sv){
       if (sv < s400 || sv >= sLast400) return 2;
@@ -920,7 +931,6 @@
       if (near) return 8;
       return (D.cross ? D.cross.ins : []).some(I => !isHome(I.a) && sv >= I.s0 && sv <= I.s1) ? 16 : 64;   // inside: 16× (Wayne: the emphasis is nearing / inside)
     }
-    const tAtS = sv => { let lo = 0, hi = Sm.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].s <= sv) lo = m; else hi = m; } return Sm[lo].t; };
     // v0.62 (Wayne): trims. The video starts late in the takeoff roll (~50 kt) and ends early in the rollout (below ~35 kt); the takeoff
     // is cut at ~100 ft AGL and the landing shows the last 0.3 NM. Highlights also cuts every stretch with nothing near or inside
     // airspace (fade out, jump, fade in); Full flight keeps the en route stretches.
@@ -959,7 +969,7 @@
       return `<div class="v3-fp-box"><h3>Fly the route</h3>
         <div class="v3-fp-row"><span>Aircraft</span>${b('ac', 'low', 'Low wing')}${b('ac', 'high', 'High wing')}</div>
         <div class="v3-fp-row"><span>Playback</span>${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
-        <p class="v3-fp-note">${fmt(path.len / NM)} NM at ${D.gs} kt groundspeed (calm wind): about ${fmtT(path.T)} of flying; ${FP.rate ? `at ${FP.rate}× it plays in ${fmtT(path.T / FP.rate)}` : `on Auto it plays in about ${fmtT(autoT)} (1× for takeoff and the last 400 ft, 4× near airspace and the final, 16× en route)`}. Standard-rate turns at each fix; climbs and descents at the profile's rates.</p>
+        <p class="v3-fp-note">${fmt(path.len / NM)} NM at ${D.gs} kt groundspeed (calm wind): about ${fmtT(path.T)} of flying; ${FP.rate ? `at ${FP.rate}× it plays in ${fmtT(path.T / FP.rate)}` : `on Auto it plays in about ${fmtT(autoT)} (1× for the takeoff and landing, with the ground rolls trimmed; 4× for the initial climb, near airspace and the final; 16× en route)`}. Standard-rate turns at each fix; climbs and descents at the profile's rates.</p>
         <div class="v3-fp-row"><span>Video</span>${b('rec', 'off', 'No video')}${b('rec', 'on', 'Record a video')}</div>
         ${FP.rec === 'on' ? `<div class="v3-fp-row"><span>Length</span>${b('vLen', 'hl', 'Highlights')}${b('vLen', 'full', 'Full flight')}</div>
         <div class="v3-fp-row"><span>Shape</span>${b('vShape', 'wide', '16:9 YouTube')}${b('vShape', 'tall', '9:16 Shorts')}</div>
@@ -1113,7 +1123,7 @@
       const p = Math.max(0, Math.min(1, (SND.rpm - 800) / 1500)), f = SND.rpm / 60 * 2 * (1 + (Math.random() - .5) * .004);
       const tgt = playing ? .073 * (.4 + .6 * p) : 0;
       SND.g += (tgt - SND.g) * (1 - Math.exp(-dt / (tgt > SND.g ? .8 : .15)));
-      SND.master.gain.setTargetAtTime(SND.g, ct, .03);
+      SND.master.gain.setTargetAtTime(SND.g * (1 - (F.dip || 0)), ct, .03);   // v1.09: the engine dips with the picture
       SND.o1.frequency.setTargetAtTime(f, ct, .05); SND.o2.frequency.setTargetAtTime(f / 2, ct, .05); SND.lfo.frequency.setTargetAtTime(f / 4, ct, .05);
       SND.lp.frequency.setTargetAtTime(380 + 900 * p, ct, .1);
       SND.ng.gain.setTargetAtTime(fin(.35 * Math.min(1, (s.v / 64) ** 2), 0), ct, .2);
@@ -1200,7 +1210,7 @@
     }
 
     function flyStart(){
-      F.t = 0; F.play = true; F.on = true; F.rate = 0; FP.rate = 0; SND.g = 0; sndInit(); SPOT = false; F.spotV = null; F.spotForce = null;
+      F.t = 0; F.play = true; F.on = true; F.rate = 0; FP.rate = 0; F.dip = 0; F.dipF = null; SND.g = 0; sndInit(); SPOT = false; F.spotV = null; F.spotForce = null;
       if (F.model){ scene.remove(F.model); }
       F.model = aircraft(FP.ac); scene.add(F.model);
       ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml(); paintSlider();
@@ -1210,7 +1220,7 @@
       if (FP.rec === 'on') recStart();
     }
     function flyEnd(){
-      if (!F.on) return; if (REC.on) recStop(); F.on = false; F.play = false; box.classList.remove('flying'); sndOff();
+      if (!F.on) return; if (REC.on) recStop(); F.on = false; F.play = false; F.dip = 0; F.dipF = null; if (dipEl) dipEl.style.opacity = ''; box.classList.remove('flying'); sndOff();
       if (F.model){ scene.remove(F.model); F.model.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); F.model = null; }
       if (F.pfd) F.pfd.show(false); box.classList.remove('pfd'); fhud.style.bottom = '';
       bar.hidden = true; fhud.hidden = true; alertEl.hidden = true; strip.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1); SPOT = false; F.spotForce = null; markAc({}); applyAirspace(0, null);
@@ -1235,7 +1245,15 @@
       if (!isFinite(dt) || dt < 0) dt = 0; if (!isFinite(F.t)) F.t = 0; if (!isFinite(F.rate)) F.rate = 0;
       { const sv = state().s, tgt = FP.rate || (REC.on ? vidRate(sv, FP.vLen) : autoRate(sv)); if (F.snap || !F.rate) F.rate = tgt; else F.rate += (tgt - F.rate) * (1 - Math.exp(-dt / .45)); }
       if (F.play && F.spotForce){ F.spotForce = null; F.spotT = 0; }
-      if (F.play && !F.drag){ F.t += dt * F.rate; if (F.t >= path.T){ F.t = path.T; F.play = false; } }
+      if (F.dipF && F.drag){ F.dipF = null; F.dip = 0; }   // a scrub cancels the dip
+      if (F.dipF){ const f = Math.min(1, (now - F.dipF.t0) / DIP_MS);   // v1.09: Auto dip to black over the ground rolls
+        if (F.dipF.dir === 'out'){ F.dip = f; if (f >= 1){ F.t = F.dipF.t1; F.snap = true; F.dipF = { dir: 'in', t0: now }; } }
+        else { F.dip = 1 - f; if (f >= 1){ F.dip = 0; F.dipF = null; } } }
+      else if (F.play && !F.drag){ const t0 = F.t; F.t += dt * F.rate;
+        const d = !FP.rate && !REC.on ? DIPS.find(q => t0 < q.t0 && F.t >= q.t0) : null;
+        if (d){ F.t = d.t0; F.dipF = { dir: 'out', t0: now, t1: d.t1 }; }
+        if (F.t >= path.T){ F.t = path.T; F.play = false; } }
+      if (dipEl){ const o = F.dip || 0, v = o ? o.toFixed(3) : ''; if (dipEl.style.opacity !== v) dipEl.style.opacity = v; }
       const s = state(), m = F.model; colorRoute(s.leg);
       m.position.set(s.x, s.y, s.z); m.rotation.set(s.pitch, -s.h, -s.bank);
       { const U = m.userData, fd = U.flapDeg, agl = (s.alt - s.gnd) * FT;
