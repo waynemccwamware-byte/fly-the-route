@@ -905,14 +905,14 @@
     const tAtS = sv => { let lo = 0, hi = Sm.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].s <= sv) lo = m; else hi = m; } return Sm[lo].t; };
     // v1.09 (Wayne, 12-Dec-2026): Auto takeoff and landing. The takeoff roll and the landing rollout play at 1× but are trimmed with a
     // quick dip to black (about 3.5 s of the roll, dip, the last ~4 s before liftoff, ~8 s in all; ~2.5 s after touchdown, dip, the last ~2 s to the
-    // stop). 1× holds ~3 s past liftoff, then eases to 4× up to 400 ft AGL; on the arrival it eases from 4× to 1× from 1 NM final.
+    // stop). 1× holds ~3 s past liftoff, then eases to 4× up to 400 ft AGL; on the arrival 4× holds to 0.25 NM final, then eases to 1×. The engine sound keeps running through the dips.
     // The dips are Auto only, during continuous play: the clock shows the jump, and scrubbing into a trimmed stretch shows it normally.
     const sAtT = tv => { let lo = 0, hi = Sm.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].t <= tv) lo = m; else hi = m; } return Sm[lo].s; };
-    const tLO = tAtS(path.sLO), tTD = tAtS(path.sThr + 300), sLift3 = sAtT(tLO + 3), s1NM = path.sThr - NM;
+    const tLO = tAtS(path.sLO), tTD = tAtS(path.sThr + 300), sLift3 = sAtT(tLO + 3), s1x = path.sThr - .25 * NM;
     const DIPS = [[3.5, tLO - 4], [tTD + 2.5, path.T - 2]].filter(d => d[1] - d[0] > 2).map(d => ({ t0: d[0], t1: d[1] }));
     const DIP_MS = 220;   // each half of the dip (out, then in): about 0.45 s in all
     function autoRate(sv){
-      if (sv < sLift3 || sv >= s1NM) return 1;
+      if (sv < sLift3 || sv >= s1x) return 1;
       if (sv < s400) return 4;
       if (sv >= path.sFF - 5 * NM) return 4;
       if (ENTRIES.some(e => sv >= e.s0 - 2 * NM && sv <= e.s0 + NM && e.s0 > s400 && !isHome(e.a, e.s0))) return 4;
@@ -1123,7 +1123,7 @@
       const p = Math.max(0, Math.min(1, (SND.rpm - 800) / 1500)), f = SND.rpm / 60 * 2 * (1 + (Math.random() - .5) * .004);
       const tgt = playing ? .073 * (.4 + .6 * p) : 0;
       SND.g += (tgt - SND.g) * (1 - Math.exp(-dt / (tgt > SND.g ? .8 : .15)));
-      SND.master.gain.setTargetAtTime(SND.g * (1 - (F.dip || 0)), ct, .03);   // v1.09: the engine dips with the picture
+      SND.master.gain.setTargetAtTime(SND.g, ct, .03);   // v1.09 (Wayne): the engine keeps running through the dips
       SND.o1.frequency.setTargetAtTime(f, ct, .05); SND.o2.frequency.setTargetAtTime(f / 2, ct, .05); SND.lfo.frequency.setTargetAtTime(f / 4, ct, .05);
       SND.lp.frequency.setTargetAtTime(380 + 900 * p, ct, .1);
       SND.ng.gain.setTargetAtTime(fin(.35 * Math.min(1, (s.v / 64) ** 2), 0), ct, .2);
