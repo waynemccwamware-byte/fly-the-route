@@ -626,13 +626,19 @@
       for (const t of FUS_T) R.push([Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), p)), 1 / p) * w * (1 - tum * Math.max(0, t)), mid + t * hh, z]);
       return R.concat(R.slice(1, -1).reverse().map(q => [-q[0], q[1], q[2]])); }
     let glowTex = null;
-    const glow = (color, size) => { if (!glowTex){ const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); glowTex = new THREE.CanvasTexture(cv); }
+    const glow = (color, size) => { if (!glowTex){
+        // v1.05 (Wayne: coloured speckles in the light glows on iPhone): Safari adds random noise to canvas pixels (its anti-fingerprinting
+        // protection), which showed in these smooth gradients; the glow is now computed directly, with no canvas
+        const N = 64, d = new Uint8Array(N * N * 4);
+        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const r = Math.hypot(i + .5 - N / 2, j + .5 - N / 2) / (N / 2), a = r >= 1 ? 0 : r < .25 ? 1 - r / .25 * .4 : .6 * (1 - (r - .25) / .75), k = (j * N + i) * 4;
+          d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = Math.round(255 * a); }
+        glowTex = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); glowTex.magFilter = glowTex.minFilter = THREE.LinearFilter; glowTex.needsUpdate = true; }
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); s.scale.setScalar(size); return s; };
     const rod = (a, b, r, mat, flat = 1) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), L = A.distanceTo(B);
       const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 10), mat); m.position.copy(A).add(B).multiplyScalar(.5);
       m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); if (flat !== 1) m.scale.set(1, 1, flat); m.castShadow = true; return m; };
 
+    window.__ftrAircraft = k => aircraft(k);   // v1.05: lets a developer look at the model on its own (no effect on the app)
     function aircraft(kind){
       const D = AC[kind] || AC.low, g = new THREE.Group(), ext = new THREE.Group(), cock = new THREE.Group(), DS = THREE.DoubleSide;
       const WHITE = 0xf3f3ef, GLASS = 0x223040, col = L_(0xffffff, { vertexColors: true, side: DS, emissive: 0x1c1c1c }), wm = L_(WHITE, { side: DS, emissive: 0x262626 }), dk = L_(0x2c3036, { side: DS }), tire = L_(0x1b1b1b);
