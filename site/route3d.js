@@ -581,8 +581,8 @@
         // v1.05: real glass panes instead of painted squares: outlines traced from the drawing as [z, y] (side windows), and the
         // windshield and rear window as bands over the top, between z0 and z1 above a lower edge [[z, y], ...]
         panes: { side: [[[-1.537, 1.685], [-1.52, 1.745], [-1.47, 1.742], [-.83, 1.668], [-.79, 1.64], [-.785, 1.36], [-.82, 1.307], [-1.48, 1.384], [-1.53, 1.40]],
-                         [[-.673, 1.57], [-.64, 1.606], [-.30, 1.585], [-.05, 1.478], [.105, 1.387], [.12, 1.355], [.07, 1.302], [-.64, 1.281], [-.673, 1.30]]],
-                 top: [{ z0: -2.36, z1: -1.775, lo: [[-2.36, 1.654], [-1.775, 1.414]] }, { z0: -.08, z1: .58, lo: [[-.08, 1.665], [.10, 1.53], [.36, 1.40], [.58, 1.405]] }],
+                         [[-.673, 1.55], [-.64, 1.585], [-.30, 1.56], [-.08, 1.47], [.04, 1.39], [.055, 1.355], [.02, 1.30], [-.64, 1.281], [-.673, 1.30]]],
+                 top: [{ z0: -2.36, z1: -1.775, lo: [[-2.36, 1.654], [-1.775, 1.414]] }, { z0: -.04, z1: .58, lo: [[-.04, 1.72], [.15, 1.60], [.38, 1.47], [.58, 1.43]] }],
                  lines: [[[-1.55, 1.75], [-.74, 1.66], [-.72, 1.0], [-.76, .655], [-.86, .62], [-1.55, .64]], [[-.15, 1.23], [.30, 1.23], [.33, .68], [.29, .615], [-.11, .61], [-.15, .67]]] },
         stripes: [[-.05, .06, 0], [-.15, -.10, 1]], colors: [0x7a1f2b, 0xc9a24a],
         wing: { y: 1.98, dih: 1.7, cam: .02, st: [[0, -1.75, -.12, .15], [2.55, -1.75, -.12, .15], [5.40, -1.75, -.63, .12], [5.51, -1.73, -.68, .10]],
@@ -654,7 +654,7 @@
       // v1.05: glass panes and panel lines, laid on the fuselage surface (the cabin's, so hidden with it in the Pilot view)
       if (D.panes){ const surfX = (y, z) => { const [, w, bot, top, p, tum] = lerpK(K, z), mid = (top + bot) / 2, hh = (top - bot) / 2, t = Math.max(-1, Math.min(1, (y - mid) / hh));
           return Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), p)), 1 / p) * w * (1 - tum * Math.max(0, t)); };
-        const glassM = new THREE.MeshPhongMaterial({ color: 0x22364a, specular: 0x9fb4c8, shininess: 70, emissive: 0x070d14, side: DS });
+        const glassM = new THREE.MeshPhongMaterial({ color: 0x1f3246, specular: 0x4a5866, shininess: 40, emissive: 0x081018, side: DS });
         const inside = (P, z, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++){ const [zi, yi] = P[i], [zj, yj] = P[j];
           if ((yi > y) !== (yj > y) && z < (zj - zi) * (y - yi) / (yj - yi) + zi) c = !c; } return c; };
         const mesh = (pos) => { const gm = new THREE.BufferGeometry(); gm.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gm.computeVertexNormals(); return new THREE.Mesh(gm, glassM); };
