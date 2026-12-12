@@ -100,7 +100,7 @@
     const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     box.prepend(renderer.domElement);
-    const dipEl = document.createElement('div'); dipEl.className = 'v3-dip'; renderer.domElement.after(dipEl);   // v1.09: Auto's dip to black
+    const xfEl = document.createElement('canvas'); xfEl.className = 'v3-xf'; renderer.domElement.after(xfEl);   // v1.10: Auto's cross-dissolve over the ground rolls (last frame before the cut, fading out)
     const scene = new THREE.Scene(); scene.background = new THREE.Color(0x7da3c9); scene.fog = new THREE.Fog(0x9db8d4, 160000, 520000);
     const camera = new THREE.PerspectiveCamera(50, 1, 5, 900000);
     const controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -904,13 +904,13 @@
     }
     const tAtS = sv => { let lo = 0, hi = Sm.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].s <= sv) lo = m; else hi = m; } return Sm[lo].t; };
     // v1.09 (Wayne, 12-Dec-2026): Auto takeoff and landing. The takeoff roll and the landing rollout play at 1× but are trimmed with a
-    // quick dip to black (about 3.5 s of the roll, dip, the last ~4 s before liftoff, ~8 s in all; ~2.5 s after touchdown, dip, the last ~2 s to the
+    // cross-dissolve (v1.10; v1.09 dipped to black) (about 3.5 s of the roll, cut, the last ~4 s before liftoff, ~8 s in all; ~2.5 s after touchdown, cut, the last ~2 s to the
     // stop). 1× holds ~3 s past liftoff, then eases to 4× up to 400 ft AGL; on the arrival 4× holds to 0.25 NM final, then eases to 1×. The engine sound keeps running through the dips.
     // The dips are Auto only, during continuous play: the clock shows the jump, and scrubbing into a trimmed stretch shows it normally.
     const sAtT = tv => { let lo = 0, hi = Sm.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].t <= tv) lo = m; else hi = m; } return Sm[lo].s; };
     const tLO = tAtS(path.sLO), tTD = tAtS(path.sThr + 300), sLift3 = sAtT(tLO + 3), s1x = path.sThr - .25 * NM;
     const DIPS = [[3.5, tLO - 4], [tTD + 2.5, path.T - 2]].filter(d => d[1] - d[0] > 2).map(d => ({ t0: d[0], t1: d[1] }));
-    const DIP_MS = 220;   // each half of the dip (out, then in): about 0.45 s in all
+    const XF_MS = 900;   // v1.10 (Wayne): the cut is a cross-dissolve (the frame before it fades out over the frame after), not a dip to black
     function autoRate(sv){
       if (sv < sLift3 || sv >= s1x) return 1;
       if (sv < s400) return 4;
@@ -921,7 +921,7 @@
       return 16;
     }
     // play time at Auto, for the panel's note
-    const autoT = (() => { let T = 0; for (let i = 1; i < Sm.length; i++){ const tm = Sm[i].t; if (DIPS.some(d => tm > d.t0 && tm <= d.t1)) continue; T += (tm - Sm[i-1].t) / autoRate(Sm[i].s); } return T + DIPS.length * 2 * DIP_MS / 1000; })();
+    const autoT = (() => { let T = 0; for (let i = 1; i < Sm.length; i++){ const tm = Sm[i].t; if (DIPS.some(d => tm > d.t0 && tm <= d.t1)) continue; T += (tm - Sm[i-1].t) / autoRate(Sm[i].s); } return T; })();
     // v0.61 (Wayne): video. Highlights: 2× for the takeoff and the last 400 ft, 8× nearing airspace / close calls, 16× inside, 6× on the final, else 64×
     function hlRate(sv){
       if (sv < s400 || sv >= sLast400) return 2;
@@ -1210,7 +1210,7 @@
     }
 
     function flyStart(){
-      F.t = 0; F.play = true; F.on = true; F.rate = 0; FP.rate = 0; F.dip = 0; F.dipF = null; SND.g = 0; sndInit(); SPOT = false; F.spotV = null; F.spotForce = null;
+      F.t = 0; F.play = true; F.on = true; F.rate = 0; FP.rate = 0; F.xf = null; F.xfCut = null; SND.g = 0; sndInit(); SPOT = false; F.spotV = null; F.spotForce = null;
       if (F.model){ scene.remove(F.model); }
       F.model = aircraft(FP.ac); scene.add(F.model);
       ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml(); paintSlider();
@@ -1220,7 +1220,7 @@
       if (FP.rec === 'on') recStart();
     }
     function flyEnd(){
-      if (!F.on) return; if (REC.on) recStop(); F.on = false; F.play = false; F.dip = 0; F.dipF = null; if (dipEl) dipEl.style.opacity = ''; box.classList.remove('flying'); sndOff();
+      if (!F.on) return; if (REC.on) recStop(); F.on = false; F.play = false; F.xf = null; F.xfCut = null; xfEl.style.opacity = ''; box.classList.remove('flying'); sndOff();
       if (F.model){ scene.remove(F.model); F.model.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); F.model = null; }
       if (F.pfd) F.pfd.show(false); box.classList.remove('pfd'); fhud.style.bottom = '';
       bar.hidden = true; fhud.hidden = true; alertEl.hidden = true; strip.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1); SPOT = false; F.spotForce = null; markAc({}); applyAirspace(0, null);
@@ -1245,15 +1245,12 @@
       if (!isFinite(dt) || dt < 0) dt = 0; if (!isFinite(F.t)) F.t = 0; if (!isFinite(F.rate)) F.rate = 0;
       { const sv = state().s, tgt = FP.rate || (REC.on ? vidRate(sv, FP.vLen) : autoRate(sv)); if (F.snap || !F.rate) F.rate = tgt; else F.rate += (tgt - F.rate) * (1 - Math.exp(-dt / .45)); }
       if (F.play && F.spotForce){ F.spotForce = null; F.spotT = 0; }
-      if (F.dipF && F.drag){ F.dipF = null; F.dip = 0; }   // a scrub cancels the dip
-      if (F.dipF){ const f = Math.min(1, (now - F.dipF.t0) / DIP_MS);   // v1.09: Auto dip to black over the ground rolls
-        if (F.dipF.dir === 'out'){ F.dip = f; if (f >= 1){ F.t = F.dipF.t1; F.snap = true; F.dipF = { dir: 'in', t0: now }; } }
-        else { F.dip = 1 - f; if (f >= 1){ F.dip = 0; F.dipF = null; } } }
-      else if (F.play && !F.drag){ const t0 = F.t; F.t += dt * F.rate;
-        const d = !FP.rate && !REC.on ? DIPS.find(q => t0 < q.t0 && F.t >= q.t0) : null;
-        if (d){ F.t = d.t0; F.dipF = { dir: 'out', t0: now, t1: d.t1 }; }
+      if (F.xf && F.drag){ F.xf = null; F.xfCut = null; }   // a scrub cancels the dissolve
+      if (F.play && !F.drag){ const t0 = F.t; F.t += dt * F.rate;
+        const d = !FP.rate && !REC.on && !F.xfCut ? DIPS.find(q => t0 < q.t0 && F.t >= q.t0) : null;
+        if (d){ F.t = d.t0; F.xfCut = d; }   // this frame draws the last picture before the cut; the loop grabs it, then jumps
         if (F.t >= path.T){ F.t = path.T; F.play = false; } }
-      if (dipEl){ const o = F.dip || 0, v = o ? o.toFixed(3) : ''; if (dipEl.style.opacity !== v) dipEl.style.opacity = v; }
+      { const o = F.xf ? Math.max(0, 1 - (now - F.xf.t0) / XF_MS) : 0; if (F.xf && !o) F.xf = null; const v = o ? o.toFixed(3) : ''; if (xfEl.style.opacity !== v) xfEl.style.opacity = v; }
       const s = state(), m = F.model; colorRoute(s.leg);
       m.position.set(s.x, s.y, s.z); m.rotation.set(s.pitch, -s.h, -s.bank);
       { const U = m.userData, fd = U.flapDeg, agl = (s.alt - s.gnd) * FT;
@@ -1421,7 +1418,13 @@
       hud.textContent = `eye ${fmt(camera.position.y / EX * FT)}' MSL`;
       { const dir = new THREE.Vector3(); camera.getWorldDirection(dir); north.style.transform = `rotate(${(-Math.atan2(dir.x, -dir.z)) * 180 / Math.PI}deg)`; }
       if (F.on && !(isFinite(camera.position.x + camera.position.y + camera.position.z) && isFinite(controls.target.x + controls.target.y + controls.target.z))){ controls.target.set(0, 0, 0); setCam(F.cam === 'spot' || F.cam === 'dir' ? 'chase' : F.cam); }   // v1.01: a camera gone NaN is put back behind the aircraft
-      renderer.render(scene, camera); if (REC.on) recFrame(now || performance.now()); raf = requestAnimationFrame(loop); };
+      renderer.render(scene, camera);
+      if (F.on && F.xfCut){   // v1.10: copy the frame just drawn (3-D view + Pilot view PFD), then jump across the trim and let it dissolve
+        const src = renderer.domElement, W = src.width, H = src.height; if (xfEl.width !== W || xfEl.height !== H){ xfEl.width = W; xfEl.height = H; }
+        const g = xfEl.getContext('2d'); g.clearRect(0, 0, W, H); g.drawImage(src, 0, 0, W, H);
+        box.querySelectorAll('canvas.ggp-pfd').forEach(c => { if (!c.hidden && c.width) g.drawImage(c, 0, 0, W, H); });
+        xfEl.style.opacity = '1'; F.t = F.xfCut.t1; F.snap = true; F.xfCut = null; F.xf = { t0: now || performance.now() }; }
+      if (REC.on) recFrame(now || performance.now()); raf = requestAnimationFrame(loop); };
     loop();
     my.dispose = () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); try { SND.ctx && SND.ctx.close(); } catch (e){}
       scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e){} };
