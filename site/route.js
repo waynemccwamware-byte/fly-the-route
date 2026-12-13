@@ -63,7 +63,7 @@
     return { kind: 'apt', p: [f.geometry.coordinates[1], f.geometry.coordinates[0]], name: p.name, elevFt: Math.round((+el.value || 0) * (el.unit === 1 ? 1 : M2FT)),
       gid: 'oaip-' + p._id, icao: p.icaoCode, oaip: p.runways || [], country: p.country || 'CA', src: 'openAIP' }; };
   // v1.12 (Wayne): OurAirports (netlify/functions/ourairports.js) for airports the FAA and openAIP data don't have:
-  // private US strips (0CA3) and Mexican airports (MMLT). US, Canada and Mexico only, the area the app has airspace for.
+  // private US airstrips (0CA3) and Mexican airports (MMLT). US, Canada and Mexico only, the area the app has airspace for.
   const OA_CTRY = { US: 'UNITED STATES', CA: 'CANADA', MX: 'MEXICO' };
   async function oa(params){
     const r = await tfetch('/.netlify/functions/ourairports?' + new URLSearchParams(params).toString(), 25000);
@@ -297,7 +297,7 @@
     const jobs = [adds('US_Airport', { where: `(${fuzzy}) AND ${PUBLIC}`, outFields: AP_FIELDS, resultRecordCount: 60 })];
     if (isCode) jobs.push(adds('US_Airport', { where: parts[0], outFields: AP_FIELDS }));
     if (T.length >= 3) jobs.push(oaip({ f: 'ca_apt', q: T }).catch(() => ({ features: [] })));
-    // v1.12: OurAirports by name (3+ letters) and by exact code: private US strips, Mexico
+    // v1.12: OurAirports by name (3+ letters) and by exact code: private US airstrips, Mexico
     const oaJobs = [T.length >= 3 ? oa({ q: T }).catch(() => ({ rows: [] })) : Promise.resolve({ rows: [] }), isCode && T.length >= 3 ? oa({ id: T }).catch(() => null) : Promise.resolve(null)];
     const [res, oaRes] = await Promise.all([Promise.all(jobs.map(j => j.catch(() => ({ features: [] })))), Promise.all(oaJobs)]);
     const faa = [...(res[1] && isCode ? res[1].features : []), ...res[0].features].map(faaHit);
