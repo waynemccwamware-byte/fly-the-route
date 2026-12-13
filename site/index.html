@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.13 (13-Dec-2026, Wayne): the ✕ in Departure, Route and Arrival takes the shared clear button's look (App Conventions §3j, ggp-airport.js v1.1): a 22 px filled grey × disc inside the field's right end, with a bigger finger target; a tap keeps the keyboard up. -->
 <!-- v1.12 (12-Dec-2026, Wayne): Departure / Arrival also find airports the FAA and openAIP data don't have, by name or code, from OurAirports (netlify/functions/ourairports.js, a copy of Fly the Approach's apt.js): private US airstrips (0CA3) and Mexican airports (MMLT); their runways from OurAirports' ends (or heading, approximate). -->
 <!-- v1.11 (12-Dec-2026, Wayne saw "L is not defined"): CDN fallback: if jsDelivr drops the request, Leaflet (script and stylesheet) and three.js load from cdnjs, then unpkg (same versions). -->
 <!-- v1.10 (12-Dec-2026, Wayne): the Auto trims over the takeoff roll and the landing rollout are a cross-dissolve (the last frame before the cut, with the Pilot view's PFD, fades out over the playback after it, about 0.9 s) in place of the dip to black. -->
@@ -369,8 +370,11 @@
   .ach{ padding:7px 12px 3px; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--text-muted); border-top:1px solid var(--bezel); }
   .ach:first-child{ border-top:0; }
   @media (max-width:700px){ .rt3{ grid-template-columns:1fr; } .apf.right .acl{ left:0; right:auto; } .rev{ margin:0 0 -4px auto; width:36px; height:36px; } }
-  .clr{ position:absolute; right:6px; top:50%; transform:translateY(-50%); width:30px; height:30px; border-radius:50%; border:1px solid var(--bezel-hi); background:var(--bg-panel); color:var(--text-muted); font-size:14px; line-height:1; cursor:pointer; }
-  .clr:hover{ color:var(--amber); border-color:var(--amber); } .clr[hidden]{ display:none; }
+  /* v1.13: the shared clear button's look (ggp-airport.js v1.1, App Conventions §3j): a 22 px filled grey disc, bigger finger target */
+  .clr{ position:absolute; right:6px; top:50%; transform:translateY(-50%); width:22px; height:22px; margin:0; padding:0; border:0; border-radius:50%;
+    background:var(--text-muted, #8b95a5); color:var(--bg-panel, #1b222c); font:700 15px/22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    text-align:center; opacity:.75; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+  .clr:hover{ opacity:1; } .clr::after{ content:''; position:absolute; inset:-9px; } .clr[hidden]{ display:none; }
   .obs-k{ display:inline-block; width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-bottom:9px solid #d23b2f; margin-right:5px; vertical-align:0; }
   .obs-ico{ width:0; height:0; border-left:6px solid transparent; border-right:6px solid transparent; border-bottom:11px solid #3a3f46; filter:drop-shadow(0 0 1px #fff); }
   .obs-ico.close{ border-bottom-color:#d23b2f; }
@@ -672,7 +676,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v1.12</span>
+    <span class="ver mono">v1.13</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
@@ -685,13 +689,13 @@
         <p class="hint">Departure and arrival: an ICAO or FAA/IATA code, an airport name or a city (private airstrips and Mexican airports too, from OurAirports); the list also shows public-use airports within 30 NM. Route: the fixes in between, as in a flight plan (blank = direct; a whole route pasted here is split into the three fields). US; Canada and the Mexican border area with cautions. VFR waypoints too (VPLSR), fix/radial/distance (SMO/120/15 or SMO120015: magnetic radial, NM), and latitude/longitude (35.1663/-118.0339, south and west negative, or 3510N11802W). Airways too, as ForeFlight writes them (<span class="mono">VNY V186 PDZ</span>). <span class="mono">FIX/F055</span> = from that fix, climb (or descend) to 5,500 ft. After takeoff: runway heading to 400 ft AGL, then direct; arrival: a 3 NM final. Runways: Auto picks the one best lined up with the route (the longest of those).</p>
         <div class="rt3">
           <div class="apf"><label class="lbl" for="dep">Departure airport</label>
-            <div class="acbox"><input id="dep" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSBA, SBA or Santa Barbara" value="KOXR" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="depL"><button type="button" id="depX" class="clr" title="Clear the departure airport" aria-label="Clear the departure airport">✕</button><div class="acl" id="depL" role="listbox" hidden></div></div>
+            <div class="acbox"><input id="dep" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSBA, SBA or Santa Barbara" value="KOXR" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="depL"><button type="button" id="depX" class="clr" tabindex="-1" title="Clear the departure airport" aria-label="Clear the departure airport">×</button><div class="acl" id="depL" role="listbox" hidden></div></div>
             <span class="apname" id="depN"></span></div>
           <div><label class="lbl" for="route">Route (en route)</label>
-            <div class="rbox"><input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HENER/F055 VNY V186 PDZ · blank = direct" value="SMO VPLSR/F085"><button type="button" id="clr" class="clr" title="Clear the route" aria-label="Clear the route">✕</button></div></div>
+            <div class="rbox"><input id="route" class="fld wide mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HENER/F055 VNY V186 PDZ · blank = direct" value="SMO VPLSR/F085"><button type="button" id="clr" class="clr" tabindex="-1" title="Clear the route" aria-label="Clear the route">×</button></div></div>
           <button type="button" id="rev" class="rev" title="Reverse the route: arrival becomes departure, the fixes in reverse order, each leg keeping its altitude" aria-label="Reverse the route"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.3-6.4L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.3 6.4L3 16"/><path d="M3 21v-5h5"/></svg></button>
           <div class="apf right"><label class="lbl" for="arr">Arrival airport</label>
-            <div class="acbox"><input id="arr" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSNA, SNA or John Wayne" value="KAVX" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="arrL"><button type="button" id="arrX" class="clr" title="Clear the arrival airport" aria-label="Clear the arrival airport">✕</button><div class="acl" id="arrL" role="listbox" hidden></div></div>
+            <div class="acbox"><input id="arr" class="fld mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KSNA, SNA or John Wayne" value="KAVX" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="arrL"><button type="button" id="arrX" class="clr" tabindex="-1" title="Clear the arrival airport" aria-label="Clear the arrival airport">×</button><div class="acl" id="arrL" role="listbox" hidden></div></div>
             <span class="apname" id="arrN"></span></div>
         </div>
         <div class="row">
@@ -899,6 +903,7 @@
   // v0.86 (Wayne): each field has its own ✕ and clears only itself (v0.84's route ✕ cleared both airports too)
   const clrBtn = { route: 'clr', dep: 'depX', arr: 'arrX' }, rwOf = { dep: 'depRwy', arr: 'arrRwy' };
   const showX = () => RTK.forEach(k => { $(clrBtn[k]).hidden = !$(k).value; });
+  RTK.forEach(k => ['pointerdown', 'mousedown'].forEach(ev => $(clrBtn[k]).addEventListener(ev, e => e.preventDefault())));   // v1.13: keep the field's focus (and the keyboard)
   RTK.forEach(k => $(clrBtn[k]).addEventListener('click', () => { $(k).value = ''; $(clrBtn[k]).hidden = true;
     if (rwOf[k]){ AP[k] = null; showName(k); $(rwOf[k]).innerHTML = '<option value="">Auto</option>'; RWL[rwOf[k]] = null; $(k + 'L').hidden = true; }
     save(); $(k).focus(); }));
