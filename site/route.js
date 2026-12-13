@@ -62,6 +62,30 @@
   const oaipApt = f => { const p = f.properties, el = p.elevation || {};
     return { kind: 'apt', p: [f.geometry.coordinates[1], f.geometry.coordinates[0]], name: p.name, elevFt: Math.round((+el.value || 0) * (el.unit === 1 ? 1 : M2FT)),
       gid: 'oaip-' + p._id, icao: p.icaoCode, oaip: p.runways || [], country: p.country || 'CA', src: 'openAIP' }; };
+  // v1.12 (Wayne): OurAirports (netlify/functions/ourairports.js) for airports the FAA and openAIP data don't have:
+  // private US strips (0CA3) and Mexican airports (MMLT). US, Canada and Mexico only, the area the app has airspace for.
+  const OA_CTRY = { US: 'UNITED STATES', CA: 'CANADA', MX: 'MEXICO' };
+  async function oa(params){
+    const r = await tfetch('/.netlify/functions/ourairports?' + new URLSearchParams(params).toString(), 25000);
+    if (!r.ok) throw new Error('OurAirports answered ' + r.status);
+    return r.json();
+  }
+  const oaApt = d => { const a = d.airport;
+    return { kind: 'apt', p: [a.lat, a.lon], name: a.name, elevFt: Math.round(a.elev_ft || 0), gid: 'oa-' + a.ident, icao: a.icao || a.gps || a.local || a.ident,
+      oaRw: d.runways || [], country: a.country, src: 'OurAirports' }; };
+  async function oaById(id){ try { const d = await oa({ id }); return d && d.found && OA_CTRY[d.airport.country] ? d : null; } catch (e){ return null; } }
+  // OurAirports runways: both ends where it gives them; otherwise through the reference point on the listed heading (approximate)
+  function oaRunways(a){
+    const P = proj(a.p), out = [];
+    (a.oaRw || []).filter(r => !r.closed && !/^H/i.test(r.le || '')).forEach(r => {
+      let A, B, approx = false;
+      if (r.le_lat != null && r.he_lat != null){ A = [r.le_lat, r.le_lon]; B = [r.he_lat, r.he_lon]; }
+      else { const len = (r.len_ft || 2500) / M2FT, h0 = r.le_hdg != null ? r.le_hdg : (parseInt(r.le, 10) || 0) * 10; if (!(len > 0)) return;
+        const h = rad(h0), ux = Math.sin(h), uz = -Math.cos(h); A = P.toLL(-ux * len / 2, -uz * len / 2); B = P.toLL(ux * len / 2, uz * len / 2); approx = true; }
+      out.push({ A, B, idA: r.le, idB: r.he, lenFt: r.len_ft || distM(A, B) * M2FT, widthFt: r.wid_ft || 60, des: r.le + '/' + r.he, surf: r.surface, approx });
+    });
+    return out.sort((x, y) => y.lenFt - x.lenFt);
+  }
   // openAIP lists each runway direction with its true heading and length but not where its ends are: placed through the airport's
   // reference point along that heading (parallels side by side), so they are approximate
   function oaipRunways(a){
@@ -141,6 +165,9 @@
     const nasr = miss.filter(i => /^[A-Z0-9]{3,5}$/.test(i)).length
       ? tfetch('/.netlify/functions/nasrfix?ids=' + encodeURIComponent(miss.join(','))).then(r => r.ok ? r.json() : { fixes: [] }).then(j => j.fixes || []).catch(() => []) : Promise.resolve([]);
     if (miss.length){ try { [oApt, oNav, nFix] = await Promise.all([oaip({ f: 'ca_apt', ids: miss.join(',') }).then(j => j.features).catch(() => []), oaip({ f: 'ca_nav', ids: miss.join(',') }).then(j => j.features).catch(() => []), nasr]); } catch (e){} }
+    // v1.12: the first and last points (airports) that neither the FAA nor openAIP has, from OurAirports
+    const ends = [toks[0], toks[toks.length - 1]].filter(t => t && !t.ll && !t.bad && /^[A-Z0-9]{3,4}$/.test(t.id) && !apt.some(f => f.properties.ICAO_ID === t.id || f.properties.IDENT === t.id) && !oApt.some(f => f.properties.icaoCode === t.id));
+    const oaEnd = {}; await Promise.all(ends.map(async t => { const d = await oaById(t.id); if (d) oaEnd[t.id] = oaApt(d); }));
     const aptOf = id => apt.filter(f => f.properties.ICAO_ID === id || f.properties.IDENT === id || (id.length === 4 && id[0] === 'K' && f.properties.IDENT === id.slice(1)));
     const out = []; let prev = null;
     toks.forEach((t, i) => {
@@ -150,7 +177,7 @@
       let cands = [];
       const asApt = aptOf(t.id).map(f => ({ kind: 'apt', f, p: ll(f), name: f.properties.NAME, elevFt: +f.properties.ELEVATION || 0, gid: f.properties.GLOBAL_ID, icao: f.properties.ICAO_ID || f.properties.IDENT,
         country: f.properties.STATE ? 'US' : /^MM/.test(f.properties.ICAO_ID || '') ? 'MX' : /^C/.test(f.properties.ICAO_ID || '') ? 'CA' : 'US' }))
-        .concat(oApt.filter(f => f.properties.icaoCode === t.id).map(oaipApt));
+        .concat(oApt.filter(f => f.properties.icaoCode === t.id).map(oaipApt)).concat(oaEnd[t.id] ? [oaEnd[t.id]] : []);
       const asNav = nav.filter(f => f.properties.IDENT === t.id).map(f => ({ kind: 'nav', p: ll(f), name: f.properties.NAME_TXT, cls: f.properties.CLASS_TXT }))
         .concat(oNav.filter(f => f.properties.identifier === t.id).map(f => ({ kind: 'nav', p: ll(f), name: f.properties.name, cls: 'navaid', country: 'CA', src: 'openAIP' })));
       const asFix = fix.filter(f => f.properties.IDENT === t.id).map(f => ({ kind: 'fix', p: ll(f), name: 'fix' }))
@@ -231,7 +258,8 @@
     const lid = id.length === 4 && id[0] === 'K' ? id.slice(1) : id;
     const fs = await addsAll('US_Airport', { where: `ICAO_ID = '${id}' OR IDENT = '${lid}'`, outFields: 'GLOBAL_ID,IDENT,ICAO_ID,NAME,ELEVATION' });
     const f = fs.find(q => q.properties.ICAO_ID === id) || fs[0];
-    if (!f){ if (id.length !== 4) return null; try { const o = (await oaip({ f: 'ca_apt', ids: id })).features[0]; return o ? (aptCache[id] = Object.assign({ id }, oaipApt(o))) : null; } catch (e){ return null; } }
+    if (!f){ try { if (id.length === 4){ const o = (await oaip({ f: 'ca_apt', ids: id })).features[0]; if (o) return aptCache[id] = Object.assign({ id }, oaipApt(o)); } } catch (e){}
+      const d = await oaById(id); return d ? (aptCache[id] = Object.assign({ id }, oaApt(d))) : null; }   // v1.12: OurAirports
     return aptCache[id] = { id, kind: 'apt', p: [f.geometry.coordinates[1], f.geometry.coordinates[0]], name: f.properties.NAME, elevFt: +f.properties.ELEVATION || 0, gid: f.properties.GLOBAL_ID };
   }
 
@@ -269,13 +297,21 @@
     const jobs = [adds('US_Airport', { where: `(${fuzzy}) AND ${PUBLIC}`, outFields: AP_FIELDS, resultRecordCount: 60 })];
     if (isCode) jobs.push(adds('US_Airport', { where: parts[0], outFields: AP_FIELDS }));
     if (T.length >= 3) jobs.push(oaip({ f: 'ca_apt', q: T }).catch(() => ({ features: [] })));
-    const res = await Promise.all(jobs.map(j => j.catch(() => ({ features: [] }))));
+    // v1.12: OurAirports by name (3+ letters) and by exact code: private US strips, Mexico
+    const oaJobs = [T.length >= 3 ? oa({ q: T }).catch(() => ({ rows: [] })) : Promise.resolve({ rows: [] }), isCode && T.length >= 3 ? oa({ id: T }).catch(() => null) : Promise.resolve(null)];
+    const [res, oaRes] = await Promise.all([Promise.all(jobs.map(j => j.catch(() => ({ features: [] })))), Promise.all(oaJobs)]);
     const faa = [...(res[1] && isCode ? res[1].features : []), ...res[0].features].map(faaHit);
     const ca = (res[isCode ? 2 : 1] || { features: [] }).features.map(oaipHit);
+    const oaRow = r => ({ code: r.icao || r.ident, icao: /^[A-Z]{4}$/.test(r.icao || '') ? r.icao : '', ident: r.ident, name: r.name, city: r.muni || '', st: '', ctry: OA_CTRY[r.country] || r.country,
+      p: [r.lat, r.lon], priv: false, type: r.type === 'small_airport' || r.type === 'medium_airport' || r.type === 'large_airport' ? 'AD' : r.type, src: 'OurAirports' });
+    const oaHits = [];
+    if (oaRes[1] && oaRes[1].found && OA_CTRY[oaRes[1].airport.country]){ const a = oaRes[1].airport; oaHits.push(oaRow({ icao: T, ident: a.ident, name: a.name, muni: a.muni, country: a.country, lat: a.lat, lon: a.lon, type: a.type })); }
+    (oaRes[0].rows || []).filter(r => OA_CTRY[r.country] && Number.isFinite(r.lat)).forEach(r => oaHits.push(oaRow(r)));
     const seen = new Set(), out = [];
-    [...faa, ...ca].forEach(h => { if (!h.code || seen.has(h.code)) return; seen.add(h.code); out.push(h); });
+    const keys = h => [h.code, h.icao, h.ident, /^K[A-Z0-9]{3}$/.test(h.code || '') ? h.code.slice(1) : '', /^[A-Z0-9]{3}$/.test(h.code || '') ? 'K' + h.code : ''].filter(Boolean);
+    [...faa, ...ca, ...oaHits].forEach(h => { if (!h.code || keys(h).some(k => seen.has(k))) return; keys(h).forEach(k => seen.add(k)); out.push(h); });
     // exact code first; then a name or city that starts with the words; airports with an instrument approach before the rest
-    const score = h => (h.code === T || h.ident === T || h.icao === T ? 0 : 100) + ((h.name || '').toUpperCase().startsWith(T) || (h.city || '').startsWith(T) ? 0 : 10) + (h.iap ? 0 : 3) + (h.src === 'FAA' ? 0 : 1);
+    const score = h => (h.code === T || h.ident === T || h.icao === T ? 0 : 100) + ((h.name || '').toUpperCase().startsWith(T) || (h.city || '').startsWith(T) ? 0 : 10) + (h.iap ? 0 : 3) + (h.src === 'FAA' ? 0 : h.src === 'OurAirports' ? 2 : 1);
     out.sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name));
     const top = await longestRunways(out.slice(0, 8));
     return findCache[T] = top;
@@ -335,6 +371,7 @@
   // runways of an airport, as two ends each ({ A, B: [lat, lon], idA, idB, lenFt, widthFt })
   async function runways(airport){
     if (airport.oaip) return oaipRunways(airport);   // v0.78: an openAIP (Canada) airport
+    if (airport.oaRw){ const o = oaRunways(airport); if (o.length) return o; }   // v1.12: an OurAirports airport
     let fs = [];
     try { fs = await addsAll('Runways', { where: `AIRPORT_ID IN (${sqlList([airport.gid, '{' + airport.gid + '}'])})`, outFields: 'DESIGNATOR,LENGTH,WIDTH,DIM_UOM,COMP_CODE,AIRPORT_ID' }); } catch (e){}
     if (!fs.length){ const p = airport.p, d = .045;
