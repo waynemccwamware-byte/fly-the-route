@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.13 (13-Dec-2026, Wayne): Departure / Arrival are the suite's shared airport field (Control Panel ggp-airport.js v1.1, App Conventions §3j), keeping this app's extras: longest runway and distance on each row, public-use airports within 30 NM, and the airport plus its neighbours when a filled field is entered. -->
 <!-- v1.12 (12-Dec-2026, Wayne): Departure / Arrival also find airports the FAA and openAIP data don't have, by name or code, from OurAirports (netlify/functions/ourairports.js, a copy of Fly the Approach's apt.js): private US airstrips (0CA3) and Mexican airports (MMLT); their runways from OurAirports' ends (or heading, approximate). -->
 <!-- v1.11 (12-Dec-2026, Wayne saw "L is not defined"): CDN fallback: if jsDelivr drops the request, Leaflet (script and stylesheet) and three.js load from cdnjs, then unpkg (same versions). -->
 <!-- v1.10 (12-Dec-2026, Wayne): the Auto trims over the takeoff roll and the landing rollout are a cross-dissolve (the last frame before the cut, with the Pilot view's PFD, fades out over the playback after it, about 0.9 s) in place of the dip to black. -->
@@ -74,6 +75,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="https://deploy-preview-9--geezer-geek-pilot-control-panel.netlify.app/ggp-airport.js?v=1"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>Fly the Route — thru 3D Airspace</title>
@@ -672,7 +674,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v1.12</span>
+    <span class="ver mono">v1.13</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
@@ -742,7 +744,7 @@
     </section>
   </div>
 
-  <p class="fine">Data: route fixes, runways, Class B / C / D airspace, the Prohibited and Restricted areas, and MOAs, Warning and Alert areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). VFR waypoints and other fixes the ADDS layers don't carry: the FAA's 28-day NASR subscription (FIX data), fetched once a cycle. Airports neither the FAA nor openAIP lists (private US airstrips, Mexican airports): <a href="https://ourairports.com/data/" target="_blank" rel="noopener">OurAirports</a> (public domain). Canada: airspace, and airports and navaids the FAA doesn't list, from <a href="https://www.openaip.net" target="_blank" rel="noopener">openAIP</a> (daily export files; community data, CC BY-NC 4.0). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. 3-D buildings near the airports (all within 1.5 NM; the larger ones out to 5 NM): FEMA <a href="https://gis-fema.hub.arcgis.com/pages/usa-structures" target="_blank" rel="noopener">USA Structures</a> (FEMA / Oak Ridge National Laboratory, public domain); outside the US, buildings within about 2 km of each airport from OpenStreetMap (© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL) or Microsoft's machine-detected <a href="https://github.com/microsoft/GlobalMLBuildingFootprints" target="_blank" rel="noopener">Global ML Building Footprints</a> (CDLA Permissive 2.0), whichever has more; measured heights where FEMA has them (lighter), otherwise stylized by building use (darker). Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited, Restricted and Warning areas blue hatched, MOAs and Alert areas magenta hatched.</p>
+  <p class="fine">Data: route fixes, runways, Class B / C / D airspace, the Prohibited and Restricted areas, and MOAs, Warning and Alert areas from the FAA's <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noopener">Aeronautical Data Delivery Service</a> (live, as the FAA publishes it each 28- or 56-day cycle). VFR waypoints and other fixes the ADDS layers don't carry: the FAA's 28-day NASR subscription (FIX data), fetched once a cycle. Airport search: the GeezerGeek Pilot shared airport field (FAA, openAIP, OurAirports). Airports neither the FAA nor openAIP lists (private US airstrips, Mexican airports): <a href="https://ourairports.com/data/" target="_blank" rel="noopener">OurAirports</a> (public domain). Canada: airspace, and airports and navaids the FAA doesn't list, from <a href="https://www.openaip.net" target="_blank" rel="noopener">openAIP</a> (daily export files; community data, CC BY-NC 4.0). Terrain: Terrain Tiles on AWS (Mapzen / Linux Foundation). Imagery: Esri World Imagery. 3-D buildings near the airports (all within 1.5 NM; the larger ones out to 5 NM): FEMA <a href="https://gis-fema.hub.arcgis.com/pages/usa-structures" target="_blank" rel="noopener">USA Structures</a> (FEMA / Oak Ridge National Laboratory, public domain); outside the US, buildings within about 2 km of each airport from OpenStreetMap (© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL) or Microsoft's machine-detected <a href="https://github.com/microsoft/GlobalMLBuildingFootprints" target="_blank" rel="noopener">Global ML Building Footprints</a> (CDLA Permissive 2.0), whichever has more; measured heights where FEMA has them (lighter), otherwise stylized by building use (darker). Maps: Esri World Terrain Base (Sources: Esri, USGS, NOAA), OpenTopoMap, OpenStreetMap. Magnetic variation: NOAA/NGA WMM-2025 via geomagnetism (Apache 2.0). 3-D: three.js. Airspace colours follow the sectional chart (FAA Aeronautical Chart Users' Guide): Class B solid blue, Class C solid magenta, Class D dashed blue, Prohibited, Restricted and Warning areas blue hatched, MOAs and Alert areas magenta hatched.</p>
 
   <!-- GGP-FOOTER START v1.20 · 11-Dec-2026 · shared footer, App Conventions §5a · master: Control Panel repo tools/ggp-footer -->
 <footer class="ggp-footer" data-ggp-app="Fly the Route — thru 3D Airspace">
@@ -813,50 +815,43 @@
     if (AP[k] && (AP[k].code === c || AP[k].ident === c || AP[k].icao === c)) return AP[k];
     try { const hs = await RC.findAirports(c), lid = c.length === 4 && c[0] === 'K' ? c.slice(1) : c;
       const h = hs.find(q => q.code === c || q.icao === c || q.ident === c || q.ident === lid) || null; if (code(k) === c){ AP[k] = h; showName(k); } return h; } catch (e){ return null; } }
-  function acSetup(k){
-    const inp = $(k), L = $(k + 'L'), other = k === 'dep' ? 'arr' : 'dep'; let items = [], on = -1, tok = 0, t = 0;
-    const open = v => { L.hidden = !v; inp.setAttribute('aria-expanded', v ? 'true' : 'false'); if (!v) on = -1; };
-    const hi = () => L.querySelectorAll('.aci').forEach((el, i) => { el.classList.toggle('on', i === on); if (i === on) el.scrollIntoView({ block: 'nearest' }); });
-    function render(matches, nearOf, near){
-      items = []; const from = AP[other];
-      const row = (h, nm, ref) => { const i = items.push(h) - 1;
-        const sub = [h.city ? tc(h.city) + (h.st ? ', ' + h.st : '') : (h.ctry && h.ctry !== 'UNITED STATES' ? tc(h.ctry) : ''),
-          h.lenFt ? fmt(h.lenFt) + "' longest runway" : '', h.priv ? 'private' : '', TYPE[h.type] || '', nm != null ? nm1(nm) + ' NM from ' + ref : ''].filter(Boolean).join(' · ');
-        return `<div class="aci" role="option" data-i="${i}"><span class="c">${esc(h.code)}</span><span class="n">${esc(apName(h))}</span><span></span><span class="m">${esc(sub)}</span></div>`; };
-      let html = matches.map(h => row(h, from && from.code !== h.code ? RC.distM(from.p, h.p) / NM : null, from && from.code)).join('');
-      if (near && near.length) html += `<div class="ach">Near ${esc(nearOf.code)} · public use, within 30 NM</div>` + near.map(h => row(h, h.nm, nearOf.code)).join('');
-      if (!html) html = '<div class="ach">No airport found (US, Canadian and Mexican airports by name or city; any airport by its exact code)</div>';
-      L.innerHTML = html; open(true); on = items.length ? 0 : -1; hi();
-    }
-    async function search(showNear){
-      const v = inp.value.trim(), my = ++tok;
-      if (v.length < 2){ open(false); return; }
-      let ms = [];
-      try { ms = await RC.findAirports(v); } catch (e){ if (my === tok) render([]); return; }
-      if (my !== tok || document.activeElement !== inp) return;
-      render(ms);
-      const ref = ms[0]; if (!ref || !showNear) return;
-      try { const near = (await RC.nearAirports(ref.p, 30, 5, ref.code)).filter(h => !ms.some(m => m.code === h.code));
-        if (my === tok && document.activeElement === inp) render(ms, ref, near); } catch (e){}
-    }
-    function pick(h){ if (!h) return; tok++; inp.value = h.code; AP[k] = h; showName(k); open(false); save();
-      showX(); clearTimeout(rwT); lookRunways(); }
-    inp.addEventListener('input', () => { tok++; AP[k] = null; showName(k); clearTimeout(t); t = setTimeout(() => search(true), 250); });
-    inp.addEventListener('focus', () => { const v = inp.value.trim(); if (!v) return;
-      // focused on an airport already chosen: show it and the airports near it (handy for an alternate)
-      if (AP[k] && code(k)){ const ref = AP[k], my = ++tok; render([ref]);
-        RC.nearAirports(ref.p, 30, 5, ref.code).then(near => { if (my === tok && document.activeElement === inp) render([ref], ref, near); }).catch(() => {}); }
-      else search(true); });
-    inp.addEventListener('blur', () => { setTimeout(() => open(false), 120); if (code(k)) confirmCode(k).then(() => {}); });
-    inp.addEventListener('keydown', e => {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ if (L.hidden){ search(true); return; } e.preventDefault(); if (!items.length) return; on = (on + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; hi(); }
-      else if (e.key === 'Enter'){ if (!L.hidden && on >= 0 && items[on]){ e.preventDefault(); const h = items[on]; pick(h); if (k === 'dep') $('route').focus(); else load(); } else { open(false); load(); } }
-      else if (e.key === 'Escape'){ open(false); }
-      else if (e.key === 'Tab' && !L.hidden && on >= 0 && items[on] && !code(k)){ pick(items[on]); }
-    });
-    L.addEventListener('mousedown', e => { const el = e.target.closest('.aci'); if (!el) return; e.preventDefault(); pick(items[+el.dataset.i]); if (k === 'arr') autoShow(); });
+  // v1.13 (13-Dec-2026, Wayne): Departure / Arrival use the suite's shared airport field (Control Panel ggp-airport.js, App
+  // Conventions §3j): same sources, ranking and behaviour as the other apps; this app adds the longest runway and the distance
+  // from the other airport to each row, the public-use airports within 30 NM under the matches, and, entering a field that
+  // holds an airport, that airport and the ones near it (handy for an alternate). No AFAC airstrips (no runway data here).
+  const CC = { US: 'UNITED STATES', CA: 'CANADA', MX: 'MEXICO' }, ISO = { 'UNITED STATES': 'US', CANADA: 'CA', MEXICO: 'MX' };
+  const toHit = r => ({ code: r.code, icao: r.icao || '', ident: r.ident || '', name: r.name, city: r.city || '', st: r.st || '', ctry: CC[r.country] || r.country || '',
+    p: [r.lat, r.lon], priv: !!r.priv, type: r.type || 'AD', iap: !!r.iap, gid: r.gid, lenFt: r.lenFt, src: r.src });
+  const toRow = h => ({ code: h.code, icao: h.icao, ident: h.ident, name: apName(h), city: h.city ? tc(h.city) : '', st: h.st, country: ISO[h.ctry] || (h.ctry ? tc(h.ctry) : 'US'),
+    lat: h.p[0], lon: h.p[1], priv: h.priv, type: h.type, iap: h.iap, gid: h.gid, lenFt: h.lenFt, src: h.src, nm: h.nm, h });
+  const hitOf = r => r.h || toHit(r);
+  function noteRows(k, rows, nearCode){
+    const from = AP[k === 'dep' ? 'arr' : 'dep'];
+    rows.forEach(r => { const h = hitOf(r);
+      const nm = nearCode ? r.nm : from && from.code !== r.code && Number.isFinite(r.lat) ? RC.distM(from.p, [r.lat, r.lon]) / NM : null, ref = nearCode || (from && from.code);
+      r.note = [h.lenFt ? fmt(h.lenFt) + "' longest runway" : '', TYPE[h.type] || '', nm != null ? nm1(nm) + ' NM from ' + ref : ''].filter(Boolean).join(' · '); });
+    return rows;
   }
-  acSetup('dep'); acSetup('arr');
+  async function nearRows(k, ref, except){
+    const near = (await RC.nearAirports(ref.p, 30, 5, ref.code)).filter(h => !except.some(r => r.code === h.code));
+    return near.length ? { head: `Near ${ref.code} · public use, within 30 NM`, rows: noteRows(k, near.map(toRow), ref.code) } : null;
+  }
+  function fieldSetup(k){
+    const inp = $(k);
+    if (!window.GGPAirport){ inp.addEventListener('blur', () => { if (code(k)) confirmCode(k); }); return; }   // module didn't load: a plain code field
+    GGPAirport.attach(inp, { label: k === 'dep' ? 'Departure airport' : 'Arrival airport', placeholder: inp.placeholder, afac: false,
+      filter: r => /^[A-Z0-9]{3,4}$/.test(r.code || ''),   // the route reads 3–4 character codes
+      get: () => code(k) || '',
+      set: (c, r) => { AP[k] = r ? hitOf(r) : null; showName(k); save(); showX(); clearTimeout(rwT); lookRunways(); if (c && !r) confirmCode(k); },
+      decorate: async rows => { const hs = rows.map(hitOf); await RC.longestRunways(hs.filter(h => h.src === 'FAA')).catch(() => {});
+        rows.forEach((r, i) => { r.lenFt = hs[i].lenFt; if (r.h) r.h.lenFt = hs[i].lenFt; else r.h = hs[i]; }); return noteRows(k, rows); },
+      more: async rows => { const ref = rows[0] && hitOf(rows[0]); return ref && Number.isFinite(ref.p[0]) ? nearRows(k, ref, rows) : null; },
+      focusList: async () => { const ref = AP[k] || await confirmCode(k); if (!ref) return null; const rows = noteRows(k, [toRow(ref)]);
+        return { rows, more: await nearRows(k, ref, rows).catch(() => null) }; } });
+    inp.addEventListener('blur', () => setTimeout(() => { showX(); lookRunways(); }, 300));   // words left unpicked go back to the airport: its runways again
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') setTimeout(() => { if (k === 'dep') $('route').focus(); else load(); }, 220); });
+  }
+  fieldSetup('dep'); fieldSetup('arr');
   confirmCode('dep'); confirmCode('arr');
   // a name or city left in a field (nothing picked) takes its best match when the route is shown
   async function settleFields(){
