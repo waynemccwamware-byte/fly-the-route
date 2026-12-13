@@ -66,7 +66,7 @@
   // private US airstrips (0CA3) and Mexican airports (MMLT). US, Canada and Mexico only, the area the app has airspace for.
   const OA_CTRY = { US: 'UNITED STATES', CA: 'CANADA', MX: 'MEXICO' };
   async function oa(params){
-    const r = await tfetch('/.netlify/functions/ourairports?' + new URLSearchParams(params).toString(), 25000);
+    const r = await tfetch('/.netlify/functions/ourairports?' + new URLSearchParams(Object.assign({ v: 2 }, params)).toString(), 25000);
     if (!r.ok) throw new Error('OurAirports answered ' + r.status);
     return r.json();
   }
