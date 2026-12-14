@@ -1071,7 +1071,7 @@
         <div class="v3-grp rates">${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
         <div class="v3-grp cams">${b('cam', 'chase', 'Chase')}${b('cam', 'orbit', 'Orbit')}${b('cam', 'pilot', 'Pilot')}</div>
         <button type="button" class="cyc" data-ratecyc="1" title="Playback speed (tap to change)"></button><button type="button" class="cyc" data-camcyc="1" title="View (tap to change)"></button>
-        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><span class="v3-grp v3-end"><button type="button" data-autospot="1" aria-pressed="${FP.autoSpot}" title="Turn Spotlight on by itself when nearing, passing close to or inside airspace">Auto-Spot</button><button type="button" class="spotb" data-spot="1" title="Spotlight the airspace you're in or nearing, zoomed out so you can rotate around it (or press A)" aria-pressed="false">Spotlight</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-labels="1" aria-pressed="${FP.labels !== false}" title="Show or hide the labels in the 3-D view (obstacles, waypoints, airspace names); Spotlight keeps its own">Labels</button><button type="button" data-end="1">Exit</button></span>`;
+        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><span class="v3-grp v3-end"><button type="button" data-autospot="1" aria-pressed="${FP.autoSpot}" title="Turn Spotlight on by itself when nearing, passing close to or inside airspace">Auto-Spot</button><button type="button" class="spotb" data-spot="1" title="Spotlight the airspace you're in or nearing, zoomed out so you can rotate around it (or press A)" aria-pressed="false">Spotlight</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-labels="1" aria-pressed="${FP.labels !== false}" title="Show or hide the labels in the 3-D view (obstacles and their markers, waypoints, airspace names); Spotlight keeps its own">Labels</button><button type="button" data-end="1">Exit</button></span>`;
     }
     // v0.88 (Wayne): the play slider's track is darker cyan where the path is inside airspace that's shown (the chips)
     function paintSlider(){
@@ -1494,6 +1494,7 @@
       labels.forEach(L => { L.s.visible = (!L.forAs || !L.forAs.every(off)) && (FP.labels !== false || !!L.spotFor) && (SPOT && F.on ? !!L.spotFor && spotOn.has(L.spotFor) : !L.spotFor && camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1)
         && (!F.on || L.wpS == null || (L.wpS - sNow < 12 * NM && sNow - L.wpS < NM))); });
       if (obs3d) obs3d.tick(camera, now || performance.now());   // v1.14: strobes, blades, widening, distance symbols
+      if (obs3d && FP.labels === false) obs3d.group.children.forEach(c => { if (c.isSprite && c.renderOrder === 10) c.visible = false; });   // v1.21 (Wayne): Labels off also hides the distance symbols (shared obstacles.js unchanged)
       if (obsPosts.length && !(++obsTick % 6)) obsPosts.forEach(m => { const d = camera.position.distanceTo(m.position), w = Math.max(3, Math.min(120, d * .004)); m.scale.x = m.scale.z = w; });
       if (F.on && !(obsTick % 9)) fadeAirspace(true);
       if (F.on) applyAirspace(now || performance.now(), F.sNow);

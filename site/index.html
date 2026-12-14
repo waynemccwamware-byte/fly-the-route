@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- Fly the Route v1.20 (14-Dec-2026, via Netlify preview, Wayne: "Too many requests" from the FAA twice in ten minutes; redesign under the two-patch rule): FAA queries all go through the app's pass-through, whose good answers Netlify's CDN keeps for a day for everyone (durable; errors never kept; straight to the FAA only if the pass-through fails); answers kept for the page, so a reload of the same route doesn't go out; at most 2 queries out at a time, a busy FAA retried 5 times over about 30 s (Retry-After honoured) with "FAA data busy, retrying (2 of 5)…" in the status line. -->
+<!-- Fly the Route v1.21 (14-Dec-2026, Wayne): with Labels off, the obstacles' distance symbols (the red markers on the close ones) are hidden too; the Obstacles near the path arrow is amber. -->
+<!-- v1.20 (14-Dec-2026, via Netlify preview, Wayne: "Too many requests" from the FAA twice in ten minutes; redesign under the two-patch rule): FAA queries all go through the app's pass-through, whose good answers Netlify's CDN keeps for a day for everyone (durable; errors never kept; straight to the FAA only if the pass-through fails); answers kept for the page, so a reload of the same route doesn't go out; at most 2 queries out at a time, a busy FAA retried 5 times over about 30 s (Retry-After honoured) with "FAA data busy, retrying (2 of 5)…" in the status line. -->
 <!-- v1.19 (14-Dec-2026, via Netlify preview, Wayne): Labels button in the flight bar (after Profile) shows or hides the 3-D labels (obstacles, waypoints, airspace names); Spotlight keeps its own; remembered on the device. -->
 <!-- v1.18 (14-Dec-2026, via Netlify preview, Wayne): en-route detail in Fly: a square of sharp Esri imagery (zoom 15 below 2,500 ft AGL, 14 to 6,000, 13 above) on finer terrain rides just ahead of the aircraft, fades in, hides the coarse terrain under it and is dropped behind; blends back to the coarse surface at its edges and near the airports; not built in Spotlight. -->
 <!-- v1.17 (14-Dec-2026, Wayne): "Obstacles near the path" is closed by default (the Hudson River sample lists hundreds); a tap on the heading opens it; the closed heading shows how many are en route within 500 ft. -->
@@ -102,7 +103,7 @@
 <script src="route.js?v=1.20"></script>
 <script src="obstacles.js?v=1.5"></script>   <!-- v1.14: shared FAA obstacles (3-D models, tooltips); App Conventions §3k -->
 <script src="pfd.js?v=1.2"></script>
-<script src="route3d.js?v=1.19"></script>
+<script src="route3d.js?v=1.21"></script>
 <style>
   :root{
     --bg-deep:#10141a;
@@ -422,7 +423,7 @@
   /* v1.17: Obstacles near the path folds (closed by default), with a disclosure arrow and the count on the heading */
   .obs-sec > summary{ cursor:pointer; list-style:none; display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; }
   .obs-sec > summary::-webkit-details-marker{ display:none; }
-  .obs-sec > summary::before{ content:'▸'; color:#7fd6ee; font-size:12px; transition:transform .15s; display:inline-block; }
+  .obs-sec > summary::before{ content:'▸'; color:var(--amber); font-size:12px; transition:transform .15s; display:inline-block; }
   .obs-sec[open] > summary::before{ transform:rotate(90deg); }
   .obs-sec > summary h3{ display:inline; margin:0; }
   .obs-sec .obs-count{ font-size:12px; color:var(--text-muted); }
@@ -728,7 +729,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v1.20</span>
+    <span class="ver mono">v1.21</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
