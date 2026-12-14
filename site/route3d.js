@@ -130,7 +130,13 @@
     { const idx = []; for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++){ const a = j * NX + i, b2 = a + 1, c = a + NX, d = c + 1; idx.push(a, c, b2, b2, c, d); } tg.setIndex(idx); }
     tg.computeVertexNormals();
     const tex = freeOnUpload(new THREE.CanvasTexture(img.cv)); tex.anisotropy = aniso;
-    world.add(new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ map: tex })));
+    const terrMat = new THREE.MeshLambertMaterial({ map: tex });
+    // v1.18: a rectangle (x0, z0, x1, z1) of this terrain can be hidden while the en-route detail patch covers it (below)
+    const HOLE = { value: new THREE.Vector4(1, 1, -1, -1) };
+    terrMat.onBeforeCompile = sh => { sh.uniforms.uHole = HOLE;
+      sh.vertexShader = 'varying vec2 vHoleXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHoleXZ = position.xz;');
+      sh.fragmentShader = 'uniform vec4 uHole;\nvarying vec2 vHoleXZ;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (vHoleXZ.x > uHole.x && vHoleXZ.x < uHole.z && vHoleXZ.y > uHole.y && vHoleXZ.y < uHole.w) discard;'); };
+    world.add(new THREE.Mesh(tg, terrMat));
     // v0.96 (Wayne: sky showed past the edge of the terrain): an outer ring of coarse terrain and imagery, the box grown to twice
     // its span (half its width / height more on each side), loaded after the view opens so it costs no wait: terrain at a zoom of at
     // most 16 tiles, imagery at most ~64 tiles (one mosaic, freed once on the GPU), a grid of about 30,000 points with a hole where
@@ -330,6 +336,68 @@
         world.add(new THREE.Mesh(g, mat));
         const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade); else { mat.transparent = false; mat.needsUpdate = true; } }; fade(); }
     })();
+
+    // ---------- v1.18 (14-Dec-2026, Wayne: Hudson River at 600 ft looked soft en route): en-route detail patch ----------
+    // While flying (not in Spotlight), a square of sharp Esri imagery on finer terrain rides just ahead of the aircraft: about
+    // 4 NM across at zoom 15 below 2,500 ft AGL (~4 m a pixel), 8 NM at zoom 14 to 6,000 ft AGL, 16 NM at zoom 13 above; terrain from
+    // Terrain Tiles two zooms lower (~19 m at zoom 13) on a 30 m grid (45 m on phones). It moves up every half its width, fades in,
+    // and the coarse terrain under it is hidden; the one behind is dropped (phones: Safari's memory, v0.87). Its heights blend back
+    // to the coarse surface at its edges and within the airports' sharp squares, so runways, buildings, obstacles and AGL readouts
+    // keep the surface they were built on. A picture aid only.
+    const DET = { cur: null, busy: false, keep: new Set(), z: 0 };
+    const detAptRects = [Sm[0], Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]].filter(Boolean).map(c => {
+      const dLat = 4 / 60, dLon = dLat / Math.cos(c.lat * Math.PI / 180), a = P.toXZ([c.lat + dLat, c.lon - dLon]), b2 = P.toXZ([c.lat - dLat, c.lon + dLon]);
+      return [Math.min(a[0], b2[0]), Math.min(a[1], b2[1]), Math.max(a[0], b2[0]), Math.max(a[1], b2[1])]; });
+    const detAt = sv => { let lo = 0, hi = Sm.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].s <= sv) lo = m; else hi = m; } return Sm[lo]; };
+    async function detBuild(cx, cz, z){
+      const HS = Math.min(2 * NM * 2 ** (15 - z), (x1 - x0) / 2, (z1 - z0) / 2);
+      cx = Math.max(x0 + HS, Math.min(x1 - HS, cx)); cz = Math.max(z0 + HS, Math.min(z1 - HS, cz));
+      const r = [cx - HS, cz - HS, cx + HS, cz + HS];
+      const L = [P.toLL(r[0], r[1]), P.toLL(r[2], r[1]), P.toLL(r[0], r[3]), P.toLL(r[2], r[3])];
+      const bb = { n: Math.max(...L.map(q => q[0])), s: Math.min(...L.map(q => q[0])), w: Math.min(...L.map(q => q[1])), e: Math.max(...L.map(q => q[1])) };
+      // imagery: our own mosaic, so the tiles shared with the next patch are kept, and the rest let go
+      const I = RC.tileRange(bb, z), ims = await RC.pool(I.list, 8, ([x, y]) => imageTile(z, x, y));
+      const prev = DET.keep; DET.keep = new Set(I.list.map(([x, y]) => z + '/' + x + '/' + y));
+      prev.forEach(k => { if (!DET.keep.has(k)) IT.delete(k); });
+      if (!my.alive) return null;
+      const W = (I.tx1 - I.tx0 + 1) * 256, Hh = (I.ty1 - I.ty0 + 1) * 256, K = Math.min(1, MAXPX / Math.max(W, Hh)), cv = document.createElement('canvas');
+      cv.width = Math.round(W * K); cv.height = Math.round(Hh * K); const g = cv.getContext('2d'); g.fillStyle = '#6b6252'; g.fillRect(0, 0, cv.width, cv.height);
+      I.list.forEach(([x, y], i) => { if (ims[i]) g.drawImage(ims[i], (x - I.tx0) * 256 * K, (y - I.ty0) * 256 * K, 256 * K + 1, 256 * K + 1); });
+      let T = null; try { T = await RC.terrain(bb, Math.max(10, z - 2)); } catch (e){}
+      if (!my.alive) return null;
+      const cell = (PHONE ? 45 : 30) * 2 ** (15 - z), n = Math.ceil(2 * HS / cell) + 1, st = 2 * HS / (n - 1), BW = .12 * 2 * HS, AB = .5 * NM;
+      const ps = new Float32Array(n * n * 3), pu = new Float32Array(n * n * 2), span = [I.tx1 - I.tx0 + 1, I.ty1 - I.ty0 + 1];
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){
+        const x = r[0] + i * st, zz = r[1] + j * st, k = j * n + i, ll = P.toLL(x, zz), hc = hAt0(x, zz);
+        let w = Math.min(1, Math.min(i, n - 1 - i, j, n - 1 - j) * st / BW);
+        detAptRects.forEach(R => { const dx = Math.max(R[0] - x, 0, x - R[2]), dz = Math.max(R[1] - zz, 0, zz - R[3]); w = Math.min(w, Math.hypot(dx, dz) / AB); });
+        const hf = T && T.missing === 0 ? T.elevM(ll[0], ll[1]) : hc, h = hc + w * (hf - hc);
+        ps[k*3] = x; ps[k*3+1] = h + 1; ps[k*3+2] = zz;
+        const [mx, my2] = RC.merc(ll[0], ll[1], z); pu[k*2] = (mx - I.tx0) / span[0]; pu[k*2+1] = 1 - (my2 - I.ty0) / span[1]; }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(ps, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(pu, 2));
+      { const idx = []; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++){ const q = j * n + i; idx.push(q, q + n, q + 1, q + 1, q + n, q + n + 1); } geo.setIndex(idx); }
+      geo.computeVertexNormals();
+      const t = freeOnUpload(new THREE.CanvasTexture(cv)); t.anisotropy = aniso;
+      const mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = 1; world.add(mesh);
+      return { mesh, mat, r, c: [cx, cz], HS, z, cell: st };
+    }
+    const detDrop = q => { if (!q) return; world.remove(q.mesh); q.mesh.geometry.dispose(); if (q.mat.map) q.mat.map.dispose(); q.mat.dispose(); };
+    function detailTick(s){
+      if (DET.busy || SPOT || !my.alive) return;
+      const agl = (s.alt - s.gnd) * FT, z = agl < 2500 ? 15 : agl < 6000 ? 14 : 13, HS = 2 * NM * 2 ** (15 - z);
+      const a = detAt(s.s + .45 * HS), cur = DET.cur;
+      if (cur && cur.z === z && Math.hypot(a.x - cur.c[0], a.z - cur.c[1]) < .5 * HS) return;
+      if (cur && cur.z !== z && Math.hypot(a.x - cur.c[0], a.z - cur.c[1]) < .5 * HS && Math.abs(agl - (cur.z === 15 ? 2500 : 6000)) < 300) return;   // no flapping at the boundary
+      DET.busy = true;
+      detBuild(a.x, a.z, z).then(q => { if (!q){ DET.busy = false; return; }
+        const t0 = performance.now(), fade = () => { if (!my.alive) return; const f = Math.min(1, (performance.now() - t0) / 600); q.mat.opacity = f;
+          if (f < 1){ requestAnimationFrame(fade); return; }
+          q.mat.transparent = false; q.mat.polygonOffsetFactor = q.mat.polygonOffsetUnits = -1; q.mat.needsUpdate = true;
+          const old = DET.cur; DET.cur = q; detDrop(old); const e = q.cell * 1.01;
+          HOLE.value.set(q.r[0] + e, q.r[1] + e, q.r[2] - e, q.r[3] - e); DET.busy = false; };
+        fade(); }).catch(() => { DET.busy = false; });
+    }
 
     // ---------- v0.65 (Wayne): 3-D buildings around the two airports, from FEMA's USA Structures ----------
     // FEMA / ORNL building footprints (every US structure over 450 sq ft; public domain), within 1.5 NM of the departure runway and the
@@ -1312,7 +1380,7 @@
       { const bn = SPOT ? null : bannerFor(s.s); alertEl.hidden = !bn;   // v0.53: the Spotlight tag replaces the banner, which sat over the aircraft
         if (bn){ const t = bn.txt + (FP.rate ? '' : bn.leave ? '' : ' · slowed to 4×');
           if (alertEl.textContent !== t) alertEl.textContent = t; alertEl.style.borderColor = bn.obs ? '#ff5a4a' : (CSS[bn.e.kind] || '#4a8ae8'); alertEl.classList.toggle('leave', !!bn.leave); } }
-      F.sNow = s.s; markAc(s); recStep(s, now);
+      F.sNow = s.s; markAc(s); recStep(s, now); detailTick(s);   // v1.18: en-route detail patch
       if (SPOT && F.cam === 'spot' && now - (F.spotT || 0) > 500){ F.spotT = now; const k = spotKeyOf(targetsAt(s.s).spot); if (k && k !== F.spotKey) spotFrame(true); }
       { const bh = bar.offsetHeight + 14; if (F.bh !== bh){ F.bh = bh; strip.style.bottom = bh + 'px'; } alertEl.style.bottom = (bh + (strip.hidden ? 0 : strip.offsetHeight + 8)) + 'px'; }
       if (now - F.miniT > 90){ F.miniT = now; drawMini(s); if (!strip.hidden || recProf()) drawStrip(s); }
