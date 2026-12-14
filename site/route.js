@@ -109,6 +109,20 @@
   function latLonTok(t){
     const ALT = '(?:\\/(?:[NK]\\d{4})?([FA])(\\d{3}))?$';
     let lat, lon, alt, raw;
+    // v1.15 (Wayne): degrees-minutes-seconds as ForeFlight writes them, 40°41'22"N/74°01'56"W (also 40°41.37'N/074°01.93'W,
+    // N40°41'22"/W74°01'56", typed curly quotes or ′ ″, º or ˚ for the degree sign); /F085 may follow
+    const D = t.replace(/[º˚]/g, '°').replace(/[’‘′]/g, "'").replace(/[”“″]|''/g, '"');
+    const H = '([NSEW])?(\\d{1,3})°(?:(\\d{1,2}(?:\\.\\d+)?)\')?(?:(\\d{1,2}(?:\\.\\d+)?)")?([NSEW])?';
+    const dm = D.includes('°') && D.match(new RegExp('^' + H + '\\/?' + H + '(?:\\/(?:[NK]\\d{4})?([FA])(\\d{3}))?$'));
+    if (dm){
+      const half = (h1, d, mi, s, h2, ns) => { const h = h1 || h2; if (!h || (h1 && h2) || (ns ? !/[NS]/.test(h) : !/[EW]/.test(h)) || +(mi || 0) >= 60 || +(s || 0) >= 60) return NaN;
+        return (+d + (+mi || 0) / 60 + (+s || 0) / 3600) * (/[SW]/.test(h) ? -1 : 1); };
+      lat = half(dm[1], dm[2], dm[3], dm[4], dm[5], true); lon = half(dm[6], dm[7], dm[8], dm[9], dm[10], false);
+      if (!isFinite(lat) || !isFinite(lon)) return null;
+      alt = dm[12]; raw = D.replace(/\/(?:[NK]\d{4})?[FA]\d{3}$/, '');
+      const short = Math.abs(lat).toFixed(2) + (lat < 0 ? 'S' : 'N') + ' ' + Math.abs(lon).toFixed(2) + (lon < 0 ? 'W' : 'E');
+      return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { id: raw, label: raw, ll: [lat, lon], short, altFt: alt ? +alt * 100 : null } : null;
+    }
     let m = t.match(new RegExp('^([+-]?\\d{1,2}(?:\\.\\d+)?)\\/([+-]?\\d{1,3}(?:\\.\\d+)?)' + ALT));
     if (m && (m[1].includes('.') || m[2].includes('.') || m[2].replace(/^[+-]/, '').length === 3)){ lat = +m[1]; lon = +m[2]; alt = m[4]; raw = m[1] + '/' + m[2]; }
     else {
