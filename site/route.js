@@ -17,25 +17,45 @@
   const angDiff = (a, b) => { const d = Math.abs(((a - b) % 360 + 540) % 360 - 180); return d; };
 
   // ---------- FAA ADDS queries (direct; the Netlify pass-through if the browser is refused) ----------
-  let viaProxy = false;
   // v1.04 (Wayne: "locking up and won't Show Route"): a request that never answers used to hang the lookup for good; each now gives
   // up after a while (and is tried again like any other failure)
   const tfetch = (url, ms = 15000) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
     return fetch(url, { signal: c.signal }).finally(() => clearTimeout(t)); };
-  async function adds(svc, params){
-    const qs = new URLSearchParams(Object.assign({ f: 'geojson', outSR: '4326' }, params)).toString();
-    // the FAA's service sometimes answers "Too many requests" (seen 10-Dec-2026): wait and try again, up to 4 times
-    let last = null;
-    for (let k = 0; k < 4; k++){
-      if (k) await new Promise(ok => setTimeout(ok, 1200 * k + Math.random() * 600));
+  // v1.20 (14-Dec-2026, Wayne: the FAA's "Too many requests" twice in ten minutes; redesign per the two-patch rule):
+  //  1. every query goes through the app's own pass-through (netlify/functions/adds.js), whose answers Netlify's CDN keeps for a day
+  //     for everyone, so repeats don't reach the FAA; straight to the FAA only if the pass-through itself fails (not when the FAA is busy);
+  //  2. answers are kept for this page, so a reload of the same route doesn't go out at all;
+  //  3. at most 2 queries out at a time, and a busy FAA is retried 5 times, spaced out (about 30 s in all, honouring Retry-After),
+  //     with "FAA data busy, retrying (2 of 5)…" in the status line (RC.onBusy) in place of failing.
+  const ADDS_MEM = new Map(), ADDS_TRIES = 5, ADDS_WAIT = [0, 2000, 4000, 8000, 14000];
+  let addsOut = 0; const addsQ = [];
+  const addsSlot = () => new Promise(ok => { if (addsOut < 2){ addsOut++; ok(); } else addsQ.push(ok); });
+  const addsFree = () => { const n = addsQ.shift(); if (n) n(); else addsOut--; };
+  const busyMsg = /too many|rate|throttl|exceed|busy|try again/i;
+  async function addsNet(svc, qs){
+    let last = null, wait = 0;
+    for (let k = 0; k < ADDS_TRIES; k++){
+      if (k){ try { window.RC.onBusy && window.RC.onBusy(k + 1, ADDS_TRIES); } catch (e){} await new Promise(ok => setTimeout(ok, Math.max(wait, ADDS_WAIT[k]) + Math.random() * 800)); }
+      wait = 0; await addsSlot();
       try {
-        const r = viaProxy ? await tfetch('/.netlify/functions/adds?svc=' + svc + '&' + qs, 20000) : await tfetch(ADDS + svc + '/FeatureServer/0/query?' + qs);
+        let r; try { r = await tfetch('/.netlify/functions/adds?svc=' + svc + '&' + qs, 25000); }
+        catch (e){ r = null; }
+        if (!r || (r.status >= 500 && r.status !== 503 && r.status !== 504)) r = await tfetch(ADDS + svc + '/FeatureServer/0/query?' + qs, 20000);   // the pass-through itself failed
+        if (r.status === 429 || r.status === 503){ wait = (+r.headers.get('Retry-After') || 0) * 1000; last = new Error('FAA data (' + svc + '): too many requests'); continue; }
         if (!r.ok){ last = new Error('FAA data (' + svc + ') answered ' + r.status); continue; }
         const j = await r.json(); if (!j.error) return j;
-        last = new Error('FAA data (' + svc + '): ' + (j.error.message || 'error'));
-      } catch (e){ if (e && e.name === 'AbortError'){ last = new Error('FAA data (' + svc + ') did not answer in time'); continue; } if (!viaProxy){ viaProxy = true; k--; continue; } last = e; }   // refused by the browser (CORS): use the app's pass-through
+        last = new Error('FAA data (' + svc + '): ' + (j.error.message || 'error')); if (!busyMsg.test(j.error.message || '') && k >= 1) break;
+      } catch (e){ last = e && e.name === 'AbortError' ? new Error('FAA data (' + svc + ') did not answer in time') : e; }
+      finally { addsFree(); }
     }
     throw last;
+  }
+  function adds(svc, params){
+    const qs = new URLSearchParams(Object.assign({ f: 'geojson', outSR: '4326' }, params)).toString(), key = svc + '?' + qs;
+    if (ADDS_MEM.has(key)) return ADDS_MEM.get(key);
+    const p = addsNet(svc, qs); ADDS_MEM.set(key, p); p.catch(() => ADDS_MEM.delete(key));
+    if (ADDS_MEM.size > 150) ADDS_MEM.delete(ADDS_MEM.keys().next().value);
+    return p;
   }
   // every page of a query (ADDS returns up to 2,000 features at a time)
   async function addsAll(svc, params){
@@ -685,5 +705,5 @@
     return { lat, ins, step, skims };
   }
 
-  window.RC = { airport, findAirports, nearAirports, runwaysCached, obstacles, NM, FT, KT, G0, rad, deg, proj, distM, brg, angDiff, parseRoute, resolve, runways, ends, pickEnd, airspace, inAs, band, lim, limTxt, terrain, terrainTile, merc, pool, tileRange, buildPath, crossings, viaProxy: () => viaProxy };
+  window.RC = { airport, findAirports, nearAirports, runwaysCached, obstacles, NM, FT, KT, G0, rad, deg, proj, distM, brg, angDiff, parseRoute, resolve, runways, ends, pickEnd, airspace, inAs, band, lim, limTxt, terrain, terrainTile, merc, pool, tileRange, buildPath, crossings, viaProxy: () => false, onBusy: null };
 })();

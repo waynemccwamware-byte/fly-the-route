@@ -1,5 +1,5 @@
 // Fly the Route — v0.1 (10-Dec-2026): pass-through to the FAA's Aeronautical Data Delivery Service (ADDS) open-data
-// feature services, used only if the browser can't query them directly (CORS). Read-only; a fixed list of services.
+// feature services: since v1.20 every FAA query goes through here, so Netlify's cache can answer repeats (was: only if CORS failed). Read-only; a fixed list of services.
 // Source: FAA AIS on ArcGIS Online, https://adds-faa.opendata.arcgis.com (public, no key).
 // No npm packages (App Conventions §1).
 //
@@ -16,9 +16,17 @@ exports.handler = async (event) => {
   try {
     const res = await fetch(url);
     const body = await res.text();
+    // v1.20 (14-Dec-2026, Wayne: "Too many requests" from the FAA): every query now comes through here, and a good answer is kept in
+    // Netlify's CDN (shared by everyone using the app, durable across its edges) for a day, and served stale for up to a week while it
+    // refreshes; a new deploy clears it. The FAA's data changes on its 28/56-day cycle. Errors (including the FAA's "Too many
+    // requests", which can come back as 200 with an error body) are never kept.
+    let good = res.ok; if (good){ try { good = !JSON.parse(body).error; } catch (e){ good = false; } }
     return {
       statusCode: res.status,
-      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': res.ok ? 'public, max-age=21600' : 'no-store' },
+      headers: good
+        ? { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=3600',
+            'Netlify-CDN-Cache-Control': 'public, durable, max-age=86400, stale-while-revalidate=604800', 'Netlify-Vary': 'query' }
+        : { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Netlify-CDN-Cache-Control': 'no-store' },
       body,
     };
   } catch (e) {
