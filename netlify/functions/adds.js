@@ -1,5 +1,9 @@
-// Fly the Route — v0.1 (10-Dec-2026): pass-through to the FAA's Aeronautical Data Delivery Service (ADDS) open-data
-// feature services: since v1.20 every FAA query goes through here, so Netlify's cache can answer repeats (was: only if CORS failed). Read-only; a fixed list of services.
+// Shared by Fly the Route, Fly the Approach and Mexican Airstrips (keep the three identical; App Conventions §3m).
+// v0.3 (14-Dec-2026, Wayne: the FAA's "Too many requests"): good answers kept in Netlify's CDN for a day (durable, shared by everyone,
+// stale for up to a week while refreshing, cleared by a deploy); errors, including the FAA's 200-with-error-body, never kept.
+// v0.2 (14-Dec-2026) adds ?meta=1 (the layer's own description, for its last-edit date),
+// used by the shared site/obstacles.js. Fly the Route — v0.1 (10-Dec-2026): pass-through to the FAA's Aeronautical Data Delivery Service (ADDS) open-data
+// feature services (Fly the Route sends every FAA query through here since its v1.20). Read-only; a fixed list of services.
 // Source: FAA AIS on ArcGIS Online, https://adds-faa.opendata.arcgis.com (public, no key).
 // No npm packages (App Conventions §1).
 //
@@ -12,14 +16,10 @@ exports.handler = async (event) => {
   const q = Object.assign({}, (event && event.queryStringParameters) || {});
   const svc = q.svc; delete q.svc;
   if (!OK.has(svc)) return { statusCode: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: 'Unknown service' };
-  const url = BASE + svc + '/FeatureServer/0/query?' + new URLSearchParams(q).toString();
+  const url = q.meta ? BASE + svc + '/FeatureServer/0?f=json' : BASE + svc + '/FeatureServer/0/query?' + new URLSearchParams(q).toString();
   try {
     const res = await fetch(url);
     const body = await res.text();
-    // v1.20 (14-Dec-2026, Wayne: "Too many requests" from the FAA): every query now comes through here, and a good answer is kept in
-    // Netlify's CDN (shared by everyone using the app, durable across its edges) for a day, and served stale for up to a week while it
-    // refreshes; a new deploy clears it. The FAA's data changes on its 28/56-day cycle. Errors (including the FAA's "Too many
-    // requests", which can come back as 200 with an error body) are never kept.
     let good = res.ok; if (good){ try { good = !JSON.parse(body).error; } catch (e){ good = false; } }
     return {
       statusCode: res.status,
