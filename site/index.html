@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- Fly the Route v1.15 (14-Dec-2026, Wayne): lat/long points in degrees-minutes-seconds as ForeFlight copies them, 40°41'22"N/74°01'56"W (also decimal minutes, hemisphere letter first, curly quotes or ′ ″), /F085 after them too; his KEWR TICKL DECKR … KPOU Hudson route showed them "not understood". -->
+<!-- Fly the Route v1.16 (14-Dec-2026, Wayne): fourth sample route KEWR KHPN Hudson River (KEWR TICKL DECKR, five lat/long points up the Hudson, KHPN), 600 ft MSL. -->
+<!-- v1.15 (14-Dec-2026, Wayne): lat/long points in degrees-minutes-seconds as ForeFlight copies them, 40°41'22"N/74°01'56"W (also decimal minutes, hemisphere letter first, curly quotes or ′ ″), /F085 after them too; his KEWR TICKL DECKR … KPOU Hudson route showed them "not understood". -->
 <!-- v1.14 (14-Dec-2026, via Netlify preview, Wayne; from Fly the Approach v0.8): obstacles drawn in 3-D by FAA type at true size, painted and lit from the FAA codes, pylons joined by wires; distance symbol and line only on the close ones (within 500 ft of the planned path, outside the terminal areas); map tooltips with the FAA details (marking, accuracy, study). Shared site/obstacles.js v1.4. -->
 <!-- v1.13 (13-Dec-2026, Wayne): the ✕ in Departure, Route and Arrival takes the shared clear button's look (App Conventions §3j, ggp-airport.js v1.1): a 22 px filled grey × disc inside the field's right end, with a bigger finger target; a tap keeps the keyboard up. -->
 <!-- v1.12 (12-Dec-2026, Wayne): Departure / Arrival also find airports the FAA and openAIP data don't have, by name or code, from OurAirports (netlify/functions/ourairports.js, a copy of Fly the Approach's apt.js): private US airstrips (0CA3) and Mexican airports (MMLT); their runways from OurAirports' ends (or heading, approximate). -->
@@ -714,7 +715,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v1.15</span>
+    <span class="ver mono">v1.16</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
@@ -745,7 +746,7 @@
           <label>Arrival runway<select id="arrRwy" class="fld rw"><option value="">Auto</option></select></label>
           <span class="gobtns" style="display:inline-flex;gap:8px;align-items:flex-end;align-self:flex-end;flex-wrap:wrap">
           <button class="btn primary" id="go" type="button">Show route</button>
-          <select class="btn samp-sel" id="sample" title="Load one of our sample routes, with its settings, and show it" aria-label="Sample routes"><option value="" selected>Sample routes ▾</option><option value="0">KOXR KAVX SFRA</option><option value="1">KFUL KWHP Coastal</option><option value="2">KWJF L09 Trona Gap</option></select><span class="samp-note">Note: our sample routes may contain intentional "gotchas".</span>
+          <select class="btn samp-sel" id="sample" title="Load one of our sample routes, with its settings, and show it" aria-label="Sample routes"><option value="" selected>Sample routes ▾</option><option value="0">KOXR KAVX SFRA</option><option value="1">KFUL KWHP Coastal</option><option value="2">KWJF L09 Trona Gap</option><option value="3">KEWR KHPN Hudson River</option></select><span class="samp-note">Note: our sample routes may contain intentional "gotchas".</span>
           </span>
         </div>
         <div class="wps" id="wps"></div>
@@ -955,6 +956,7 @@
     { name: 'KOXR KAVX SFRA', dep: 'KOXR', route: 'SMO VPLSR/F085', arr: 'KAVX', initFt: '3500', climb: '500', desc: '500', gs: '120', rw: {} },
     { name: 'KFUL KWHP Coastal', dep: 'KFUL', route: 'LAX/123/13 LAX LAX/323/10 CHATY', arr: 'KWHP', initFt: '6500', climb: '500', desc: '500', gs: '120', rw: { KFUL: '24', KWHP: '12' } },
     { name: 'KWJF L09 Trona Gap', dep: 'KWJF', route: 'KMHV JEBUR 35.818594/-117.262815 35.887024/-116.797384 L06 TUCKY', arr: 'L09', initFt: '5500', climb: '500', desc: '500', gs: '120', rw: { KWJF: '24' } },   // v1.01 (Wayne)
+    { name: 'KEWR KHPN Hudson River', dep: 'KEWR', route: 'TICKL DECKR 40°41\'22"N/74°01\'56"W 40°45\'23"N/74°00\'53"W 40°52\'48"N/73°56\'15"W 40°58\'27"N/73°53\'48"W 41°04\'12"N/73°53\'47"W', arr: 'KHPN', initFt: '600', climb: '500', desc: '500', gs: '120', rw: {} },   // v1.16 (Wayne)
   ];
   $('sample').addEventListener('change', () => {
     const SAMPLE = SAMPLES[+$('sample').value]; $('sample').value = ''; if (!SAMPLE) return;
