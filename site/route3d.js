@@ -201,14 +201,19 @@
 
     // ---------- labels (outside the scaled group, so they keep their shape) ----------
     const labels = [];
+    // v1.23 (14-Dec-2026, Wayne: labels too big, full screen most of all): a label's size is fixed on screen in any window:
+    // 18 px tall for a waypoint (size .032), the others in proportion (airspace .026 ≈ 15 px, obstacle .024 ≈ 13.5 px, Spotlight .018 ≈ 10 px);
+    // they were a share of the view's height. LBL_K (the waypoint size) is refitted when the height or field of view changes.
+    let LBL_K = .032, LBL_Q = 0;
+    const fitLabels = () => { const H = renderer.domElement.clientHeight, q5 = camera.projectionMatrix.elements[5] * H; if (!H || q5 === LBL_Q) return;
+      LBL_Q = q5; LBL_K = 2 * 18 / q5; labels.forEach(L => { const k = L.size * LBL_K / .032; L.s.scale.set(k * L.ar, k, 1); }); };
     const label = (text, color, x, h, z, size = .032, far = 9e9) => { const c = document.createElement('canvas'), ctx = c.getContext('2d'), f = 44;
       ctx.font = `600 ${f}px "IBM Plex Mono", monospace`; const w = Math.ceil(ctx.measureText(text).width) + 28; c.width = w; c.height = f + 24;
       ctx.font = `600 ${f}px "IBM Plex Mono", monospace`; ctx.fillStyle = 'rgba(10,12,16,.82)'; ctx.fillRect(0, 0, w, c.height);
       ctx.fillStyle = color; ctx.textBaseline = 'middle'; ctx.fillText(text, 14, c.height / 2 + 2);
       const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter;
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, transparent: true }));
-      s.scale.set(size * w / c.height, size, 1); s.center.set(-0.06, 0.5); s.renderOrder = 10; scene.add(s);
-      const L = { s, x, h, z, far }; labels.push(L); s.position.set(x, Y(h), z); return L; };
+      const L = { s, x, h, z, far, size, ar: w / c.height }; s.scale.set(size * LBL_K / .032 * L.ar, size * LBL_K / .032, 1); s.center.set(-0.06, 0.5); s.renderOrder = 10; scene.add(s); labels.push(L); s.position.set(x, Y(h), z); return L; };
     const placeLabels = () => labels.forEach(L => L.s.position.set(L.x, Y(L.h), L.z));
 
     // ---------- airspace volumes ----------
@@ -1494,6 +1499,7 @@
       labels.forEach(L => { L.s.visible = (!L.forAs || !L.forAs.every(off)) && (FP.labels !== false || !!L.spotFor) && (SPOT && F.on ? !!L.spotFor && spotOn.has(L.spotFor) : !L.spotFor && camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1)
         && (!F.on || L.wpS == null || (L.wpS - sNow < 12 * NM && sNow - L.wpS < NM))); });
       if (obs3d) obs3d.tick(camera, now || performance.now());   // v1.14: strobes, blades, widening, distance symbols
+      fitLabels();   // v1.23
       if (obs3d && FP.labels === false) obs3d.group.children.forEach(c => { if (c.isSprite && c.renderOrder === 10) c.visible = false; });   // v1.21 (Wayne): Labels off also hides the distance symbols (shared obstacles.js unchanged)
       if (obsPosts.length && !(++obsTick % 6)) obsPosts.forEach(m => { const d = camera.position.distanceTo(m.position), w = Math.max(3, Math.min(120, d * .004)); m.scale.x = m.scale.z = w; });
       if (F.on && !(obsTick % 9)) fadeAirspace(true);
