@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- Fly the Route v1.16 (14-Dec-2026, Wayne): fourth sample route KEWR KHPN Hudson River (KEWR TICKL DECKR, five lat/long points up the Hudson, KHPN), 600 ft MSL. -->
+<!-- Fly the Route v1.17 (14-Dec-2026, Wayne): "Obstacles near the path" is closed by default (the Hudson River sample lists hundreds); a tap on the heading opens it; the closed heading shows how many are en route within 500 ft. -->
+<!-- v1.16 (14-Dec-2026, Wayne): fourth sample route KEWR KHPN Hudson River (KEWR TICKL DECKR, five lat/long points up the Hudson, KHPN), 600 ft MSL. -->
 <!-- v1.15 (14-Dec-2026, Wayne): lat/long points in degrees-minutes-seconds as ForeFlight copies them, 40°41'22"N/74°01'56"W (also decimal minutes, hemisphere letter first, curly quotes or ′ ″), /F085 after them too; his KEWR TICKL DECKR … KPOU Hudson route showed them "not understood". -->
 <!-- v1.14 (14-Dec-2026, via Netlify preview, Wayne; from Fly the Approach v0.8): obstacles drawn in 3-D by FAA type at true size, painted and lit from the FAA codes, pylons joined by wires; distance symbol and line only on the close ones (within 500 ft of the planned path, outside the terminal areas); map tooltips with the FAA details (marking, accuracy, study). Shared site/obstacles.js v1.4. -->
 <!-- v1.13 (13-Dec-2026, Wayne): the ✕ in Departure, Route and Arrival takes the shared clear button's look (App Conventions §3j, ggp-airport.js v1.1): a 22 px filled grey × disc inside the field's right end, with a bigger finger target; a tap keeps the keyboard up. -->
@@ -415,6 +416,15 @@
   .tip{ position:absolute; z-index:5; pointer-events:none; padding:6px 9px; border-radius:6px; background:rgba(16,20,26,.95); border:1px solid var(--bezel-hi); font:500 12px/1.45 'IBM Plex Mono', monospace; color:var(--text-primary); white-space:nowrap; }
   .tip[hidden]{ display:none; }
   .sec{ margin-top:12px; }
+  /* v1.17: Obstacles near the path folds (closed by default), with a disclosure arrow and the count on the heading */
+  .obs-sec > summary{ cursor:pointer; list-style:none; display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; }
+  .obs-sec > summary::-webkit-details-marker{ display:none; }
+  .obs-sec > summary::before{ content:'▸'; color:#7fd6ee; font-size:12px; transition:transform .15s; display:inline-block; }
+  .obs-sec[open] > summary::before{ transform:rotate(90deg); }
+  .obs-sec > summary h3{ display:inline; margin:0; }
+  .obs-sec .obs-count{ font-size:12px; color:var(--text-muted); }
+  .obs-sec .obs-count b{ color:#ff8a75; font-weight:600; }
+  .obs-sec > #obsList{ margin-top:4px; }
   table.asp{ width:100%; border-collapse:collapse; font-size:12.5px; }
   table.asp th{ text-align:left; font-weight:500; color:var(--text-muted); padding:4px 8px 4px 0; border-bottom:1px solid var(--bezel-hi); }
   table.asp td{ padding:5px 8px 5px 0; border-bottom:1px solid var(--bezel); vertical-align:top; }
@@ -715,7 +725,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v1.16</span>
+    <span class="ver mono">v1.17</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
@@ -776,10 +786,10 @@
           <p class="sub">From the planned altitudes and the FAA's published limits; ATC clearances and real-world vectors not considered.</p>
           <div id="insList"></div>
         </div>
-        <div class="sec">
-          <h3>Obstacles near the path</h3>
+        <details class="sec obs-sec" id="obsSec">   <!-- v1.17 (Wayne): closed by default; the count shows on the closed heading -->
+          <summary><h3>Obstacles near the path</h3> <span class="obs-count" id="obsCount"></span></summary>
           <div id="obsList"></div>
-        </div>
+        </details>
         <p class="adv"><b>Limits of this picture.</b> Class D and Restricted area hours are not applied. Obstacles are the FAA's Digital Obstacle File: obstacles reported to the FAA, not every obstacle that exists. Floors and ceilings are drawn as published; a Class D or C ceiling marked "up to but not including" the airspace above is drawn to its published value.</p>
       </div>
     </section>
@@ -1089,14 +1099,15 @@
   // v0.4: obstacles for this path (in the background; the map, profile and table redraw when they arrive)
   let obsTok = 0;
   async function loadObs(){
-    const tok = ++obsTok, path = G.path; $('obsList').innerHTML = '<p class="sub">Loading FAA obstacles along the path…</p>';
+    const tok = ++obsTok, path = G.path; $('obsList').innerHTML = '<p class="sub">Loading FAA obstacles along the path…</p>'; $('obsCount').textContent = '· loading…';
     try { const obs = await RC.obstacles(path); if (tok !== obsTok || !G || G.path !== path) return;
       G.obs = obs; drawMap(true); drawProfile(); drawObs(); if (!$('map3d').hidden && !document.querySelector('#map3d.flying')) open3d(); }
-    catch (e){ if (tok === obsTok) $('obsList').innerHTML = `<p class="sub" style="color:var(--alert)">Couldn't load the FAA obstacles: ${esc(e && e.message || e)}</p>`; }
+    catch (e){ if (tok === obsTok) $('obsCount').textContent = "· couldn't load"; if (tok === obsTok) $('obsList').innerHTML = `<p class="sub" style="color:var(--alert)">Couldn't load the FAA obstacles: ${esc(e && e.message || e)}</p>`; }
   }
   function drawObs(){
     const O = G.obs, close = O.filter(o => o.clr < 500 && !o.term), nT = O.filter(o => o.term).length;
     const head = `${O.length} obstacle${O.length === 1 ? '' : 's'} within 1 NM of the path (0.5 NM near the runways) reach within 1,000 ft of the planned altitude; ${close.length ? `<b style="color:#ff8a75">${close.length} en route within 500 ft</b>` : 'none en route within 500 ft'}.${nT ? ` ${nT} in the departure climb below 1,000 ft or on the 3 NM final (within 0.3 NM and 200 ft of the path there) are drawn but not counted.` : ''}`;
+    $('obsCount').innerHTML = close.length ? `· <b>${close.length} en route within 500 ft</b>` : `· ${O.length ? 'none en route within 500 ft' : 'none'}`;   // v1.17
     $('obsList').innerHTML = `<p class="sub">${head}</p>` + (close.length ? `<table class="asp"><thead><tr><th></th><th>Obstacle</th><th>Top (ft MSL)</th><th>Height (ft AGL)</th><th>Along the route</th><th>Below the path</th></tr></thead><tbody>${close.map(o =>
       `<tr><td><i class="obs-k"></i></td><td>${esc(o.type)}${o.verified === 'U' ? ' <span style="color:var(--text-muted)">(unverified)</span>' : ''}</td><td class="num">${fmt(o.amsl)}</td><td class="num">${fmt(o.agl)}</td><td class="num">${(o.s / NM).toFixed(1)} NM · ${o.latNM.toFixed(1)} NM off</td><td class="num" style="color:${o.clr < 0 ? '#ff5a4a' : '#ff8a75'}">${o.clr < 0 ? 'above by ' + fmt(-o.clr) : fmt(o.clr)} ft</td></tr>`).join('')}</tbody></table>` : '');
   }
