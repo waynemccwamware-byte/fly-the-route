@@ -889,7 +889,7 @@
     const FP = { ac: 'low', rate: 0, autoSpot: true, rec: 'off', vLen: 'hl', vShape: 'wide', vOver: 'hud' };   // rate 0 = Auto (v0.3)
     try { const sv = JSON.parse(localStorage.getItem('ftrFly3') || '{}'); Object.assign(FP, sv); if ((sv.v || 0) < 2) FP.vOver = 'hud'; } catch (e){}   // v0.62 (Wayne): With overlays is the default, for situational awareness
     FP.rate = 0; FP.rec = 'off';   // v0.53 (Wayne): playback starts on Auto every time; v0.61: recording is chosen each time
-    const saveFP = () => { try { localStorage.setItem('ftrFly3', JSON.stringify({ v: 2, ac: FP.ac, autoSpot: FP.autoSpot, vLen: FP.vLen, vShape: FP.vShape, vOver: FP.vOver })); } catch (e){} };
+    const saveFP = () => { try { localStorage.setItem('ftrFly3', JSON.stringify({ v: 2, ac: FP.ac, autoSpot: FP.autoSpot, vLen: FP.vLen, vShape: FP.vShape, vOver: FP.vOver, labels: FP.labels !== false })); } catch (e){} };
     const F = { look: { yaw: 0, pitch: 0 }, on: false, play: false, t: 0, cam: 'chase', model: null, prev: null, prevH: null, drag: false, flap: 0, miniT: 0 };
     const panel = document.createElement('div'); panel.className = 'v3-fp'; panel.hidden = true; box.appendChild(panel);
     const bar = document.createElement('div'); bar.className = 'v3-fbar'; bar.hidden = true; bar.setAttribute('data-ggp-fab-avoid', ''); box.appendChild(bar);
@@ -1071,7 +1071,7 @@
         <div class="v3-grp rates">${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
         <div class="v3-grp cams">${b('cam', 'chase', 'Chase')}${b('cam', 'orbit', 'Orbit')}${b('cam', 'pilot', 'Pilot')}</div>
         <button type="button" class="cyc" data-ratecyc="1" title="Playback speed (tap to change)"></button><button type="button" class="cyc" data-camcyc="1" title="View (tap to change)"></button>
-        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><span class="v3-grp v3-end"><button type="button" data-autospot="1" aria-pressed="${FP.autoSpot}" title="Turn Spotlight on by itself when nearing, passing close to or inside airspace">Auto-Spot</button><button type="button" class="spotb" data-spot="1" title="Spotlight the airspace you're in or nearing, zoomed out so you can rotate around it (or press A)" aria-pressed="false">Spotlight</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-end="1">Exit</button></span>`;
+        <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><span class="v3-grp v3-end"><button type="button" data-autospot="1" aria-pressed="${FP.autoSpot}" title="Turn Spotlight on by itself when nearing, passing close to or inside airspace">Auto-Spot</button><button type="button" class="spotb" data-spot="1" title="Spotlight the airspace you're in or nearing, zoomed out so you can rotate around it (or press A)" aria-pressed="false">Spotlight</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-labels="1" aria-pressed="${FP.labels !== false}" title="Show or hide the labels in the 3-D view (obstacles, waypoints, airspace names); Spotlight keeps its own">Labels</button><button type="button" data-end="1">Exit</button></span>`;
     }
     // v0.88 (Wayne): the play slider's track is darker cyan where the path is inside airspace that's shown (the chips)
     function paintSlider(){
@@ -1103,6 +1103,7 @@
       else if (q.dataset.cam) setCam(q.dataset.cam);
       else if (q.dataset.snd){ SND.on = !SND.on; try { localStorage.setItem('ftrFlySnd', SND.on ? 'on' : 'off'); } catch (e2){} sndInit(); }
       else if (q.dataset.end){ flyEnd(); return; }
+      else if (q.dataset.labels){ FP.labels = FP.labels === false; saveFP(); q.setAttribute('aria-pressed', String(FP.labels)); }   // v1.19 (Wayne): Labels on / off
       else if (q.dataset.prof){ stripOn = !stripOn; try { localStorage.setItem('ftrStrip', stripOn ? 'on' : 'off'); } catch (e2){} strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn); q.setAttribute('aria-pressed', String(stripOn)); }
       else if (q.dataset.spot){ F.spotManual = true; setSpot(!SPOT); return; }
       else if (q.dataset.autospot){ FP.autoSpot = !FP.autoSpot; saveFP(); q.setAttribute('aria-pressed', String(FP.autoSpot)); if (!FP.autoSpot && SPOT && F.spotAuto) setSpot(false); return; }
@@ -1490,7 +1491,7 @@
       else { controls.update(); const g = Y(hAt(camera.position.x, camera.position.z)) + 30; if (camera.position.y < g) camera.position.y = g; }
       // v1.01 (Wayne): while flying, a waypoint's label shows only from 12 NM before it until 1 NM past it (they had piled up along the horizon)
       const sNow = F.on && !SPOT ? state().s : 0;
-      labels.forEach(L => { L.s.visible = (!L.forAs || !L.forAs.every(off)) && (SPOT && F.on ? !!L.spotFor && spotOn.has(L.spotFor) : !L.spotFor && camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1)
+      labels.forEach(L => { L.s.visible = (!L.forAs || !L.forAs.every(off)) && (FP.labels !== false || !!L.spotFor) && (SPOT && F.on ? !!L.spotFor && spotOn.has(L.spotFor) : !L.spotFor && camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1)
         && (!F.on || L.wpS == null || (L.wpS - sNow < 12 * NM && sNow - L.wpS < NM))); });
       if (obs3d) obs3d.tick(camera, now || performance.now());   // v1.14: strobes, blades, widening, distance symbols
       if (obsPosts.length && !(++obsTick % 6)) obsPosts.forEach(m => { const d = camera.position.distanceTo(m.position), w = Math.max(3, Math.min(120, d * .004)); m.scale.x = m.scale.z = w; });

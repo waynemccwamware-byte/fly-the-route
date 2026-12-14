@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- Fly the Route v1.18 (14-Dec-2026, via Netlify preview, Wayne): en-route detail in Fly: a square of sharp Esri imagery (zoom 15 below 2,500 ft AGL, 14 to 6,000, 13 above) on finer terrain rides just ahead of the aircraft, fades in, hides the coarse terrain under it and is dropped behind; blends back to the coarse surface at its edges and near the airports; not built in Spotlight. -->
+<!-- Fly the Route v1.19 (14-Dec-2026, via Netlify preview, Wayne): Labels button in the flight bar (after Profile) shows or hides the 3-D labels (obstacles, waypoints, airspace names); Spotlight keeps its own; remembered on the device. -->
+<!-- v1.18 (14-Dec-2026, via Netlify preview, Wayne): en-route detail in Fly: a square of sharp Esri imagery (zoom 15 below 2,500 ft AGL, 14 to 6,000, 13 above) on finer terrain rides just ahead of the aircraft, fades in, hides the coarse terrain under it and is dropped behind; blends back to the coarse surface at its edges and near the airports; not built in Spotlight. -->
 <!-- v1.17 (14-Dec-2026, Wayne): "Obstacles near the path" is closed by default (the Hudson River sample lists hundreds); a tap on the heading opens it; the closed heading shows how many are en route within 500 ft. -->
 <!-- v1.16 (14-Dec-2026, Wayne): fourth sample route KEWR KHPN Hudson River (KEWR TICKL DECKR, five lat/long points up the Hudson, KHPN), 600 ft MSL. -->
 <!-- v1.15 (14-Dec-2026, Wayne): lat/long points in degrees-minutes-seconds as ForeFlight copies them, 40°41'22"N/74°01'56"W (also decimal minutes, hemisphere letter first, curly quotes or ′ ″), /F085 after them too; his KEWR TICKL DECKR … KPOU Hudson route showed them "not understood". -->
@@ -100,7 +101,7 @@
 <script src="route.js?v=1.15"></script>
 <script src="obstacles.js?v=1.5"></script>   <!-- v1.14: shared FAA obstacles (3-D models, tooltips); App Conventions §3k -->
 <script src="pfd.js?v=1.2"></script>
-<script src="route3d.js?v=1.18"></script>
+<script src="route3d.js?v=1.19"></script>
 <style>
   :root{
     --bg-deep:#10141a;
@@ -726,7 +727,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v1.18</span>
+    <span class="ver mono">v1.19</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
