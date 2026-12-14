@@ -354,7 +354,7 @@
     const s1000 = (S.find(p => p.s > path.sLO && p.altFt - S[0].altFt >= 1000) || S[0]).s;
     let done = 0;
     await pool(pieces, 4, async pc => {
-      const fs = await addsAll('Digital_Obstacle_File', Object.assign({ where: `AMSL >= ${pc.floor}`, outFields: 'OAS_Number,Verified,Type_Code,Quantity,AGL,AMSL,Lighting,Lat_DD,Long_DD,City,State' }, env(pc.b)));
+      const fs = await addsAll('Digital_Obstacle_File', Object.assign({ where: `AMSL >= ${pc.floor}`, outFields: 'OAS_Number,Verified,Type_Code,Quantity,AGL,AMSL,Lighting,Lat_DD,Long_DD,City,State,Country,Marking,Horizontal,Vertical,Study,Date' }, env(pc.b)));
       fs.forEach(f => { const q = f.properties, id = q.OAS_Number || (q.Lat_DD + ',' + q.Long_DD); if (out.has(id)) return;
         const ll = f.geometry ? [f.geometry.coordinates[1], f.geometry.coordinates[0]] : [+q.Lat_DD, +q.Long_DD], xz = P.toXZ(ll);
         let best = null, bd = 1e18; pc.seg.forEach(p => { const d = (p.x - xz[0]) ** 2 + (p.z - xz[1]) ** 2; if (d < bd){ bd = d; best = p; } });
@@ -362,7 +362,8 @@
         if (lat > (nearRwy ? .5 : 1) * NM) return;
         const clr = best.altFt - (+q.AMSL); if (clr > 1000) return;
         const term = best.s <= s1000 || best.s >= path.sFF; if (term && (lat > .3 * NM || clr > 200)) return;
-        out.set(id, { id, ll, xz, s: best.s, latNM: lat / NM, agl: +q.AGL, amsl: +q.AMSL, clr, type: String(q.Type_Code || 'OBSTACLE').trim(), lit: q.Lighting, verified: q.Verified, near: nearRwy, term });
+        out.set(id, { id, ll, xz, s: best.s, latNM: lat / NM, agl: +q.AGL, amsl: +q.AMSL, clr, type: String(q.Type_Code || 'OBSTACLE').trim(), lit: q.Lighting, verified: q.Verified, near: nearRwy, term,
+          mark: String(q.Marking || 'U').trim(), hacc: String(q.Horizontal || '9').trim(), vacc: String(q.Vertical || 'I').trim(), qty: +q.Quantity || 1, jd: String(q.Date || '').trim(), study: String(q.Study || '').trim(), country: String(q.Country || '').trim() });   // v1.14: FAA codes for the shared 3-D models and tooltips (obstacles.js)
       });
     }, () => { done++; onProg && onProg(done, pieces.length); });
     return [...out.values()].sort((a, b) => a.s - b.s);

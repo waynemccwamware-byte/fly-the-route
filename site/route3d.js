@@ -512,10 +512,20 @@
       for (let k = -64; k < 128; k += 32){ x.beginPath(); x.moveTo(k, 0); x.lineTo(k + 16, 0); x.lineTo(k + 16 - 64, 64); x.lineTo(k - 64, 64); x.closePath(); x.fill(); }
       stripeTex = new THREE.CanvasTexture(c); stripeTex.wrapS = stripeTex.wrapT = THREE.RepeatWrapping; stripeTex.repeat.set(1, 4); return stripeTex; };
     const OBS = D.obs || [], obsPosts = [];
+    // v1.14 (14-Dec-2026, Wayne; from Fly the Approach v0.8): each obstacle drawn by its FAA type at true size, painted and lit from
+    // its FAA codes, pylons joined by wires (shared site/obstacles.js, GGP_OBS.scene). The distance symbol and ground-to-top line go
+    // only on the close ones (within 500 ft of the planned path, outside the terminal areas), which also keep their label.
+    // The striped posts below stay only as the fallback if obstacles.js didn't load.
+    let obs3d = null;
+    const isClose = o => o.clr < 500 && !o.term;
+    if (window.GGP_OBS && GGP_OBS.scene && OBS.length){ try {
+      const L = OBS.map(o => ({ id: o.id, lat: o.ll[0], lon: o.ll[1], type: o.type, agl: o.agl, msl: o.amsl, light: String(o.lit || 'U').trim(), mark: o.mark || 'U', qty: o.qty || 1, _o: o }));
+      obs3d = GGP_OBS.scene(THREE, L, { toXZ: ll => P.toXZ(ll), hAt, Y: h => h, flag: x => isClose(x._o), hPx: () => renderer.domElement.clientHeight || 700 });
+      world.add(obs3d.group); } catch (e) { obs3d = null; console.warn('obstacles.js', e); } }
     OBS.forEach(o => { const g = hAt(o.xz[0], o.xz[1]), top = o.amsl / FT, hgt = Math.max(15, top - g);
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshBasicMaterial({ map: stripes(), color: o.clr < 500 && !o.term ? 0xffffff : 0xb9bec6 }));
-      m.position.set(o.xz[0], g + hgt / 2, o.xz[1]); m.scale.set(1, hgt, 1); m.userData = { w: 1 }; world.add(m); obsPosts.push(m);
-      if (o.clr < 500 && !o.term) label(`${o.type.toLowerCase()} ${fmt(o.amsl)}'`, '#ff8a75', o.xz[0], top + 40, o.xz[1], .024, 25000); });
+      if (!obs3d){ const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshBasicMaterial({ map: stripes(), color: isClose(o) ? 0xffffff : 0xb9bec6 }));
+        m.position.set(o.xz[0], g + hgt / 2, o.xz[1]); m.scale.set(1, hgt, 1); m.userData = { w: 1 }; world.add(m); obsPosts.push(m); }
+      if (isClose(o)) label(`${window.GGP_OBS ? GGP_OBS.typeName(o.type) : o.type.toLowerCase()} ${fmt(o.amsl)}'`, '#ff8a75', o.xz[0], top + 40, o.xz[1], .024, 25000); });
 
     // ---------- views ----------
     let mid = [0, 0];
@@ -1414,6 +1424,7 @@
       const sNow = F.on && !SPOT ? state().s : 0;
       labels.forEach(L => { L.s.visible = (!L.forAs || !L.forAs.every(off)) && (SPOT && F.on ? !!L.spotFor && spotOn.has(L.spotFor) : !L.spotFor && camera.position.distanceTo(L.s.position) < L.far * (F.on ? .35 : 1)
         && (!F.on || L.wpS == null || (L.wpS - sNow < 12 * NM && sNow - L.wpS < NM))); });
+      if (obs3d) obs3d.tick(camera, now || performance.now());   // v1.14: strobes, blades, widening, distance symbols
       if (obsPosts.length && !(++obsTick % 6)) obsPosts.forEach(m => { const d = camera.position.distanceTo(m.position), w = Math.max(3, Math.min(120, d * .004)); m.scale.x = m.scale.z = w; });
       if (F.on && !(obsTick % 9)) fadeAirspace(true);
       if (F.on) applyAirspace(now || performance.now(), F.sNow);
