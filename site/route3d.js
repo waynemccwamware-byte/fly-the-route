@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.24 (15-Dec-2026, Wayne; from Fly the Approach v0.17): buildings from the shared site/buildings.js (types, pitched roofs, facades; FAA buildings absorbed into footprints).
    Terrain over the whole route (AWS Terrain Tiles z10 via netlify/functions/terrain.js) draped with Esri World Imagery (z11);
    Class B, C, D and the regulatory special use airspace (Prohibited, Restricted) as see-through volumes from the FAA's ADDS data,
    in the sectional chart's colours (B blue, C magenta, D blue dashed, P / R blue hatched); the planned path as an amber line
@@ -417,7 +418,7 @@
       if (BLDCACHE.has(key)) return BLDCACHE.get(key); const feats = [];
       try { for (let off = 0; off < cap; off += 2000){
           const q = new URLSearchParams({ where, geometry: `${(c.lon - dLon).toFixed(5)},${(c.lat - dLat).toFixed(5)},${(c.lon + dLon).toFixed(5)},${(c.lat + dLat).toFixed(5)}`,
-            geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'OBJECTID,HEIGHT,OCC_CLS', outSR: '4326', geometryPrecision: '6',
+            geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'OBJECTID,HEIGHT,OCC_CLS,PRIM_OCC,SQMETERS', outSR: '4326', geometryPrecision: '6',
             resultOffset: String(off), resultRecordCount: '2000', f: 'geojson' });
           const r = await fetch(FEMA_BLD + '/query?' + q); if (!r.ok) break; const j = await r.json(); if (!my.alive) return feats;
           const f = j.features || []; feats.push(...f); if (f.length < 2000) break; }
@@ -425,9 +426,23 @@
       return feats;
     }
     const cM = new THREE.Color(0xe2ddd2), cS = new THREE.Color(0xb9b4aa), seen = new Set();
+    let obsL = null; const bldAbs = new Set();   // v1.24: the FAA obstacles as handed to obstacles.js (set below), and the FAA buildings absorbed so far
+    // v1.24 (15-Dec-2026, Wayne; from Fly the Approach v0.17): buildings from the shared site/buildings.js — types from FEMA's
+    // occupancy (PRIM_OCC) or OSM's building tag, pitched roofs and facades by type; FAA buildings that fall on a footprint raise it to
+    // the FAA height and lose their own box (obstacles.js v1.6 absorb). The v0.65 boxes stay as the fallback.
     function addBuildings(feats, tag){
+      feats = feats.filter(f => { const id = f.id != null ? f.id : (f.properties || {}).OBJECTID; if (id == null) return true; if (seen.has(id)) return false; seen.add(id); return true; });
+      if (!feats.length) return;
+      if (window.GGP_BLD && GGP_BLD.build){ try {
+          const dof = (obsL || []).filter(o => String(o.type).toUpperCase() === 'BLDG' && !bldAbs.has(o));
+          const b = GGP_BLD.build(THREE, feats, { toXZ: ll => P.toXZ(ll), hAt, Y: h => h, dof });
+          b.absorbed.forEach(o => bldAbs.add(o)); if (obs3d && obs3d.absorb) obs3d.absorb(bldAbs);
+          b.group.children.forEach(m => { m.material.transparent = true; m.material.opacity = 0; });
+          world.add(b.group); BLD.set(tag, { n: b.n, counts: b.counts, faa: b.absorbed.size });
+          const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); b.group.children.forEach(m => { m.material.opacity = f; if (f >= 1){ m.material.transparent = false; m.material.needsUpdate = true; } }); if (f < 1 && my.alive) requestAnimationFrame(fade); }; fade();
+          return; } catch (e){ console.warn('buildings.js', e); } }
       const pos = [], col = []; let n = 0, nH = 0;
-      for (const f of feats){ const id = f.id != null ? f.id : (f.properties || {}).OBJECTID; if (id != null){ if (seen.has(id)) continue; seen.add(id); }
+      for (const f of feats){
         const g = f.geometry; if (!g) continue; const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
         const pr = f.properties || {}, hM = pr.HEIGHT > 0 ? Math.min(450, pr.HEIGHT) : null, ht = hM || STYL[pr.OCC_CLS] || 6, cc = hM ? cM : cS; if (hM) nH++;
         for (const pl of polys){ const ring = pl[0]; if (!ring || ring.length < 4) continue;
@@ -446,8 +461,13 @@
     (async () => {
       const spots = [Sm[0], Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]].filter(Boolean);
       const osmAt = new Set();
-      for (const c of spots){ if (!my.alive) return; const near = await femaAll(c, 1.5, '1=1', 60000);   // nearby first, at both airports
-        if (near.length){ addBuildings(near, 'near ' + c.lat.toFixed(3)); continue; }
+      const getBc = (fn, c) => fetch(`/.netlify/functions/${fn}?lat=${c.lat.toFixed(4)}&lon=${c.lon.toFixed(4)}`).then(r => r.ok ? r.json() : null).catch(() => null);
+      for (const c of spots){ if (!my.alive) return;
+        // v1.24: nearby first, at both airports — FEMA within ~2.8 km (1.5 NM), capped at 12,000 (the box shrinks in dense areas;
+        // KSMO had ~37,000 within 1.5 NM), with Microsoft's estimated heights joined on where FEMA has none
+        const near = window.GGP_BLD ? await GGP_BLD.fema(c.lat, c.lon, 2.8).catch(() => []) : await femaAll(c, 1.5, '1=1', 60000); if (!my.alive) return;
+        if (near.length){ if (window.GGP_BLD && !near.some(f => (f.properties || {}).HEIGHT > 0)){ const m = await getBc('msbld', c); if (!my.alive) return; GGP_BLD.join(near, (m && m.features) || []); }
+          addBuildings(near, 'near ' + c.lat.toFixed(3)); continue; }
         // v0.79 (Wayne): outside FEMA's US coverage (Mexico, Canada): OpenStreetMap buildings within about 2 km, through the app's
         // osmbld function (a week's CDN cache per airport); heights from OSM's height / building:levels tags, otherwise stylized by use
         // v0.83 (Wayne): Microsoft's machine-detected footprints asked too (msbld); whichever source has more buildings is drawn
@@ -593,7 +613,7 @@
     const isClose = o => o.clr < 500 && !o.term;
     if (window.GGP_OBS && GGP_OBS.scene && OBS.length){ try {
       const L = OBS.map(o => ({ id: o.id, lat: o.ll[0], lon: o.ll[1], type: o.type, agl: o.agl, msl: o.amsl, light: String(o.lit || 'U').trim(), mark: o.mark || 'U', qty: o.qty || 1, _o: o }));
-      obs3d = GGP_OBS.scene(THREE, L, { toXZ: ll => P.toXZ(ll), hAt, Y: h => h, flag: x => isClose(x._o), hPx: () => renderer.domElement.clientHeight || 700 });
+      obsL = L; obs3d = GGP_OBS.scene(THREE, L, { toXZ: ll => P.toXZ(ll), hAt, Y: h => h, flag: x => isClose(x._o), hPx: () => renderer.domElement.clientHeight || 700 });
       world.add(obs3d.group); } catch (e) { obs3d = null; console.warn('obstacles.js', e); } }
     OBS.forEach(o => { const g = hAt(o.xz[0], o.xz[1]), top = o.amsl / FT, hgt = Math.max(15, top - g);
       if (!obs3d){ const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshBasicMaterial({ map: stripes(), color: isClose(o) ? 0xffffff : 0xb9bec6 }));
