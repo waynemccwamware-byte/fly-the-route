@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.25 (15-Dec-2026, Wayne, KHPN: pitched roofs sunk into the ground): buildings.js v1.2 — heights from the high side of each footprint, on the 2 m-lifted airport drape.
    v1.24 (15-Dec-2026, Wayne; from Fly the Approach v0.17): buildings from the shared site/buildings.js (types, pitched roofs, facades; FAA buildings absorbed into footprints).
    Terrain over the whole route (AWS Terrain Tiles z10 via netlify/functions/terrain.js) draped with Esri World Imagery (z11);
    Class B, C, D and the regulatory special use airspace (Prohibited, Restricted) as see-through volumes from the FAA's ADDS data,
@@ -435,7 +436,7 @@
       if (!feats.length) return;
       if (window.GGP_BLD && GGP_BLD.build){ try {
           const dof = (obsL || []).filter(o => String(o.type).toUpperCase() === 'BLDG' && !bldAbs.has(o));
-          const b = GGP_BLD.build(THREE, feats, { toXZ: ll => P.toXZ(ll), hAt, Y: h => h, dof });
+          const b = GGP_BLD.build(THREE, feats, { toXZ: ll => P.toXZ(ll), hAt, Y: h => h, dof, lift: 2 });   // v1.25: the airports' sharp imagery is draped 2 m up
           b.absorbed.forEach(o => bldAbs.add(o)); if (obs3d && obs3d.absorb) obs3d.absorb(bldAbs);
           b.group.children.forEach(m => { m.material.transparent = true; m.material.opacity = 0; });
           world.add(b.group); BLD.set(tag, { n: b.n, counts: b.counts, faa: b.absorbed.size });
