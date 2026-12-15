@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.26 (15-Dec-2026, Wayne; from Fly the Approach v0.22): simple 3-D trees around both airports (trees.js v0.7); ?trees=0 turns them off.
    v1.25 (15-Dec-2026, Wayne, KHPN: pitched roofs sunk into the ground): buildings.js v1.2 — heights from the high side of each footprint, on the 2 m-lifted airport drape.
    v1.24 (15-Dec-2026, Wayne; from Fly the Approach v0.17): buildings from the shared site/buildings.js (types, pitched roofs, facades; FAA buildings absorbed into footprints).
    Terrain over the whole route (AWS Terrain Tiles z10 via netlify/functions/terrain.js) draped with Esri World Imagery (z11);
@@ -330,6 +331,21 @@
       for (const c of spots){ if (!my.alive || !c) return;
         const dLat = 4 / 60, dLon = dLat / Math.cos(c.lat * Math.PI / 180), bb = { n: c.lat + dLat, s: c.lat - dLat, w: c.lon - dLon, e: c.lon + dLon };
         let im; try { im = await imagery(bb, 15); } catch (e){ continue; } if (!my.alive) return;
+        // v1.26 (15-Dec-2026, Wayne; from Fly the Approach v0.22): simple 3-D trees and bushes (shared site/trees.js) within 1.5 km of the
+        // airport, placed where this imagery looks like vegetation (read now, before the canvas is freed on upload); none on the runways
+        // (+25 m beside, 60 m past the ends) or at sea level; on the 2 m-lifted drape; look by GGP_TREES.regionFor (or desert scrub when
+        // the imagery is arid). ?trees=0 turns them off.
+        if (window.GGP_TREES && !/[?&]trees=0\b/.test(location.search)) try {
+          const cxz = P.toXZ([c.lat, c.lon]);
+          const keep = (x, z) => { if (Math.hypot(x - cxz[0], z - cxz[1]) > 1500 || hAt(x, z) < 1.5) return false;
+            for (const r of RWP){ const ex = x - r.A[0], ez = z - r.A[1], al = ex * r.ux + ez * r.uz, cr = -ex * r.uz + ez * r.ux; if (al > -60 && al < r.L + 60 && Math.abs(cr) < r.w + 25) return false; }
+            return true; };
+          const K = im.cv.width / ((im.I.tx1 - im.I.tx0 + 1) * 256), px = ll => { const [mx, my2] = RC.merc(ll[0], ll[1], im.z); return [(mx - im.I.tx0) * 256 * K, (my2 - im.I.ty0) * 256 * K]; };
+          const p1 = px(P.toLL(cxz[0] - 1600, cxz[1] - 1600)), p2 = px(P.toLL(cxz[0] + 1600, cxz[1] + 1600));
+          const pts = GGP_TREES.sample(im.cv, im.I, im.z, { toXZ: ll => P.toXZ(ll), keep, rect: [Math.min(p1[0], p2[0]), Math.min(p1[1], p2[1]), Math.abs(p2[0] - p1[0]), Math.abs(p2[1] - p1[1])], cap: PHONE ? 4000 : 10000, cell: 7 });
+          if (pts.length){ const el = hAt(cxz[0], cxz[1]), region = el < 1400 && pts.arid ? 'north' : GGP_TREES.regionFor(c.lat, el);
+            const tr = GGP_TREES.build(THREE, pts, { hAt, Y: h => h, lift: 2, region }); world.add(tr.group); }
+        } catch (e){ console.warn('trees.js', e); }
         const a = P.toXZ([bb.n, bb.w]), b2 = P.toXZ([bb.s, bb.e]), px0 = Math.min(a[0], b2[0]), px1 = Math.max(a[0], b2[0]), pz0 = Math.min(a[1], b2[1]), pz1 = Math.max(a[1], b2[1]);
         const pc = 90, nx = Math.ceil((px1 - px0) / pc) + 1, nz = Math.ceil((pz1 - pz0) / pc) + 1, ps = new Float32Array(nx * nz * 3), pu = new Float32Array(nx * nz * 2);
         const { tx0: u0, ty0: v0, tx1: u1, ty1: v1 } = im.I;
