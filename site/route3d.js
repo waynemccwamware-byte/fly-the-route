@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.27 (16-Dec-2026, Wayne): trees.js v0.8 (no trees on water); computers 25,000 trees per airport on a 5 m grid (was 10,000 / 7 m).
    v1.26 (15-Dec-2026, Wayne; from Fly the Approach v0.22): simple 3-D trees around both airports (trees.js v0.7); ?trees=0 turns them off.
    v1.25 (15-Dec-2026, Wayne, KHPN: pitched roofs sunk into the ground): buildings.js v1.2 — heights from the high side of each footprint, on the 2 m-lifted airport drape.
    v1.24 (15-Dec-2026, Wayne; from Fly the Approach v0.17): buildings from the shared site/buildings.js (types, pitched roofs, facades; FAA buildings absorbed into footprints).
@@ -342,9 +343,9 @@
             return true; };
           const K = im.cv.width / ((im.I.tx1 - im.I.tx0 + 1) * 256), px = ll => { const [mx, my2] = RC.merc(ll[0], ll[1], im.z); return [(mx - im.I.tx0) * 256 * K, (my2 - im.I.ty0) * 256 * K]; };
           const p1 = px(P.toLL(cxz[0] - 1600, cxz[1] - 1600)), p2 = px(P.toLL(cxz[0] + 1600, cxz[1] + 1600));
-          const pts = GGP_TREES.sample(im.cv, im.I, im.z, { toXZ: ll => P.toXZ(ll), keep, rect: [Math.min(p1[0], p2[0]), Math.min(p1[1], p2[1]), Math.abs(p2[0] - p1[0]), Math.abs(p2[1] - p1[1])], cap: PHONE ? 4000 : 10000, cell: 7 });
+          const pts = GGP_TREES.sample(im.cv, im.I, im.z, { toXZ: ll => P.toXZ(ll), keep, rect: [Math.min(p1[0], p2[0]), Math.min(p1[1], p2[1]), Math.abs(p2[0] - p1[0]), Math.abs(p2[1] - p1[1])], cap: PHONE ? 4000 : 25000, cell: PHONE ? 7 : 5 });
           if (pts.length){ const el = hAt(cxz[0], cxz[1]), region = el < 1400 && pts.arid ? 'north' : GGP_TREES.regionFor(c.lat, el);
-            const tr = GGP_TREES.build(THREE, pts, { hAt, Y: h => h, lift: 2, region }); world.add(tr.group); }
+            const tr = GGP_TREES.build(THREE, pts, { hAt, Y: h => h, lift: 2, region, seaMin: 1.5 }); world.add(tr.group); }
         } catch (e){ console.warn('trees.js', e); }
         const a = P.toXZ([bb.n, bb.w]), b2 = P.toXZ([bb.s, bb.e]), px0 = Math.min(a[0], b2[0]), px1 = Math.max(a[0], b2[0]), pz0 = Math.min(a[1], b2[1]), pz1 = Math.max(a[1], b2[1]);
         const pc = 90, nx = Math.ceil((px1 - px0) / pc) + 1, nz = Math.ceil((pz1 - pz0) / pc) + 1, ps = new Float32Array(nx * nz * 3), pu = new Float32Array(nx * nz * 2);

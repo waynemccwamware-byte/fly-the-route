@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Fly the Route v1.27 (16-Dec-2026, Wayne; from Fly the Approach v0.24): trees.js v0.8 — no trees on water; computers plant 25,000 trees per airport on a 5 m grid (was 10,000 / 7 m), phones unchanged. -->
 <!-- Fly the Route v1.26 (15-Dec-2026, Wayne; from Fly the Approach v0.22, "no stutter at all on iOS"): simple 3-D trees and bushes within 1.5 km of both airports (shared site/trees.js v0.7), placed from the imagery; ?trees=0 turns them off. -->
 <!-- Fly the Route v1.25 (15-Dec-2026, Wayne, KHPN on the Hudson sample route: pitched roofs sunk into the ground): buildings.js v1.2 — heights from the high side of each footprint (houses), on the ground as drawn (the airport imagery is draped 2 m up). -->
 <!-- Fly the Route v1.24 (15-Dec-2026, Wayne; from Fly the Approach v0.17): building types in 3-D — shared site/buildings.js v1.0 (FEMA USA Structures occupancy types, nearby buildings capped at 12,000 per airport, Microsoft heights joined on; OSM building tags elsewhere), pitched roofs and facades by type; FAA buildings on a footprint raise it to the FAA height and lose their office box (obstacles.js v1.6; osmbld.js passes the OSM building tag). -->
@@ -107,10 +108,10 @@
 <script src="vendor/wmm.js"></script>
 <script src="route.js?v=1.20"></script>
 <script src="buildings.js?v=1.2"></script>
-<script src="trees.js?v=0.7"></script>   <!-- v1.26: shared 3-D trees -->   <!-- v1.24: shared 3-D buildings (types, roofs, facades) -->
+<script src="trees.js?v=0.8"></script>   <!-- v1.26: shared 3-D trees -->   <!-- v1.24: shared 3-D buildings (types, roofs, facades) -->
 <script src="obstacles.js?v=1.6"></script>   <!-- v1.14: shared FAA obstacles (3-D models, tooltips); App Conventions §3k -->
 <script src="pfd.js?v=1.2"></script>
-<script src="route3d.js?v=1.26"></script>
+<script src="route3d.js?v=1.27"></script>
 <style>
   :root{
     --bg-deep:#10141a;
@@ -736,7 +737,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v1.26</span>
+    <span class="ver mono">v1.27</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
