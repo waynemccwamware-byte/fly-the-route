@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.28 (17-Dec-2026, Wayne; from Fly the Approach v0.30): tap the route in the inset map to jump the flight there; elsewhere still folds the map.
    v1.27 (16-Dec-2026, Wayne): trees.js v0.8 (no trees on water); computers 25,000 trees per airport on a 5 m grid (was 10,000 / 7 m).
    v1.26 (15-Dec-2026, Wayne; from Fly the Approach v0.22): simple 3-D trees around both airports (trees.js v0.7); ?trees=0 turns them off.
    v1.25 (15-Dec-2026, Wayne, KHPN: pitched roofs sunk into the ground): buildings.js v1.2 — heights from the high side of each footprint, on the 2 m-lifted airport drape.
@@ -937,7 +938,7 @@
     const panel = document.createElement('div'); panel.className = 'v3-fp'; panel.hidden = true; box.appendChild(panel);
     const bar = document.createElement('div'); bar.className = 'v3-fbar'; bar.hidden = true; bar.setAttribute('data-ggp-fab-avoid', ''); box.appendChild(bar);
     const fhud = document.createElement('div'); fhud.className = 'v3-fhud'; fhud.hidden = true; box.appendChild(fhud);
-    fhud.innerHTML = '<div class="v3-fh-t" title="Tap to fold the readout"></div><canvas class="v3-mini" width="10" height="10" title="Tap to fold the map"></canvas><button type="button" class="v3-mini-tab" hidden title="Show the inset map">Map</button>';
+    fhud.innerHTML = '<div class="v3-fh-t" title="Tap to fold the readout"></div><canvas class="v3-mini" width="10" height="10" title="Tap the route to jump there · tap elsewhere to fold the map"></canvas><button type="button" class="v3-mini-tab" hidden title="Show the inset map">Map</button>';
     const fhudT = fhud.querySelector('.v3-fh-t'), mini = fhud.querySelector('.v3-mini');
     // v0.64: tap the readout to hide / show the inset map (remembered)
     // v0.93 (Wayne): the readout and the inset map fold separately: a tap folds each to a small tab ("Readout" / "Map"), a tap on the
@@ -948,7 +949,17 @@
     try { setMini(localStorage.getItem('ftrMini') === 'off'); setRead(localStorage.getItem('ftrReadout') === 'off'); } catch (e){}
     fhud.addEventListener('click', e => { e.stopPropagation();
       if (e.target.closest('.v3-fh-t')) setRead(!fhudT.classList.contains('min'));
+      else if (e.target === mini && miniJump(e)) return;
       else if (e.target === mini || e.target === miniTab) setMini(!mini.hidden); });
+    // v1.28 (Wayne; from Fly the Approach v0.30): a tap on or near the route in the inset map jumps the flight to that point (playing or
+    // paused as it was); a tap anywhere else on the map still folds it
+    function miniJump(e){
+      const M = F.mx; if (!M || !F.on) return false;
+      const r = mini.getBoundingClientRect(), px = e.clientX - r.left, pz = e.clientY - r.top;
+      let bi = -1, bd = 1e9; for (let i = 0; i < Sm.length; i += 2){ const d = Math.hypot(M.w / 2 + (Sm[i].x - M.cx) * M.k - px, M.h / 2 + (Sm[i].z - M.cz) * M.k - pz); if (d < bd){ bd = d; bi = i; } }
+      if (bi < 0 || bd > 14) return false;
+      F.t = Math.min(path.T, Sm[bi].t); F.snap = true; syncBar(); return true;
+    }
     const alertEl = document.createElement('div'); alertEl.className = 'v3-alert'; alertEl.hidden = true; box.appendChild(alertEl);
     const spotTag = document.createElement('div'); spotTag.className = 'v3-spot'; spotTag.hidden = true; box.appendChild(spotTag);
     const strip = document.createElement('canvas'); strip.className = 'v3-prof'; strip.hidden = true; box.appendChild(strip);
@@ -1471,7 +1482,7 @@
       const h = pfdOn ? Math.round(Math.min(w, L.miniRoom)) : port ? w : Math.round(Math.min(w, box.clientHeight * (PHONE ? .21 : .32)));   // v0.64: a third smaller on phones
       if (mini.width !== w * dpr || mini.height !== h * dpr){ mini.width = w * dpr; mini.height = h * dpr; mini.style.height = h + 'px'; mini.style.width = port || pfdOn ? w + 'px' : ''; }
       const c = mini.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
-      const half = 10 * NM, k = Math.min(w, h) / 2 / half, X = x => w / 2 + (x - s.x) * k, Z = z => h / 2 + (z - s.z) * k;
+      const half = 10 * NM, k = Math.min(w, h) / 2 / half; F.mx = { w, h, k, cx: s.x, cz: s.z }; const X = x => w / 2 + (x - s.x) * k, Z = z => h / 2 + (z - s.z) * k;
       // v0.68 (Wayne): auto-highlight, as ForeFlight does: airspace whose floor is more than 500 ft above you or whose ceiling is more
       // than 500 ft below you is dimmed; airspace at your altitude stays bright
       const gFt = s.gnd * FT;
