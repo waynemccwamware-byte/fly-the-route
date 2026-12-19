@@ -114,7 +114,8 @@ DLG = '1100:619:500:110'; R3 = '1700:956:110:110'   # rec.mp4: Fly dialog close-
 seg('s01', [P('SFRA', 0.0, 4.5)], fi=1.0)
 seg('s02', [P('SFRA', 4.5, 6.8), P('SFRA', 56.0, 57.6), P('SFRA', 116.0, 119.3), P('CHO', 0, 3.4, eng=('SFRA', 119.3))], vo=[('b02', 0.2)], ov=[('sfra', 4.0, 7.2)])
 seg('s03', [P('SFRA', 33.6, 36.6, zoom=[(0.2, 1.0), (2.8, 1.35)]), P('SFRA', 164.0, 168.3, zoom=[(0.0, 1.05), (3.6, 1.35)])], vo=[('b03', 0.3)], fo=0.6)
-seg('s04', [P('SFRA', 60.0, 65.0)], ov=[('title', 0.4, 99)], fi=0.6, fo=0.5, fx='blur')
+seg('s04', [P('SFRA', 60.0, 65.0, crop='1316:740:40:108')], ov=[('title', 0.4, 99)]   # scene only: clear of the banner, inset panel and profile strip
+, fi=0.6, fo=0.5, fx='blur')
 seg('s05', [P('CHB', 0, 12.3, eng=None)], vo=[('b05', 0.3)], eng=False)
 # slow push from the overview to KOXR upper left / KAVX lower right (zoom 1.42 about a point chosen so the final view is centred on the route)
 seg('s06', [P('P', 57.8, 63.0, 2.2, zoom=[(0.0, 1.0), (7.4, 1.42)], c=(1568, 591), ui=False), P('SFRA', 74.0, 82.0)], vo=[('b06', 0.3)],
