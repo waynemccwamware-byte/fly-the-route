@@ -36,7 +36,7 @@ def film(name, keys, dur, rings=()):
         ff.stdin.write(view(img, cx, cy, w).tobytes())
     ff.stdin.close(); assert ff.wait() == 0
     import os; os.replace(tmp, f'{OUT}/{name}.mp4')
-OPEN0 = (1900 + PAD, 1750 + PAD, 3200); OPEN1 = (2050 + PAD, 1850 + PAD, 2900)
+OPEN0 = (1830 + PAD, 1175 + PAD, 2400); OPEN1 = (1830 + PAD, 2790 + PAD, 2400)   # route only, inside the chart (its white margin is x<620, y>3490); pans down to Avalon
 film('chart_open', [(0, *OPEN0), (3.4, *OPEN1)], 3.4)
 film('chart_b05', [(0, *OPEN1), (5.4, 2700 + PAD, 1800 + PAD, 2600), (7.6, 2790 + PAD, 1760 + PAD, 1500), (12.3, 2790 + PAD, 1760 + PAD, 1380)], 12.3,
      rings=[(7.9, 'sfc'), (9.3, 'b50')])
