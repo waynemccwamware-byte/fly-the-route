@@ -182,14 +182,18 @@
     // just clear of the highest terrain sample on it (a fine grid), so nothing shows through; hG = ground for the aircraft (that plane on a runway)
     const hAt = hAt0, RWP = (D.rws || []).map(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, w = Math.max(20, rw.widthFt / FT) / 2;
       const at = (al, cr) => [A[0] + ux * al - uz * cr, A[1] + uz * al + ux * cr];
-      const cor = [[0, w], [L, w], [L, -w], [0, -w]].map(([al, cr]) => hAt(...at(al, cr)));
-      const pl = (al, cr) => { const t = al / L, v = (w - cr) / (2 * w); return (cor[0] * (1 - t) + cor[1] * t) * (1 - v) + (cor[3] * (1 - t) + cor[2] * t) * v; };
-      let lift = 0; for (let al = 0; al <= L; al += 12) for (let k = 0; k <= 6; k++){ const cr = -w + k * w / 3; lift = Math.max(lift, hAt(...at(al, cr)) - pl(al, cr)); }
-      if (/[?&]rwdbg\b/.test(location.search)) console.info('rwdbg', rw.idA, rw.idB, 'lift m', lift.toFixed(1), 'corners', cor.map(h => h.toFixed(1)).join(','));
-      return { A, L, ux, uz, w, cor: cor.map(h => h + lift + 3.2), lift }; });   // v1.29: 3.2 m (was 1.5), clear of the 2 m and 2.6 m imagery drapes (the depth buffer is logarithmic, so polygon offset can't keep them apart)
+      // v1.29 (Wayne, KAVX: "it sits above the real runway, because the real runway is arched in the middle"): a single flat plane
+      // lifted over Catalina's hump floated 21 m above the ends. Each runway now follows its own profile: a station every 15 m along
+      // it, at the highest terrain across its width there (a slight running max smooths it), 3.2 m up, clear of the 2 m and 2.6 m
+      // imagery drapes (the depth buffer is logarithmic, so polygon offset can't keep them apart). Flat across its width.
+      const ST = 15, nS = Math.max(1, Math.ceil(L / ST)), raw = [];
+      for (let i = 0; i <= nS; i++){ const al = Math.min(L, i * ST); let m = -1e9; for (let k = 0; k <= 6; k++) m = Math.max(m, hAt(...at(al, -w + k * w / 3))); raw.push(m); }
+      const prof = raw.map((h, i) => Math.max(h, raw[i - 1] ?? h, raw[i + 1] ?? h) + 3.2);
+      const h = al => { const f = Math.max(0, Math.min(nS, al / ST)), i = Math.min(nS - 1, Math.floor(f)), u = f - i; return prof[i] * (1 - u) + prof[i + 1] * u; };
+      if (/[?&]rwdbg\b/.test(location.search)) console.info('rwdbg', rw.idA, rw.idB, 'profile m', prof[0].toFixed(1), Math.max(...prof).toFixed(1), prof[nS].toFixed(1));
+      return { A, L, ux, uz, w, h, nS, ST }; });
     const rwPlane = (x, z) => { for (const r of RWP){ const ex = x - r.A[0], ez = z - r.A[1], al = ex * r.ux + ez * r.uz, cr = -ex * r.uz + ez * r.ux;
-        if (al < 0 || al > r.L || Math.abs(cr) > r.w) continue; const t = al / r.L, v = (r.w - cr) / (2 * r.w);
-        return (r.cor[0] * (1 - t) + r.cor[1] * t) * (1 - v) + (r.cor[3] * (1 - t) + r.cor[2] * t) * v; } return null; };
+        if (al < 0 || al > r.L || Math.abs(cr) > r.w) continue; return r.h(al); } return null; };
     const hG = (x, z) => { const pl = rwPlane(x, z); return pl == null ? hAt(x, z) : pl - 4; };   // callers add 4 for the wheels
     // v1.03 (Wayne: departing KFHR "already 400' AGL"): the path is flown from the FAA's field elevation, but the runway is drawn on
     // the terrain model, which can sit a little lower (KFHR: about 40 ft), so the aircraft floated over the runway. In 3-D only, the
@@ -291,12 +295,16 @@
     // ---------- runways of the two airports (v0.73: on the lifted runway plane, RWP) ----------
     (D.rws || []).forEach(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, w = Math.max(20, rw.widthFt / FT) / 2;
       const q = [[A[0] - uz * w, A[1] + ux * w], [B[0] - uz * w, B[1] + ux * w], [B[0] + uz * w, B[1] - ux * w], [A[0] + uz * w, A[1] - ux * w]];
-      const R = RWP[D.rws.indexOf(rw)], g = new THREE.BufferGeometry(), y = R.cor.slice(); g.setAttribute('position', new THREE.Float32BufferAttribute(q.flatMap((p, i) => [p[0], y[i], p[1]]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+      const R = RWP[D.rws.indexOf(rw)], g = new THREE.BufferGeometry(), rp = [], ri = [];   // v1.29: a strip on the runway's profile
+      for (let i = 0; i <= R.nS; i++){ const al = Math.min(L, i * R.ST), y0 = R.h(al); rp.push(A[0] + ux * al - uz * w, y0, A[1] + uz * al + ux * w, A[0] + ux * al + uz * w, y0, A[1] + uz * al - ux * w);
+        if (i) ri.push(2 * i - 2, 2 * i, 2 * i - 1, 2 * i - 1, 2 * i, 2 * i + 1); }
+      g.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); g.setIndex(ri);
       world.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x3b3f45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 })));
       // v0.56 (Wayne): white markings, stylized: dashed centerline (120 ft stripes, 80 ft gaps), edge stripes, threshold bars and piano keys
-      const mk = [], quad = (a0, a1, c0, c1) => { const P4 = [[a0, c0], [a1, c0], [a1, c1], [a0, c1]].map(([al, cr]) => { const x = A[0] + ux * al - uz * cr, z = A[1] + uz * al + ux * cr, t = al / L, v = (w - cr) / (2 * w);   // v0.70: on the runway's own plane (its 4 corners), not the terrain under each mark, which let marks sink below the surface
-          return [x, (y[0] * (1 - t) + y[1] * t) * (1 - v) + (y[3] * (1 - t) + y[2] * t) * v + .6, z]; });
-        [0, 1, 2, 0, 2, 3].forEach(i => mk.push(...P4[i])); };
+      const mk = [], quad = (a0, a1, c0, c1) => { const nq = Math.max(1, Math.ceil((a1 - a0) / R.ST));   // v1.29: cut along the length, so long marks follow the runway's profile
+        for (let j = 0; j < nq; j++){ const b0 = a0 + (a1 - a0) * j / nq, b1 = a0 + (a1 - a0) * (j + 1) / nq;
+          const P4 = [[b0, c0], [b1, c0], [b1, c1], [b0, c1]].map(([al, cr]) => [A[0] + ux * al - uz * cr, R.h(al) + .6, A[1] + uz * al + ux * cr]);
+          [0, 1, 2, 0, 2, 3].forEach(i => mk.push(...P4[i])); } };
       const sw = Math.max(1.2, w * .06), FTm = .3048;
       // v0.75 (Wayne): the centerline runs between the two designation markings (AC 150/5340-1M para 2.4: "spaced between the runway landing
       // designation markings", Fig. A-1), from 40 ft past each one's far edge. v0.76 (Wayne, from Fig. A-1): threshold stripes 150 ft,
@@ -322,7 +330,7 @@
         const len = dLen(id), wid = Math.min(2 * (w - 2 * sw), len * c.width / c.height), at = dAt + len / 2;
         const g2 = new THREE.PlaneGeometry(wid, len); g2.rotateX(-Math.PI / 2); g2.rotateY(Math.atan2(-ux * d, -uz * d));
         const x = A[0] + ux * (e + d * at), z = A[1] + uz * (e + d * at), t = (e + d * at) / L;
-        const yy = (y[0] * (1 - t) + y[1] * t + y[3] * (1 - t) + y[2] * t) / 2 + .6;
+        const yy = R.h(e + d * at) + .6;
         const mesh = new THREE.Mesh(g2, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8 }));
         mesh.position.set(x, yy, z); world.add(mesh); }); });
 
