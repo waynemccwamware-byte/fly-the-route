@@ -1,0 +1,22 @@
+Pre-fly your VFR route through 3-D airspace. Fly the Route is a free GeezerGeek Pilot web app: enter a route the way you'd file it (or paste it from ForeFlight), see it against the FAA's Class B, C and D airspace and the Prohibited and Restricted areas in a vertical profile and in 3-D, then fly it, to catch the gotchas and plan around them before you climb into the airplane.
+
+Open GeezerGeek Pilot Apps and pick Fly the Route:
+https://geezer-geek-pilot-control-panel.netlify.app/
+
+Chapters
+0:00 Pre-fly the LA SFRA
+0:29 Why pre-fly in 3-D
+1:20 Enter your route
+2:03 Map, profile and obstacles
+2:28 Fly it
+2:40 Gotcha: two Class Ds on the climb-out
+3:29 Gotcha: the 5,000 ft shelf
+3:57 Coastal route: Van Nuys
+4:37 Trona Gap
+4:53 Hudson River
+5:07 Limits
+5:20 Catalina
+
+Advisory only: for planning on the ground, not for navigation. TFRs and airspace hours aren't shown; get a full briefing. Airspace from the FAA; imagery Esri World Imagery. Sample routes are built with intentional gotchas.
+
+Music: "Acoustic Guitar 1" by Audionautix is licensed under a Creative Commons Attribution 4.0 license. https://creativecommons.org/licenses/by/4.0/

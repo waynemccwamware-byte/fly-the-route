@@ -1,0 +1,240 @@
+1
+00:00:06,200 --> 00:00:13,320
+Oxnard to Catalina, down the coast and through the LA Special Flight Rules Area.
+
+2
+00:00:13,370 --> 00:00:15,830
+On the chart, it looks fine.
+
+3
+00:00:16,400 --> 00:00:19,735
+But this route has a few gotchas.
+
+4
+00:00:19,785 --> 00:00:23,017
+Let's pre-fly it, and find them.
+
+5
+00:00:29,400 --> 00:00:30,711
+Fellow pilots:
+
+6
+00:00:30,761 --> 00:00:35,278
+planning a VFR flight through complex airspace?
+
+7
+00:00:35,328 --> 00:00:40,915
+The sectional gives us the floors and ceilings as numbers.
+
+8
+00:00:41,600 --> 00:00:49,007
+The 3-D picture, and where our path actually sits in it, we build in our heads.
+
+9
+00:00:49,057 --> 00:00:56,275
+Fly the Route lets you pre-fly it instead, on your computer, tablet or phone.
+
+10
+00:00:57,200 --> 00:01:10,448
+See that airspace in 3-D, catch the gotchas, and come up with a plan to avoid an unintentional violation, all before you climb into the airplane.
+
+11
+00:01:11,300 --> 00:01:16,001
+It's free, on the GeezerGeek Pilot Apps page.
+
+12
+00:01:16,051 --> 00:01:19,485
+The link and a QR code are below.
+
+13
+00:01:20,500 --> 00:01:26,800
+Start with your route, the way you'd file it, or paste it straight from ForeFlight.
+
+14
+00:01:29,600 --> 00:01:36,054
+It reads VFR waypoints, airways, fix-radial-distance and lat-long.
+
+15
+00:01:36,104 --> 00:01:42,362
+And a slash-F after a fix means a climb or descent starts there:
+
+16
+00:01:42,412 --> 00:01:49,162
+in this case, eight thousand five hundred for the over-water portion.
+
+17
+00:01:49,600 --> 00:01:53,347
+Accept the default runways or pick your own.
+
+18
+00:01:53,397 --> 00:02:03,186
+The app flies runway heading to four hundred feet, then follows the route, and brings us in on a three-mile final.
+
+19
+00:02:03,700 --> 00:02:10,969
+First, a quiet map, with each kind of airspace you can show or hide.
+
+20
+00:02:11,900 --> 00:02:14,263
+Then the vertical profile.
+
+21
+00:02:14,313 --> 00:02:21,687
+Wherever the path is inside airspace, it turns red, and the list below names it.
+
+22
+00:02:22,300 --> 00:02:28,154
+Obstacles within five hundred feet below the path show up in red too.
+
+23
+00:02:28,800 --> 00:02:30,247
+Now press Fly.
+
+24
+00:02:30,297 --> 00:02:39,013
+Follow from behind, orbit around, or sit in the left seat with a heads-up display.
+
+25
+00:02:40,600 --> 00:02:43,156
+Watch the airspace ahead.
+
+26
+00:02:43,206 --> 00:02:51,077
+As we close in on it, its edges pulse yellow; once we're in, they pulse red.
+
+27
+00:02:51,700 --> 00:02:52,182
+Oops:
+
+28
+00:02:52,232 --> 00:02:58,676
+right through Camarillo's Class Delta, and then Point Mugu's.
+
+29
+00:02:58,726 --> 00:02:58,782
+…
+
+30
+00:02:58,832 --> 00:03:00,912
+So, what's the plan?
+
+31
+00:03:04,700 --> 00:03:10,662
+Get above those two airspaces, before leaving the Oxnard Class Delta.
+
+32
+00:03:10,712 --> 00:03:11,969
+Something like:
+
+33
+00:03:12,300 --> 00:03:23,748
+Oxnard Tower, November one two three Alpha Bravo, request a box climb to three thousand five hundred over the airport.
+
+34
+00:03:30,100 --> 00:03:31,505
+And oops again:
+
+35
+00:03:31,555 --> 00:03:43,241
+clear of the Bravo surface area, we climb for the over-water portion, right into the five-thousand-foot shelf from below.
+
+36
+00:03:43,291 --> 00:03:44,793
+What's the plan?
+
+37
+00:03:46,600 --> 00:03:46,639
+…
+
+38
+00:03:46,689 --> 00:03:51,335
+delay the climb until we're out from under the shelf.
+
+39
+00:03:52,100 --> 00:03:56,772
+Much better to catch those on the ground, when we pre-fly.
+
+40
+00:03:57,900 --> 00:04:09,374
+Our next flight uses the Coastal Route with a Bravo clearance and crosses right over LAX, then heads for Whiteman.
+
+41
+00:04:09,424 --> 00:04:14,934
+Two close calls with Burbank's Charlie, and one gotcha:
+
+42
+00:04:14,984 --> 00:04:19,179
+the descent drops us into Van Nuys' Delta.
+
+43
+00:04:19,229 --> 00:04:20,797
+What's the plan?
+
+44
+00:04:22,200 --> 00:04:27,615
+Swing a little farther north of Van Nuys, and start down later.
+
+45
+00:04:27,665 --> 00:04:30,824
+Edit the route, and pre-fly it again.
+
+46
+00:04:37,600 --> 00:04:40,668
+Out in the desert, the Trona Gap:
+
+47
+00:04:40,718 --> 00:04:44,732
+top gun country, where military jets train.
+
+48
+00:04:44,782 --> 00:04:51,914
+The Restricted areas come close on both sides, but by design, we just clear.
+
+49
+00:04:54,100 --> 00:04:56,233
+And for the big-city feel:
+
+50
+00:04:56,283 --> 00:05:07,314
+six hundred feet, north along the Hudson River, past Lower Manhattan, then threading between Teterboro's Delta and New York's Bravo.
+
+51
+00:05:08,100 --> 00:05:13,842
+This app is for planning on the ground, not for navigation.
+
+52
+00:05:13,892 --> 00:05:20,124
+TFRs and airspace hours aren't shown, so get your full briefing.
+
+53
+00:05:44,800 --> 00:05:47,334
+Pre-flown, then flown.
+
+54
+00:05:47,384 --> 00:05:51,093
+Palm trees and a buffalo burger.
+
+55
+00:05:53,700 --> 00:05:57,604
+Enter your own routes and detect the gotchas…
+
+56
+00:05:57,654 --> 00:05:59,185
+before you launch.
+
+57
+00:05:59,600 --> 00:06:00,389
+Next up:
+
+58
+00:06:00,439 --> 00:06:02,593
+Pre-Fly the Approach…
+
+59
+00:06:02,643 --> 00:06:08,889
+pattern, visual, and for the US, many instrument approaches.
+
+60
+00:06:08,939 --> 00:06:10,043
+Blue skies.
+
