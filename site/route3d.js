@@ -185,7 +185,7 @@
       const cor = [[0, w], [L, w], [L, -w], [0, -w]].map(([al, cr]) => hAt(...at(al, cr)));
       const pl = (al, cr) => { const t = al / L, v = (w - cr) / (2 * w); return (cor[0] * (1 - t) + cor[1] * t) * (1 - v) + (cor[3] * (1 - t) + cor[2] * t) * v; };
       let lift = 0; for (let al = 0; al <= L; al += 12) for (let k = 0; k <= 6; k++){ const cr = -w + k * w / 3; lift = Math.max(lift, hAt(...at(al, cr)) - pl(al, cr)); }
-      return { A, L, ux, uz, w, cor: cor.map(h => h + lift + 1.5), lift }; });
+      return { A, L, ux, uz, w, cor: cor.map(h => h + lift + 3.2), lift }; });   // v1.29: 3.2 m (was 1.5), clear of the 2 m and 2.6 m imagery drapes (the depth buffer is logarithmic, so polygon offset can't keep them apart)
     const rwPlane = (x, z) => { for (const r of RWP){ const ex = x - r.A[0], ez = z - r.A[1], al = ex * r.ux + ez * r.uz, cr = -ex * r.uz + ez * r.ux;
         if (al < 0 || al > r.L || Math.abs(cr) > r.w) continue; const t = al / r.L, v = (r.w - cr) / (2 * r.w);
         return (r.cor[0] * (1 - t) + r.cor[1] * t) * (1 - v) + (r.cor[3] * (1 - t) + r.cor[2] * t) * v; } return null; };
@@ -369,10 +369,7 @@
       if (!my.alive) return;
       const Z17 = PHONE ? 16 : 17, HS = 450;
       // v1.29: the depth buffer is logarithmic, so polygon offset can't settle two drapes at one height (Wayne: flashes on the KOXR
-      // runway). These squares sit 0.6 m above the zoom-15 drape, and leave out the cells over each drawn runway (within about 20 m of its sides
-      // and ends at most), so the runway, on its own plane, still shows.
-      const RWQ = (D.rws || []).map(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), L = Math.hypot(B[0] - A[0], B[1] - A[1]); return { A, L, ux: (B[0] - A[0]) / L, uz: (B[1] - A[1]) / L, w: Math.max(20, rw.widthFt / FT) / 2 }; });
-      const onRw = (x, z) => RWQ.some(q => { const ex = x - q.A[0], ez = z - q.A[1], al = ex * q.ux + ez * q.uz, cr = -ex * q.uz + ez * q.ux; return al > -22 && al < q.L + 22 && Math.abs(cr) < q.w + 22; });
+      // runway). These squares sit 0.6 m above the zoom-15 drape; the drawn runways are lifted to 3.2 m to stay on top.
       const h15 = (Q, x, z) => { const fi = Math.max(0, Math.min(Q.nx - 1.000001, (x - Q.px0) / Q.pc)), fj = Math.max(0, Math.min(Q.nz - 1.000001, (z - Q.pz0) / Q.pc)), i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j;
         const n = (a, b) => hAt(Q.px0 + a * Q.pc, Q.pz0 + b * Q.pc); return n(i, j) * (1 - u) * (1 - v) + n(i + 1, j) * u * (1 - v) + n(i, j + 1) * (1 - u) * v + n(i + 1, j + 1) * u * v; };
       const centers = [];
@@ -390,8 +387,7 @@
         for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){ const x = r[0] + i * 30, z = r[1] + j * 30, k = j * n + i, ll = P.toLL(x, z);
           ps[k*3] = x; ps[k*3+1] = h15(Q, x, z) + 2.6; ps[k*3+2] = z; const [mx, my2] = RC.merc(ll[0], ll[1], im.z); pu[k*2] = (mx - u0) / (u1 - u0 + 1); pu[k*2+1] = 1 - (my2 - v0) / (v1 - v0 + 1); }
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(ps, 3)); g.setAttribute('uv', new THREE.BufferAttribute(pu, 2));
-        { const idx = []; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++){ const q = j * n + i, cx = r[0] + (i + .5) * 30, cz = r[1] + (j + .5) * 30;
-            if (onRw(cx, cz)) continue;   // the drawn runway shows through (it sits under this 2.6 m drape)
+        { const idx = []; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++){ const q = j * n + i; 
             idx.push(q, q + n, q + 1, q + 1, q + n, q + n + 1); } g.setIndex(idx); }
         g.computeVertexNormals();
         const t = freeOnUpload(new THREE.CanvasTexture(im.cv)); t.anisotropy = aniso;
