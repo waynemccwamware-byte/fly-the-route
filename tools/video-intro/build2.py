@@ -28,7 +28,20 @@ def g_plan_q(im, d):
     f = font('Bold', 86); s = "What's the plan?"; l, t, r, b = d.textbbox((0, 0), s, font=f); w, h = r - l, b - t
     padx, pady = 60, 44; x0, y0 = 960 - w / 2 - padx, 520 - h / 2 - pady
     panel(d, (x0, y0, 960 + w / 2 + padx, 520 + h / 2 + pady)); d.text((960 - w / 2 - l, 520 - h / 2 - t), s, font=f, fill=AMBER)
-CARDS = dict(B.CARDS, title=g_title, q=g_plan_q, sfra=tag('LA SFRA', 'over LAX at 3,500'))
+def ring(box):
+    def f(im, d): d.rounded_rectangle(box, 14, outline=AMBER + (255,), width=6)
+    return f
+QRP = B.QR
+def g_link(im, d):
+    from PIL import Image as I
+    panel(d, (330, 830, 1590, 1040), a=235, r=18)
+    d.text((370, 852), "Free · GeezerGeek Pilot Apps", font=font('SemiBold', 34), fill=INK)
+    d.text((370, 912), 'geezer-geek-pilot-control-panel', font=font('Bold', 44), fill=AMBER); d.text((370, 970), '.netlify.app', font=font('Bold', 44), fill=AMBER)
+    q = I.open(QRP).convert('RGBA').resize((180, 180)); d.rounded_rectangle((1385, 842, 1575, 1030), 10, fill=(255, 255, 255, 255)); im.alpha_composite(q, (1390, 847))
+CARDS = dict(B.CARDS, title=g_title, q=g_plan_q, link=g_link,
+             dev1=tag('Computer'), dev2=tag('Computer · Tablet'), dev3=tag('Computer · Tablet · Phone'),
+             f085=tag('VPLSR/F085', 'climb to 8,500 starts at VPLSR', x=560, y=640),
+             chips=ring((105, 14, 905, 80)), marks=ring((150, 505, 1880, 560)), banner=ring((24, 108, 1903, 237)), sfra=tag('LA SFRA', 'over LAX at 3,500'))
 
 # ---------- push-in: zoom the scene, keep the app's own overlays unzoomed ----------
 def ui_rects(f, z=1.0, cy=520):
@@ -48,8 +61,8 @@ def zoom_at(keys, t):
     for (a, za), (b, zb) in zip(keys, keys[1:]):
         if t <= b: return za + (zb - za) * ease((t - a) / (b - a))
     return keys[-1][1]
-def pushin(src, t0, t1, hold, keys, c=(960, 520)):
-    h = hashlib.md5(repr((str(src), t0, t1, hold, keys, c, 4)).encode()).hexdigest()[:10]; out = G / f'pz_{h}.mp4'
+def pushin(src, t0, t1, hold, keys, c=(960, 520), ui=True):
+    h = hashlib.md5(repr((str(src), t0, t1, hold, keys, c, ui, 4)).encode()).hexdigest()[:10]; out = G / f'pz_{h}.mp4'
     if out.exists(): return out
     dec = subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-ss', f'{t0:.3f}', '-t', f'{t1 - t0:.3f}', '-i', str(src), '-vf', 'fps=30,scale=1920:1080',
                             '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], stdout=subprocess.PIPE)
@@ -62,7 +75,7 @@ def pushin(src, t0, t1, hold, keys, c=(960, 520)):
         if len(buf) == 1920 * 1080 * 3: last = np.frombuffer(buf, np.uint8).reshape(1080, 1920, 3)
         z = zoom_at(keys, n / 30)
         M = np.float32([[z, 0, c[0] * (1 - z)], [0, z, c[1] * (1 - z)]]); o = cv2.warpAffine(last, M, (1920, 1080), flags=cv2.INTER_LINEAR)
-        if z > 1.001:
+        if ui and z > 1.001:
             for x0, y0, x1, y1 in ui_rects(last, z, c[1]): o[y0:y1, x0:x1] = last[y0:y1, x0:x1]
         enc.stdin.write(o.tobytes()); n += 1
     dec.kill(); enc.stdin.close(); assert enc.wait() == 0; tmp.rename(out); return out
@@ -77,6 +90,16 @@ seg('s01', [P('SFRA', 0.0, 4.5)], fi=1.0)
 seg('s02', [P('SFRA', 4.5, 6.8), P('SFRA', 56.0, 57.6), P('SFRA', 116.0, 119.3), P('CHO', 0, 3.4, eng=('SFRA', 119.3))], vo=[('b02', 0.2)], ov=[('sfra', 4.0, 7.2)])
 seg('s03', [P('SFRA', 33.6, 36.6, zoom=[(0.2, 1.0), (2.8, 1.35)]), P('SFRA', 164.0, 168.3, zoom=[(0.0, 1.05), (3.6, 1.35)])], vo=[('b03', 0.3)], fo=0.6)
 seg('s04', [P('SFRA', 60.0, 65.0)], ov=[('title', 0.4, 99)], fi=0.6, fo=0.5, fx='blur')
+seg('s05', [P('CHB', 0, 12.3, eng=None)], vo=[('b05', 0.3)], eng=False)
+seg('s06', [P('P', 56.5, 63.0, 0.9, zoom=[(0.5, 1.0), (7.0, 1.6)], c=(1300, 400), ui=False), P('SFRA', 74.0, 82.0)], vo=[('b06', 0.3)],
+    ov=[('dev1', 10.5, 11.8), ('dev2', 11.8, 13.3), ('dev3', 13.3, 99)])
+seg('s07', [P('HUD', 38.0, 52.0)], vo=[('b07', 0.3)], ov=[('l1', 0.3, 3.0), ('l2', 3.0, 4.8), ('l3', 4.8, 99)], fx='dim')
+seg('s08', [P('CPR', 1.0, 8.9, 1.1)], vo=[('b08', 0.3)], ov=[('link', 1.4, 99)], eng=False)
+seg('s09', [P('T2', 17.6, 19.2), P('T2', 24.0, 32.0, 10.6, zoom=[(5.4, 1.0), (8.6, 1.55)], c=(650, 502), ui=False)],
+    vo=[('b09', 0.3), ('b10t', 6.8)], ov=[('f085', 11.6, 20.0)], eng=False)
+seg('s11', [P('T2', 33.8, 38.6, eng=None), P('CST', 2.0, 6.4), P('CST', 50.0, 51.5), P('CST', 178.0, 181.5)], vo=[('b11', 0.2)])
+seg('s12', [P('R', 492.8, 500.6, crop='1380:776:300:80')], vo=[('b12', 0.3)], ov=[('chips', 3.6, 7.6)], eng=False)
+seg('s13', [P('P', 15.0, 25.6)], vo=[('b13', 0.3)], ov=[('marks', 3.0, 7.6)], eng=False)
 # engine runs unbroken under the dialog and all three views (the app's own takeoff-roll sound, laid continuously)
 seg('s15', [P('R', 145.3, 147.6, crop=DLG, eng=('SFRA', 0.0)), P('R', 149.6, 152.0, crop=R3, eng=('SFRA', 2.3)), P('R', 154.0, 156.0, crop=R3, eng=('SFRA', 4.7)),
             P('R', 159.3, 163.0, crop=R3, eng=('SFRA', 6.7))], vo=[('b15', 0.3)])
@@ -84,14 +107,36 @@ seg('s15', [P('R', 145.3, 147.6, crop=DLG, eng=('SFRA', 0.0)), P('R', 149.6, 152
 # "and then Point Mugu's" just as Mugu turns red (src 32); one smooth push-in from "Oops", held through the freeze
 seg('s16', [P('SFRA', 15.8, 35.4, 2.0, zoom=[(11.3, 1.0), (13.6, 1.35)])], vo=[('b16', 0.3), ('b17', 11.4)], ov=[('q', 19.2, 99)])
 seg('s18', [P('SFRA', 35.4, 35.44, 19.56, zoom=[(0, 1.35)])], vo=[('b18', 0.4), ('b18r', 8.0)], ov=[('plan1', 0.0, 99)], fx='blur', eng=False)
+seg('s19', [P('SFRA', 86.0, 92.0)], fi=0.4)
+seg('s20', [P('SFRA', 128.0, 132.5), P('SFRA', 138.0, 141.0), P('SFRA', 159.6, 165.5, 2.0, zoom=[(0.5, 1.0), (3.5, 1.35)])], vo=[('b20', 0.3)], ov=[('q', 13.8, 99)])
+seg('s21', [P('SFRA', 165.5, 165.54, 5.36, zoom=[(0, 1.35)])], vo=[('b21', 0.3)], ov=[('plan2', 0.0, 99)], fx='blur', eng=False)
+seg('s22', [P('SFRA', 172.0, 177.3)], vo=[('b22', 0.3)])
+seg('s23', [P('IMG', 0, 4.6, img=B.LAX, eng=('CST', 61.4)), P('CST', 66.0, 68.4), P('CST', 84.0, 86.5), P('CST', 120.0, 122.5), P('CST', 135.5, 139.5),
+            P('CST', 146.4, 151.3, 2.4, zoom=[(0.5, 1.0), (2.5, 1.35)])], vo=[('b23', 0.3)], ov=[('q', 22.0, 99)])
+seg('s24a', [P('CST', 151.3, 151.34, 5.26, zoom=[(0, 1.35)])], vo=[('b24', 0.3)], ov=[('plan3', 0.0, 99)], fx='blur', eng=False)
+seg('s24b', [P('T2', 55.3, 57.8, eng=None), P('CSTX', 114.5, 124.0)])
+seg('s25', [P('TRONA', 60.0, 63.0), P('TRONA', 112.0, 116.0), P('TRONA', 133.0, 141.5, zoom=[(0.3, 1.0), (3.0, 1.3)])], vo=[('b25', 0.3)], fi=0.4)
+seg('s26', [P('HUD', 14.0, 18.5), P('HUD', 26.0, 30.0), P('HUD', 86.0, 91.6, zoom=[(0.3, 1.0), (3.0, 1.3)])], vo=[('b26', 0.3)], fi=0.4)
+seg('s27', [P('P', 67.0, 76.0, 3.4)], vo=[('b27', 0.3)], ov=[('banner', 4.3, 99)], fi=0.3, eng=False)
+seg('s28', [P('SFRA', 238.0, 252.0)], fi=0.4, fo=0.6)
+seg('s29', [P('LAND', 12.0, 19.8), P('LAND', 26.0, 32.0), P('C182', 25.0, 28.6), P('C182', 37.0, 39.9)], vo=[('b28a', 11.6)], fi=0.6, eng=False)
+seg('s30', [P('RAMP', 7.0, 10.2), P('RAMP', 12.0, 14.6)], vo=[('b28b', 0.2)], eng=False)
+seg('s31', [P('CPA', 2.0, 8.7), P('SCAPE', 0.0, 3.4)], vo=[('b28c', 0.3)], ov=[('next', 0.3, 6.7)], eng=False)
+seg('s32', [P('SCAPE', 3.4, 12.4)], ov=[('end', 0.6, 99)], fx='blur', fo=1.5, eng=False)
+ORDER = ['s01', 's02', 's03', 's04', 's05', 's06', 's07', 's08', 's09', 's11', 's12', 's13', 's15', 's16', 's18', 's19', 's20', 's21', 's22', 's23', 's24a', 's24b',
+         's25', 's26', 's27', 's28', 's29', 's30', 's31', 's32']
+S.sort(key=lambda x: ORDER.index(x['name']))
 TEST = ['s01', 's02', 's03', 's04', 's15', 's16', 's18']
 
 def plen(p): return p['t1'] - p['t0'] + p['hold']
 def render(s):
     ins, fl, labs = [], [], []
     for k, p in enumerate(s['parts']):
-        src, t0, t1, hold = SRC[p['src']], p['t0'], p['t1'], p['hold']
-        if 'zoom' in p: src, t0, t1, hold = pushin(src, t0, t1, hold, p['zoom']), 0, plen(p), 0
+        src, t0, t1, hold = SRC.get(p['src']), p['t0'], p['t1'], p['hold']
+        if p['src'] == 'IMG':
+            ins += ['-loop', '1', '-framerate', '30', '-t', f"{plen(p):.3f}", '-i', str(p['img'])]
+            fl.append(f"[{k}:v]scale=2400:-2,zoompan=z='1+0.06*on/{int(plen(p)*30)}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1920x1080:fps=30,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[p{k}]"); labs.append(f'[p{k}]'); continue
+        if 'zoom' in p: src, t0, t1, hold = pushin(src, t0, t1, hold, p['zoom'], p.get('c', (960, 520)), p.get('ui', True)), 0, plen(p), 0
         ins += ['-ss', f'{t0:.3f}', '-t', f'{t1 - t0:.3f}', '-i', str(src)]
         f = f'[{k}:v]fps=30' + (f',crop={p["crop"]}' if 'crop' in p else '') + ',scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos,crop=1920:1080,setsar=1'
         if hold: f += f',tpad=stop_mode=clone:stop_duration={hold}'
@@ -135,7 +180,7 @@ def mix(names, out):
         if not s['eng']: continue
         a = starts[s['name']]
         for p in s['parts']:
-            e = p.get('eng') or ((p['src'], p['t0']) if p['src'] in APP else None)
+            e = p['eng'] if 'eng' in p else ((p['src'], p['t0']) if p['src'] in APP else None)
             if e:
                 x = pcm(APP[e[0]], e[1], plen(p)); r = int(0.03 * SR); ramp = np.linspace(0, 1, r)[:, None]; x[:r] *= ramp; x[-r:] *= ramp[::-1]
                 i = int(a * SR); eng[i:i + len(x)] += x
@@ -147,6 +192,8 @@ def mix(names, out):
         a, b = int(t0 * SR), min(N, int(t1 * SR)); sg = m[int(off * SR): int(off * SR) + (b - a)].copy(); x = tt[a:a + len(sg)]
         g = 10 ** ((duck(x, spans, hi, lo) - m_l) / 20) * np.clip((x - t0) / 1.5, 0, 1) * np.clip((t1 - x) / 2.0, 0, 1); bed[a:a + len(sg)] += sg * g[:, None]
     if 's04' in starts: lay(0.0, starts['s04'] + length(W / 's04.mp4') + 1.5, 0.0)
+    if 's19' in starts: lay(starts['s19'] - 0.5, starts['s20'] + 1.5, 30.0)
+    if 's28' in starts: lay(starts['s28'] - 0.5, TOTAL, 60.0, hi=-26.0)
     mx = (vo + eng + bed)[:int(TOTAL * SR)]
     with wave.open(str(W / 'mix.wav'), 'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(mx, -1, 1) * 32767).astype('<i2').tobytes())
     mj = subprocess.run(['ffmpeg', '-hide_banner', '-i', str(W / 'mix.wav'), '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json', '-f', 'null', '-'], capture_output=True, text=True).stderr
@@ -158,7 +205,7 @@ def mix(names, out):
 
 if __name__ == '__main__':
     mode = sys.argv[1] if len(sys.argv) > 1 else 'test'; only = set(sys.argv[2:])
-    names = TEST if mode == 'test' else [s['name'] for s in S]
+    names = TEST if mode == 'test' else ORDER
     for s in S:
         if s['name'] in names and (not only or s['name'] in only): print(s['name'], round(render(s), 2), flush=True)
     if not only:
