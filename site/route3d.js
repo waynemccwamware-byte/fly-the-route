@@ -364,7 +364,7 @@
         const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade); else { mat.transparent = false; mat.needsUpdate = true; } }; fade(); }
       // v1.29 (19-Dec-2026, Wayne; from Fly the Approach v0.16): sharper runways and short finals. The zoom-15 squares above are ~4 m a
       // pixel, so takeoffs and landings looked soft. Each runway of the two airports now gets 900 m squares of zoom-17 imagery (~1 m a
-      // pixel; zoom 16 on phones) along its length and out to about 1 NM past each end, draped 0.3 m above the zoom-15 surface on
+      // pixel; zoom 16 on phones) along its length and out to about 1 NM past each end, draped on the zoom-15 surface's
       // exactly the same heights (that square's 90 m lattice), so runways, buildings, trees and the aircraft keep their ground.
       if (!my.alive) return;
       const Z17 = PHONE ? 16 : 17, HS = 450;
@@ -383,12 +383,12 @@
         let im; try { im = await imagery(bb, Z17); } catch (e){ continue; } if (!my.alive) return;
         const n = 2 * HS / 30 + 1, ps = new Float32Array(n * n * 3), pu = new Float32Array(n * n * 2), { tx0: u0, ty0: v0, tx1: u1, ty1: v1 } = im.I;
         for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){ const x = r[0] + i * 30, z = r[1] + j * 30, k = j * n + i, ll = P.toLL(x, z);
-          ps[k*3] = x; ps[k*3+1] = h15(Q, x, z) + 2.3; ps[k*3+2] = z; const [mx, my2] = RC.merc(ll[0], ll[1], im.z); pu[k*2] = (mx - u0) / (u1 - u0 + 1); pu[k*2+1] = 1 - (my2 - v0) / (v1 - v0 + 1); }
+          ps[k*3] = x; ps[k*3+1] = h15(Q, x, z) + 2; ps[k*3+2] = z; const [mx, my2] = RC.merc(ll[0], ll[1], im.z); pu[k*2] = (mx - u0) / (u1 - u0 + 1); pu[k*2+1] = 1 - (my2 - v0) / (v1 - v0 + 1); }
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(ps, 3)); g.setAttribute('uv', new THREE.BufferAttribute(pu, 2));
         { const idx = []; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++){ const q = j * n + i; idx.push(q, q + n, q + 1, q + 1, q + n, q + n + 1); } g.setIndex(idx); }
         g.computeVertexNormals();
         const t = freeOnUpload(new THREE.CanvasTexture(im.cv)); t.anisotropy = aniso;
-        const mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2.5, polygonOffsetUnits: -2 });
+        const mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
         world.add(new THREE.Mesh(g, mat));
         const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade); else { mat.transparent = false; mat.needsUpdate = true; } }; fade(); }
     })();
