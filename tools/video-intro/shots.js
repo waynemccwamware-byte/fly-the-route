@@ -63,7 +63,7 @@
       const sm = document.querySelector('#obsSec summary'); await D.click(sm); D.hidePtr(); await sleep(800); D.scrollTo('#obsSec', 60); await sleep(1200); D.spotOn('#obsSec', 6); await sleep(4000); D.spotOff();
       D.scrollTo('.prof-wrap', 30); await sleep(1500); D.spotOn('#prof', 4); await sleep(4000); D.spotOff(); document.querySelector('#obsSec').open = false; D.slate('end'); },
     // beat 6: the 2-D map tilts into the 3-D view
-    async tilt(){ D.scrollTo('#step2', 10, false); await sleep(800); D.unslate(); await sleep(2500);
+    async tilt(){ if (!document.getElementById('map3d').hidden) document.getElementById('b3d').click(); await sleep(1500); D.scrollTo('#step2', 10, false); await sleep(800); D.unslate(); await sleep(2500);
       await D.click('#b3d'); D.hidePtr(); await sleep(9000); const rb = [...document.querySelectorAll('#map3d button')].find(b => b.textContent.trim() === 'Route'); rb && rb.click(); await sleep(7000); D.slate('end'); },
     // beat 27: the plan-on-the-ground notice
     async limits(){ await endFly(); scrollTo({ top: 0, behavior: 'instant' }); await sleep(500); D.unslate(); await sleep(1500); D.spotOn('.web-note', 6); await sleep(7000); D.spotOff(); await sleep(1000); D.slate('end'); },
@@ -86,7 +86,9 @@
       await D.until(41 * 60 + 40); rate(1); await D.until(42 * 60); D.play(false); await sleep(6000); D.slate('end'); },
     // beat 26: the Hudson River
     async hudson(){ await endFly(); await D.sample(3); await startFly(1); await at(9 * 60 + 30, 'chase', 1, 4000); D.unslate(); D.play(true); await sleep(20000);
-      rate(4); await D.until(11 * 60 + 45); rate(1); await D.until(12 * 60 + 8); D.play(false); await sleep(6000); D.slate('end'); },
+      rate(4); await D.until(11 * 60 + 45); rate(1); await D.until(12 * 60 + 8); D.play(false); await sleep(6000);
+      D.slate('hudson-obs'); await endFly(); const o = document.querySelector('#obsSec'); o.open = true; D.scrollTo('.prof-wrap', 30, false); await sleep(1500); D.unslate(); await sleep(1000);
+      D.spotOn('#prof', 4); await sleep(5000); D.spotOff(); D.scrollTo('#obsSec', 60); await sleep(1500); D.spotOn('#obsSec', 6); await sleep(5000); D.spotOff(); await sleep(800); o.open = false; D.slate('end'); },
   };
   S.run = name => { S.st = 'running ' + name; D.slate(name); shots[name]().then(() => S.st = 'done ' + name, e => S.st = 'error ' + name + ': ' + e.message); return S.st; };
   S.shots = shots; S.startFly = startFly; S.endFly = endFly; S.at = at;
