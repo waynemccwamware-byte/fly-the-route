@@ -12,12 +12,13 @@
   const flying = () => document.getElementById('map3d').classList.contains('flying');
   // start a flight of the loaded route: low wing, chosen rate, no video
   async function startFly(r = 1){
-    const fb = [...document.querySelectorAll('button')].find(b => b.offsetParent && /Fly the route/.test(b.textContent));
-    fb.click(); await sleep(1200);
+    if (flying()) return;
+    let fb; for (let i = 0; i < 150; i++){ fb = [...document.querySelectorAll('button')].find(b => b.offsetParent && /Fly the route/.test(b.textContent)); if (fb) break; await sleep(200); }
+    fb.click(); for (let i = 0; i < 50 && !panelBtn('Fly'); i++) await sleep(200);
     for (const q of ['button[data-k="ac"][data-v="low"]', 'button[data-k="rec"][data-v="off"]']){ const b = document.querySelector('#map3d ' + q); b && b.click(); }
     const rb = document.querySelector(`#map3d button[data-k="rate"][data-v="${r}"]`); rb && rb.click();
     const go = panelBtn('Fly'); go && go.click();
-    for (let i = 0; i < 100 && !flying(); i++) await sleep(200);
+    for (let i = 0; i < 150 && !(flying() && document.querySelector('#map3d input[type=range]')); i++) await sleep(200);
     D.big(true); mute(); autoSpot(false); await sleep(600);
   }
   async function endFly(){ const e = panelBtn('End'); e && e.click(); await sleep(800); D.big(false); }
