@@ -73,10 +73,13 @@ seg('s01', [P('SFRA', 0.0, 4.5)], fi=1.0)
 seg('s02', [P('SFRA', 4.5, 6.8), P('SFRA', 56.0, 57.6), P('SFRA', 116.0, 119.3), P('CHO', 0, 3.4, eng=('SFRA', 119.3))], vo=[('b02', 0.2)], ov=[('sfra', 4.0, 7.2)])
 seg('s03', [P('SFRA', 33.6, 36.6, zoom=[(0.2, 1.0), (2.8, 1.35)]), P('SFRA', 164.0, 168.3, zoom=[(0.0, 1.05), (3.6, 1.35)])], vo=[('b03', 0.3)], fo=0.6)
 seg('s04', [P('SFRA', 60.0, 65.0)], ov=[('title', 0.4, 99)], fi=0.6, fo=0.5, fx='blur')
-seg('s15', [P('R', 145.3, 147.6, crop=DLG), P('R', 149.6, 152.0, crop=R3), P('R', 154.0, 156.0, crop=R3), P('R', 159.3, 163.0, crop=R3)], vo=[('b15', 0.3)], eng=False)
-seg('s16', [P('SFRA', 22.5, 33.4), P('SFRA', 9.6, 14.8, zoom=[(0.3, 1.0), (4.6, 1.35)]), P('SFRA', 32.6, 35.0, 3.0, zoom=[(0, 1.3), (5.4, 1.36)])],
-    vo=[('b16', 0.3), ('b17', 11.4)], ov=[('q', 19.2, 99)])
-seg('s18', [P('SFRA', 35.0, 35.04, 19.56, zoom=[(0, 1.36)])], vo=[('b18', 0.4), ('b18r', 8.0)], ov=[('plan1', 0.0, 99)], fx='blur', eng=False)
+# engine runs unbroken under the dialog and all three views (the app's own takeoff-roll sound, laid continuously)
+seg('s15', [P('R', 145.3, 147.6, crop=DLG, eng=('SFRA', 0.0)), P('R', 149.6, 152.0, crop=R3, eng=('SFRA', 2.3)), P('R', 154.0, 156.0, crop=R3, eng=('SFRA', 4.7)),
+            P('R', 159.3, 163.0, crop=R3, eng=('SFRA', 6.7))], vo=[('b15', 0.3)])
+# one continuous forward flight: b16 over Camarillo (in, red) with Point Mugu ahead (yellow); "Camarillo's" lands while still in it,
+# "and then Point Mugu's" just as Mugu turns red (src 32); one smooth push-in from "Oops", held through the freeze
+seg('s16', [P('SFRA', 15.8, 35.4, 2.0, zoom=[(11.3, 1.0), (13.6, 1.35)])], vo=[('b16', 0.3), ('b17', 11.4)], ov=[('q', 19.2, 99)])
+seg('s18', [P('SFRA', 35.4, 35.44, 19.56, zoom=[(0, 1.35)])], vo=[('b18', 0.4), ('b18r', 8.0)], ov=[('plan1', 0.0, 99)], fx='blur', eng=False)
 TEST = ['s01', 's02', 's03', 's04', 's15', 's16', 's18']
 
 def plen(p): return p['t1'] - p['t0'] + p['hold']
