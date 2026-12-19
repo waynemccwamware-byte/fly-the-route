@@ -13,7 +13,7 @@ over = canvas.copy()
 cv2.polylines(over, [np.int32(R)], False, (255, 0, 230), 14, cv2.LINE_AA)
 for p in R: cv2.circle(over, (int(p[0]), int(p[1])), 16, (255, 0, 230), -1, cv2.LINE_AA)
 base = cv2.addWeighted(over, 0.85, canvas, 0.15, 0)
-LBL = {'sfc': (2890 + PAD, 1495 + PAD), 'b50': (2742 + PAD, 2001 + PAD)}   # "100/SFC" and "100/50" Class B labels on the chart
+LBL = {'sfc': (2876 + PAD, 1501 + PAD, 58, 30), 'b50': (2793 + PAD, 1981 + PAD, 66, 34)}   # floor: the SFC of "100/SFC"; ceiling: the 100 of "100/50"
 def ease(f): return f * f * (3 - 2 * f)
 def view(img, cx, cy, w):   # 16:9 view of width w (chart px) centred at cx, cy
     h = w * 9 / 16; M = np.float32([[1920 / w, 0, -(cx - w / 2) * 1920 / w], [0, 1080 / h, -(cy - h / 2) * 1080 / h]])
@@ -32,12 +32,12 @@ def film(name, keys, dur, rings=()):
             img = base.copy()
             for t0, l in rings:
                 if t >= t0:
-                    g = min(1, (t - t0) / 0.4); x, y = LBL[l]; cv2.ellipse(img, (x, y), (int(120 + 40 * (1 - g)), int(95 + 30 * (1 - g))), 0, 0, 360, (60, 180, 245), 12, cv2.LINE_AA)
+                    g = min(1, (t - t0) / 0.4); x, y, rx, ry = LBL[l]; cv2.ellipse(img, (x, y), (int(rx * (1.4 - 0.4 * g)), int(ry * (1.4 - 0.4 * g))), 0, 0, 360, (60, 180, 245), 10, cv2.LINE_AA)
         ff.stdin.write(view(img, cx, cy, w).tobytes())
     ff.stdin.close(); assert ff.wait() == 0
     import os; os.replace(tmp, f'{OUT}/{name}.mp4')
 OPEN0 = (1830 + PAD, 1175 + PAD, 2400); OPEN1 = (1830 + PAD, 2790 + PAD, 2400)   # route only, inside the chart (its white margin is x<620, y>3490); pans down to Avalon
 film('chart_open', [(0, *OPEN0), (3.4, *OPEN1)], 3.4)
 film('chart_b05', [(0, *OPEN1), (5.4, 2700 + PAD, 1800 + PAD, 2600), (7.6, 2790 + PAD, 1760 + PAD, 1500), (12.3, 2790 + PAD, 1760 + PAD, 1380)], 12.3,
-     rings=[(7.9, 'sfc'), (9.3, 'b50')])
+     rings=[(8.2, 'sfc'), (8.9, 'b50')])   # on the words "floors" and "ceilings" (VO at 0.3)
 print('ok')

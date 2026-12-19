@@ -116,15 +116,17 @@ seg('s02', [P('SFRA', 4.5, 6.8), P('SFRA', 56.0, 57.6), P('SFRA', 116.0, 119.3),
 seg('s03', [P('SFRA', 33.6, 36.6, zoom=[(0.2, 1.0), (2.8, 1.35)]), P('SFRA', 164.0, 168.3, zoom=[(0.0, 1.05), (3.6, 1.35)])], vo=[('b03', 0.3)], fo=0.6)
 seg('s04', [P('SFRA', 60.0, 65.0)], ov=[('title', 0.4, 99)], fi=0.6, fo=0.5, fx='blur')
 seg('s05', [P('CHB', 0, 12.3, eng=None)], vo=[('b05', 0.3)], eng=False)
-seg('s06', [P('P', 56.5, 63.0, 0.9, zoom=[(0.5, 1.0), (7.0, 1.6)], c=(1300, 400), ui=False), P('SFRA', 74.0, 82.0)], vo=[('b06', 0.3)],
-    ov=[('dev1', 10.5, 11.8), ('dev2', 11.8, 13.3), ('dev3', 13.3, 99)])
+# slow push from the overview to KOXR upper left / KAVX lower right (zoom 1.42 about a point chosen so the final view is centred on the route)
+seg('s06', [P('P', 57.8, 63.0, 2.2, zoom=[(0.0, 1.0), (7.4, 1.42)], c=(1568, 591), ui=False), P('SFRA', 74.0, 82.0)], vo=[('b06', 0.3)],
+    ov=[('dev3', 10.5, 99)])
 seg('s07', [P('HUD', 38.0, 52.0)], vo=[('b07', 0.3)], ov=[('l1', 0.3, 3.0), ('l2', 3.0, 4.8), ('l3', 4.8, 99)], fx='dim')
 seg('s08', [P('CPR', 1.0, 8.9, 1.1)], vo=[('b08', 0.3)], ov=[('link', 1.4, 99)], eng=False)
 seg('s09', [P('T2', 17.6, 19.2), P('T2', 24.0, 32.0, 8.8, zoom=[(5.4, 1.0), (8.6, 1.55)], c=(650, 502), ui=False)],
     vo=[('b09', 0.3), ('b10t', 6.8)], ov=[('f085', 9.8, 18.2)], eng=False)
 seg('s11', [P('T2', 33.8, 38.6, eng=None), P('CST', 2.0, 6.4), P('CST', 50.0, 51.5), P('CST', 178.0, 181.5)], vo=[('b11', 0.2)])
 seg('s12', [P('R', 492.8, 500.6, crop='1380:776:300:80')], vo=[('b12', 0.3)], ov=[('chips', 3.6, 7.6)], eng=False)
-seg('s13', [P('P', 15.0, 25.6)], vo=[('b13', 0.3)], ov=[('cyan', 3.0, 7.0)], eng=False)
+# new b13: "...it's marked in cyan along the timeline" (~5.0-8.2 s) -> circles held on the still profile, then the list
+seg('s13', [P('P', 15.0, 21.6, 2.0), P('P', 22.0, 24.8)], vo=[('b13', 0.3)], ov=[('cyan', 4.8, 8.5)], eng=False)
 # engine runs unbroken under the dialog and all three views (the app's own takeoff-roll sound, laid continuously)
 seg('s15', [P('R', 145.3, 147.6, crop=DLG, eng=('SFRA', 0.0)), P('R', 149.6, 152.0, crop=R3, eng=('SFRA', 2.3)), P('R', 154.0, 156.0, crop=R3, eng=('SFRA', 4.7)),
             P('R', 159.3, 163.0, crop=R3, eng=('SFRA', 6.7))], vo=[('b15', 0.3)])
@@ -141,7 +143,7 @@ seg('s23', [P('IMG', 0, 4.6, img=B.LAX, eng=('CST', 61.4)), P('CST', 66.0, 68.4)
 seg('s24a', [P('CST', 151.3, 151.34, 5.26, zoom=[(0, 1.35)], eng=('CST', 151.3))], vo=[('b24', 0.3)], ov=[('plan3', 0.0, 99)], fx='blur', eng_db=-6)
 seg('s24b', [P('T2', 55.3, 57.8, eng=('CST', 156.6)), P('CSTX', 114.5, 121.5)], fo=0.5)
 seg('s25', [P('TRONA', 60.0, 63.0), P('TRONA', 112.0, 116.0), P('TRONA', 133.0, 141.5, zoom=[(0.3, 1.0), (3.0, 1.3)])], vo=[('b25', 0.3)], fi=0.5, fo=0.5)
-seg('s26', [P('HUD', 14.0, 18.5), P('HUD', 26.0, 30.0), P('HUD', 86.0, 91.6, zoom=[(0.3, 1.0), (3.0, 1.3)])], vo=[('b26', 0.3)], fi=0.5, fo=0.5)
+seg('s26', [P('HUD', 14.0, 17.0), P('HUD', 33.0, 36.5), P('HUD', 66.0, 68.4), P('HUD', 86.0, 90.8, zoom=[(0.3, 1.0), (3.0, 1.3)])], vo=[('b26', 0.3)], fi=0.5, fo=0.5)
 seg('s26b', [P('CPR', 1.5, 4.0)], fi=0.5, eng=False)   # breather before the last chapter
 seg('s27', [P('P', 67.0, 76.0, 3.4)], vo=[('b27', 0.3)], ov=[('banner', 4.3, 99)], fi=0.3, eng=False)
 seg('s28', [P('SFRA', 235.0, 238.2), P('SFRA', 240.4, 243.6, xf=0.6), P('SFRA', 246.4, 251.0, xf=0.6)], ov=[('twoharb', 0.6, 99)], fi=0.4, fo=0.6)
