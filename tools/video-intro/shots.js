@@ -12,7 +12,6 @@
   const flying = () => document.getElementById('map3d').classList.contains('flying');
   // start a flight of the loaded route: low wing, chosen rate, no video
   async function startFly(r = 1){
-    if (!document.querySelector('#map3d canvas')){ pageBtn('3-D map') && pageBtn('3-D map').click(); }
     const fb = [...document.querySelectorAll('button')].find(b => b.offsetParent && /Fly the route/.test(b.textContent));
     fb.click(); await sleep(1200);
     for (const q of ['button[data-k="ac"][data-v="low"]', 'button[data-k="rec"][data-v="off"]']){ const b = document.querySelector('#map3d ' + q); b && b.click(); }
@@ -46,6 +45,48 @@
       D.play(true); await sleep(12000); D.slate('end'); },
     // beat 28: the landing at Catalina
     async land(){ await at(D.T() - 140, 'chase', 1); D.unslate(); D.play(true); await D.until(D.T() - 1, 200000); await sleep(4000); D.slate('end'); },
+    // beats 9–11: the route pasted into Step 1, split into the three fields; runways on Auto; Show route
+    async step1(){ await endFly(); scrollTo({ top: 0, behavior: 'instant' }); D.scrollTo('#step1', 10, false); await sleep(600);
+      for (const id of ['dep', 'route', 'arr']) document.getElementById(id).value = '';
+      D.unslate(); await sleep(1200);
+      const r = await D.click('#route'); await sleep(500); r.value = 'KOXR SMO VPLSR/F085 KAVX'; r.dispatchEvent(new Event('paste', { bubbles: true })); await sleep(2500);
+      D.spotOn('#dep'); await sleep(1500); D.spotOn('#route'); await sleep(1500); D.spotOn('#arr'); await sleep(1800); D.spotOff(); await sleep(600);
+      D.spotOn('#route'); await sleep(5000); D.spotOff(); await sleep(500);
+      D.spotOn(document.getElementById('depRwy').closest('label').parentElement); await sleep(3500); D.spotOff(); await sleep(400);
+      await D.click('#go'); D.hidePtr(); await sleep(6000); D.slate('end'); },
+    // beats 12–14: the map's chips, the profile, the inside-airspace list, obstacles
+    async map(){ D.scrollTo('#step2', 10); await sleep(1500); D.unslate(); await sleep(1500);
+      for (const t of ['B', 'C', 'D', 'P/R']){ const b = [...document.querySelectorAll('#map button, #map .chip, #map span')].find(e => e.offsetParent && e.textContent.trim() === t); if (!b) continue; await D.click(b, 500); await sleep(900); D.ripple(); b.click(); await sleep(700); }
+      D.hidePtr(); await sleep(1500);
+      D.scrollTo('.prof-wrap', 30); await sleep(1500); D.spotOn('#prof', 4); await sleep(6000); D.spotOff();
+      D.scrollTo('#insList', 60); await sleep(1500); D.spotOn('#insList', 6); await sleep(5000); D.spotOff(); await sleep(500);
+      const sm = document.querySelector('#obsSec summary'); await D.click(sm); D.hidePtr(); await sleep(800); D.scrollTo('#obsSec', 60); await sleep(1200); D.spotOn('#obsSec', 6); await sleep(4000); D.spotOff();
+      D.scrollTo('.prof-wrap', 30); await sleep(1500); D.spotOn('#prof', 4); await sleep(4000); D.spotOff(); document.querySelector('#obsSec').open = false; D.slate('end'); },
+    // beat 6: the 2-D map tilts into the 3-D view
+    async tilt(){ D.scrollTo('#step2', 10, false); await sleep(800); D.unslate(); await sleep(2500);
+      await D.click('#b3d'); D.hidePtr(); await sleep(9000); const rb = [...document.querySelectorAll('#map3d button')].find(b => b.textContent.trim() === 'Route'); rb && rb.click(); await sleep(7000); D.slate('end'); },
+    // beat 27: the plan-on-the-ground notice
+    async limits(){ await endFly(); scrollTo({ top: 0, behavior: 'instant' }); await sleep(500); D.unslate(); await sleep(1500); D.spotOn('.web-note', 6); await sleep(7000); D.spotOff(); await sleep(1000); D.slate('end'); },
+    // beats 23–24: the Coastal route, its gotcha, the edit and the re-fly
+    async coastal(){ await D.sample(1); await startFly(4);
+      await at(24 * 60 + 50, 'chase', 4); D.unslate(); D.play(true);
+      await D.until(25 * 60 + 8); rate(1); await D.until(25 * 60 + 20); rate(4); await D.until(26 * 60 + 2); rate(1); await D.until(26 * 60 + 11); D.play(false); await sleep(8000);
+      D.slate('coastal-edit'); await endFly(); D.scrollTo('#step1', 10, false); await sleep(800); D.unslate(); await sleep(1000);
+      const r = await D.click('#route'); r.setSelectionRange(r.value.length, r.value.length); await sleep(400);
+      for (const ch of ' VNY/330/6'){ r.value += ch; r.dispatchEvent(new Event('input', { bubbles: true })); await sleep(110); }
+      await sleep(1200); await D.click('#go'); D.hidePtr(); await sleep(5000);
+      D.slate('coastal-refly'); await startFly(4); await at(24 * 60 + 50, 'chase', 4); D.unslate(); D.play(true);
+      await D.until(26 * 60 + 40); D.play(false); await sleep(4000); D.slate('end'); },
+    // beat 25: the Trona Gap
+    async trona(){ await endFly(); await D.sample(2); D.scrollTo('#step2', 10, false); await sleep(600);
+      const b3 = document.getElementById('b3d'); if (!document.querySelector('#map3d canvas') || document.getElementById('map3d').hidden) b3.click(); await sleep(9000);
+      const rb = [...document.querySelectorAll('#map3d button')].find(b => b.textContent.trim() === 'Route'); rb && rb.click(); await sleep(3000); D.unslate(); await sleep(8000);
+      D.slate('trona-prof'); D.scrollTo('.prof-wrap', 30, false); await sleep(800); D.unslate(); await sleep(6000);
+      D.slate('trona-fly'); D.scrollTo('#step2', 10, false); await startFly(4); await at(40 * 60, 'chase', 4); D.unslate(); D.play(true);
+      await D.until(41 * 60 + 40); rate(1); await D.until(42 * 60); D.play(false); await sleep(6000); D.slate('end'); },
+    // beat 26: the Hudson River
+    async hudson(){ await endFly(); await D.sample(3); await startFly(1); await at(9 * 60 + 30, 'chase', 1, 4000); D.unslate(); D.play(true); await sleep(20000);
+      rate(4); await D.until(11 * 60 + 45); rate(1); await D.until(12 * 60 + 8); D.play(false); await sleep(6000); D.slate('end'); },
   };
   S.run = name => { S.st = 'running ' + name; D.slate(name); shots[name]().then(() => S.st = 'done ' + name, e => S.st = 'error ' + name + ': ' + e.message); return S.st; };
   S.shots = shots; S.startFly = startFly; S.endFly = endFly; S.at = at;
