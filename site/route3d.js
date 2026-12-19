@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.29 (19-Dec-2026, Wayne; from Fly the Approach v0.16 and v0.19): zoom-17 squares along each runway and ~1 NM past its ends (16 on phones); no buildings on runways.
    v1.28 (17-Dec-2026, Wayne; from Fly the Approach v0.30): tap the route in the inset map to jump the flight there; elsewhere still folds the map.
    v1.27 (16-Dec-2026, Wayne): trees.js v0.8 (no trees on water); computers 25,000 trees per airport on a 5 m grid (was 10,000 / 7 m).
    v1.26 (15-Dec-2026, Wayne; from Fly the Approach v0.22): simple 3-D trees around both airports (trees.js v0.7); ?trees=0 turns them off.
@@ -328,6 +329,7 @@
     // Esri World Imagery at zoom 15 (~4 m a pixel at 34° N, against ~63 m at zoom 11) over about 4 NM around the departure runway
     // and the arrival threshold, draped on the same terrain surface (so runways and the aircraft stay on the ground); loaded after the
     // view opens and faded in
+    const SQ15 = [];   // v1.29: the two airports' zoom-15 squares (lattice and corners), for the sharper runway squares below
     (async () => {
       const spots = [Sm[0], Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]];
       for (const c of spots){ if (!my.alive || !c) return;
@@ -358,6 +360,35 @@
         g.computeVertexNormals();
         const t = freeOnUpload(new THREE.CanvasTexture(im.cv)); t.anisotropy = aniso;
         const mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2 });
+        world.add(new THREE.Mesh(g, mat)); SQ15.push({ px0, pz0, px1, pz1, pc, nx, nz });
+        const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade); else { mat.transparent = false; mat.needsUpdate = true; } }; fade(); }
+      // v1.29 (19-Dec-2026, Wayne; from Fly the Approach v0.16): sharper runways and short finals. The zoom-15 squares above are ~4 m a
+      // pixel, so takeoffs and landings looked soft. Each runway of the two airports now gets 900 m squares of zoom-17 imagery (~1 m a
+      // pixel; zoom 16 on phones) along its length and out to about 1 NM past each end, draped 0.3 m above the zoom-15 surface on
+      // exactly the same heights (that square's 90 m lattice), so runways, buildings, trees and the aircraft keep their ground.
+      if (!my.alive) return;
+      const Z17 = PHONE ? 16 : 17, HS = 450;
+      const h15 = (Q, x, z) => { const fi = Math.max(0, Math.min(Q.nx - 1.000001, (x - Q.px0) / Q.pc)), fj = Math.max(0, Math.min(Q.nz - 1.000001, (z - Q.pz0) / Q.pc)), i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j;
+        const n = (a, b) => hAt(Q.px0 + a * Q.pc, Q.pz0 + b * Q.pc); return n(i, j) * (1 - u) * (1 - v) + n(i + 1, j) * u * (1 - v) + n(i, j + 1) * (1 - u) * v + n(i + 1, j + 1) * u * v; };
+      const centers = [];
+      (D.rws || []).forEach(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L;
+        for (let a = -2 * HS - HS; a <= L + 3 * HS + 1; a += 2 * HS) centers.push([A[0] + ux * Math.min(a, L + 3 * HS), A[1] + uz * Math.min(a, L + 3 * HS)]); });
+      const done = [];
+      for (const c of centers){ if (!my.alive) return;
+        if (done.some(d => Math.abs(d[0] - c[0]) < HS && Math.abs(d[1] - c[1]) < HS)) continue;   // runways sharing a field share squares
+        const Q = SQ15.find(q => c[0] - HS >= q.px0 && c[0] + HS <= q.px1 && c[1] - HS >= q.pz0 && c[1] + HS <= q.pz1); if (!Q) continue;
+        done.push(c);
+        const r = [c[0] - HS, c[1] - HS, c[0] + HS, c[1] + HS], LL = [P.toLL(r[0], r[1]), P.toLL(r[2], r[1]), P.toLL(r[0], r[3]), P.toLL(r[2], r[3])];
+        const bb = { n: Math.max(...LL.map(q => q[0])), s: Math.min(...LL.map(q => q[0])), w: Math.min(...LL.map(q => q[1])), e: Math.max(...LL.map(q => q[1])) };
+        let im; try { im = await imagery(bb, Z17); } catch (e){ continue; } if (!my.alive) return;
+        const n = 2 * HS / 30 + 1, ps = new Float32Array(n * n * 3), pu = new Float32Array(n * n * 2), { tx0: u0, ty0: v0, tx1: u1, ty1: v1 } = im.I;
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){ const x = r[0] + i * 30, z = r[1] + j * 30, k = j * n + i, ll = P.toLL(x, z);
+          ps[k*3] = x; ps[k*3+1] = h15(Q, x, z) + 2.3; ps[k*3+2] = z; const [mx, my2] = RC.merc(ll[0], ll[1], im.z); pu[k*2] = (mx - u0) / (u1 - u0 + 1); pu[k*2+1] = 1 - (my2 - v0) / (v1 - v0 + 1); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(ps, 3)); g.setAttribute('uv', new THREE.BufferAttribute(pu, 2));
+        { const idx = []; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++){ const q = j * n + i; idx.push(q, q + n, q + 1, q + 1, q + n, q + n + 1); } g.setIndex(idx); }
+        g.computeVertexNormals();
+        const t = freeOnUpload(new THREE.CanvasTexture(im.cv)); t.anisotropy = aniso;
+        const mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2.5, polygonOffsetUnits: -2 });
         world.add(new THREE.Mesh(g, mat));
         const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade); else { mat.transparent = false; mat.needsUpdate = true; } }; fade(); }
     })();
@@ -429,6 +460,9 @@
     // arrival threshold, 2,000 a page, kept for this session. Height: FEMA's measured HEIGHT (metres) where it has one, otherwise
     // stylized by the building's use. A picture aid only: the FAA obstacles stay the source for clearance.
     const BLD = new Map();
+    // v1.29 (19-Dec-2026, Wayne; from Fly the Approach v0.19): runway outlines (x/z) handed to buildings.js, so no footprint stands on a runway
+    const RWPOLY = (D.rws || []).map(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L, w = Math.max(20, rw.widthFt / FT) / 2;
+      return [[A[0] - uz * w, A[1] + ux * w], [B[0] - uz * w, B[1] + ux * w], [B[0] + uz * w, B[1] - ux * w], [A[0] + uz * w, A[1] - ux * w]]; });
     const STYL = { Residential: 6, Commercial: 10, Industrial: 9, Government: 10, Education: 9, Assembly: 10, Agriculture: 5, 'Utility and Misc': 4 };
     // v0.66 (Wayne): two rings: every building within 1.5 NM, plus the large ones (footprint ≥ 1,000 m² or measured height ≥ 15 m)
     // out to 5 NM; up to 60,000 nearby per airport (dense fields such as SMO have ~37,000 within 1.5 NM)
@@ -454,7 +488,7 @@
       if (!feats.length) return;
       if (window.GGP_BLD && GGP_BLD.build){ try {
           const dof = (obsL || []).filter(o => String(o.type).toUpperCase() === 'BLDG' && !bldAbs.has(o));
-          const b = GGP_BLD.build(THREE, feats, { toXZ: ll => P.toXZ(ll), hAt, Y: h => h, dof, lift: 2 });   // v1.25: the airports' sharp imagery is draped 2 m up
+          const b = GGP_BLD.build(THREE, feats, { toXZ: ll => P.toXZ(ll), hAt, Y: h => h, dof, keepOff: RWPOLY, lift: 2 });   // v1.29: keepOff, no buildings on runways   // v1.25: the airports' sharp imagery is draped 2 m up
           b.absorbed.forEach(o => bldAbs.add(o)); if (obs3d && obs3d.absorb) obs3d.absorb(bldAbs);
           b.group.children.forEach(m => { m.material.transparent = true; m.material.opacity = 0; });
           world.add(b.group); BLD.set(tag, { n: b.n, counts: b.counts, faa: b.absorbed.size });
