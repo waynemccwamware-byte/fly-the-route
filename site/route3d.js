@@ -185,6 +185,7 @@
       const cor = [[0, w], [L, w], [L, -w], [0, -w]].map(([al, cr]) => hAt(...at(al, cr)));
       const pl = (al, cr) => { const t = al / L, v = (w - cr) / (2 * w); return (cor[0] * (1 - t) + cor[1] * t) * (1 - v) + (cor[3] * (1 - t) + cor[2] * t) * v; };
       let lift = 0; for (let al = 0; al <= L; al += 12) for (let k = 0; k <= 6; k++){ const cr = -w + k * w / 3; lift = Math.max(lift, hAt(...at(al, cr)) - pl(al, cr)); }
+      if (/[?&]rwdbg\b/.test(location.search)) console.info('rwdbg', rw.idA, rw.idB, 'lift m', lift.toFixed(1), 'corners', cor.map(h => h.toFixed(1)).join(','));
       return { A, L, ux, uz, w, cor: cor.map(h => h + lift + 3.2), lift }; });   // v1.29: 3.2 m (was 1.5), clear of the 2 m and 2.6 m imagery drapes (the depth buffer is logarithmic, so polygon offset can't keep them apart)
     const rwPlane = (x, z) => { for (const r of RWP){ const ex = x - r.A[0], ez = z - r.A[1], al = ex * r.ux + ez * r.uz, cr = -ex * r.uz + ez * r.ux;
         if (al < 0 || al > r.L || Math.abs(cr) > r.w) continue; const t = al / r.L, v = (r.w - cr) / (2 * r.w);
@@ -644,11 +645,21 @@
       paint(routeCol.tube.attributes.color, routeCol.tS); paint(routeCol.lg.attributes.color, routeCol.lS);
       // v0.5 (magenta option A): the active leg solid hot magenta with a white edge, so it reads as a line even inside Class C
       if (activeT){ activeT.forEach(m => { world.remove(m); m.geometry.dispose(); m.material.dispose(); }); activeT = null; }
-      if (leg >= 0){ const pts = []; Sm.forEach((p, i) => { if (p.leg === leg && (i % 3 === 0) && p.alt - p.gnd > 25) pts.push(new THREE.Vector3(p.x, p.alt + 6, p.z)); });   // v1.29 (Wayne, KAVX: the runway's far end ran off into the sky): like the course tube, none within ~80 ft of the ground, so no magenta tube down the runway on the roll or the rollout
+      if (leg >= 0){ const pts = []; const ag = []; Sm.forEach((p, i) => { if (p.leg === leg && (i % 3 === 0)){ pts.push(new THREE.Vector3(p.x, p.alt + 6, p.z)); ag.push(p.alt - p.gnd); } });
         if (pts.length > 1){ const cv = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0), n = Math.min(1500, pts.length * 2);
           const rk = REC.on ? 1 / 3 : 1;   // v0.62 (Wayne): a third as thick in videos
           const core = new THREE.Mesh(new THREE.TubeGeometry(cv, n, 26 * rk, 6, false), nearFade(new THREE.MeshBasicMaterial({ color: RTE_CSS.active, transparent: true, opacity: .8, depthWrite: false })));
           const edge = new THREE.Mesh(new THREE.TubeGeometry(cv, n, 40 * rk, 6, false), nearFade(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .45, side: THREE.BackSide, depthWrite: false })));
+          // v1.29 (Wayne, KAVX: the runway's far end ran off into the sky, then a hexagon over it on final): the active tube is a 6-sided
+          // tunnel, so seen along the final or the runway it read as a runway rising, or a hexagon. Like the dashed course tube, it now
+          // fades out below ~400 ft AGL and is gone under ~80 ft, by each vertex's height above ground along the leg.
+          [core, edge].forEach(m => { const G = m.geometry, nv = G.attributes.position.count, segs = n, R = 7, a = new Float32Array(nv);
+            for (let k = 0; k < nv; k++){ const u = Math.floor(k / R) / segs * (ag.length - 1), i0 = Math.floor(u), i1 = Math.min(ag.length - 1, i0 + 1); a[k] = ag[i0] + (ag[i1] - ag[i0]) * (u - i0); }
+            G.setAttribute('aAgl', new THREE.BufferAttribute(a, 1));
+            const nf = m.material.onBeforeCompile; m.material.onBeforeCompile = sh => { nf(sh);
+              sh.vertexShader = 'attribute float aAgl;\nvarying float vAgl;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vAgl = aAgl;');
+              sh.fragmentShader = 'varying float vAgl;\n' + sh.fragmentShader.replace(/}\s*$/, '  gl_FragColor.a *= smoothstep(25.0, 120.0, vAgl);\n}'); };
+            m.material.customProgramCacheKey = () => 'nearFadeAgl'; });
           core.renderOrder = 9; edge.renderOrder = 8; world.add(edge, core); activeT = [core, edge]; } }
     }
     let activeT = null;
