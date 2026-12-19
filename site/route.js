@@ -102,7 +102,7 @@
       if (r.le_lat != null && r.he_lat != null){ A = [r.le_lat, r.le_lon]; B = [r.he_lat, r.he_lon]; }
       else { const len = (r.len_ft || 2500) / M2FT, h0 = r.le_hdg != null ? r.le_hdg : (parseInt(r.le, 10) || 0) * 10; if (!(len > 0)) return;
         const h = rad(h0), ux = Math.sin(h), uz = -Math.cos(h); A = P.toLL(-ux * len / 2, -uz * len / 2); B = P.toLL(ux * len / 2, uz * len / 2); approx = true; }
-      out.push({ A, B, idA: r.le, idB: r.he, lenFt: r.len_ft || distM(A, B) * M2FT, widthFt: r.wid_ft || 60, des: r.le + '/' + r.he, surf: r.surface, approx });
+      out.push({ A, B, idA: r.le, idB: r.he, lenFt: r.len_ft || distM(A, B) * M2FT, widthFt: r.wid_ft || 60, des: r.le + '/' + r.he, surf: r.surface, approx, elevA: r.le_elev_ft != null ? r.le_elev_ft / M2FT : null, elevB: r.he_elev_ft != null ? r.he_elev_ft / M2FT : null });   // v1.30: published end elevations (m) pin the 3-D runway profile (shared ground.js)
     });
     return out.sort((x, y) => y.lenFt - x.lenFt);
   }
@@ -429,6 +429,11 @@
     });
     // v0.78: a Canadian airport the FAA lists without runways: openAIP's runways, placed approximately
     if (!out.length && /^C/.test(airport.icao || airport.id || '')){ try { const o = (await oaip({ f: 'ca_apt', ids: airport.icao || airport.id })).features[0]; if (o) return oaipRunways(oaipApt(o)); } catch (e){} }
+    // v1.30 (Wayne: runways on the ground as in Fly the Approach): the FAA layer gives no end elevations, so they come from
+    // OurAirports where it lists the same runway ends; they pin the 3-D runway profile (shared ground.js). Without them it isn't pinned.
+    if (out.length) try { const d = await oaById(airport.icao || airport.id); const rr = (d && d.runways) || [];
+      out.forEach(o => { const m = rr.find(r => (r.le === o.idA && r.he === o.idB) || (r.le === o.idB && r.he === o.idA)); if (!m) return; const sw = m.le !== o.idA;
+        const eA = sw ? m.he_elev_ft : m.le_elev_ft, eB = sw ? m.le_elev_ft : m.he_elev_ft; if (eA != null && eB != null){ o.elevA = eA / M2FT; o.elevB = eB / M2FT; } }); } catch (e){}
     return out.sort((a, b) => b.lenFt - a.lenFt);
   }
   // each end as a takeoff / landing direction: { id, T (threshold), O (other end), hdg (true) }

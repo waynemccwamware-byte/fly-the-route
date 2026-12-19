@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.30 (19-Dec-2026, Wayne, preview: "consistent" Fly views): runways graded into the ground with the shared site/ground.js (as Fly the Approach and Mexican Airstrips), pinned to published end elevations; imagery drapes on the graded ground, each finer one hiding the one beneath.
    v1.29 (19-Dec-2026, Wayne; from Fly the Approach v0.16 and v0.19): zoom-17 squares along each runway and ~1 NM past its ends (16 on phones); no buildings on runways.
    v1.28 (17-Dec-2026, Wayne; from Fly the Approach v0.30): tap the route in the inset map to jump the flight there; elsewhere still folds the map.
    v1.27 (16-Dec-2026, Wayne): trees.js v0.8 (no trees on water); computers 25,000 trees per airport on a 5 m grid (was 10,000 / 7 m).
@@ -94,6 +95,11 @@
       status('Loading the 3-D library…'); await libs();
       const img = await imagery(D.bbox, D.imgZ || 11, (d, n) => my.alive && status(`Loading imagery… ${d} of ${n}`));
       if (!my.alive) return;
+      // v1.30 (Wayne: runways on the ground as in Fly the Approach): finer terrain (zoom 13, ~15–20 m) under each runway for its profile
+      status('Loading runway terrain…');
+      await Promise.all((D.rws || []).map(async rw => { if (rw.elevM) return; try { const n = Math.max(rw.A[0], rw.B[0]) + .01, s0 = Math.min(rw.A[0], rw.B[0]) - .01, dl = .01 / Math.cos(rw.A[0] * Math.PI / 180);
+        const T = await RC.terrain({ n, s: s0, w: Math.min(rw.A[1], rw.B[1]) - dl, e: Math.max(rw.A[1], rw.B[1]) + dl }, 13); if (!T.missing) rw.elevM = T.elevM; } catch (e){} }));
+      if (!my.alive) return;
       status('Building the terrain and airspace…');
       await new Promise(r => setTimeout(r, 30));
       build(my, D, img);
@@ -139,9 +145,12 @@
     const terrMat = new THREE.MeshLambertMaterial({ map: tex });
     // v1.18: a rectangle (x0, z0, x1, z1) of this terrain can be hidden while the en-route detail patch covers it (below)
     const HOLE = { value: new THREE.Vector4(1, 1, -1, -1) };
-    terrMat.onBeforeCompile = sh => { sh.uniforms.uHole = HOLE;
+    // v1.30: and the two airports' zoom-15 squares (APTH) once they are draped, so the coarse terrain can't show through where the
+    // runways are graded below it
+    const APTH = { value: [new THREE.Vector4(1, 1, -1, -1), new THREE.Vector4(1, 1, -1, -1)] };
+    terrMat.onBeforeCompile = sh => { sh.uniforms.uHole = HOLE; sh.uniforms.uApt = APTH;
       sh.vertexShader = 'varying vec2 vHoleXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHoleXZ = position.xz;');
-      sh.fragmentShader = 'uniform vec4 uHole;\nvarying vec2 vHoleXZ;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (vHoleXZ.x > uHole.x && vHoleXZ.x < uHole.z && vHoleXZ.y > uHole.y && vHoleXZ.y < uHole.w) discard;'); };
+      sh.fragmentShader = 'uniform vec4 uHole;\nuniform vec4 uApt[2];\nvarying vec2 vHoleXZ;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (vHoleXZ.x > uHole.x && vHoleXZ.x < uHole.z && vHoleXZ.y > uHole.y && vHoleXZ.y < uHole.w) discard;\n for (int q = 0; q < 2; q++) if (vHoleXZ.x > uApt[q].x && vHoleXZ.x < uApt[q].z && vHoleXZ.y > uApt[q].y && vHoleXZ.y < uApt[q].w) discard;'); };
     world.add(new THREE.Mesh(tg, terrMat));
     // v0.96 (Wayne: sky showed past the edge of the terrain): an outer ring of coarse terrain and imagery, the box grown to twice
     // its span (half its width / height more on each side), loaded after the view opens so it costs no wait: terrain at a zoom of at
@@ -180,16 +189,19 @@
       return H[j*NX+i]*(1-u)*(1-v) + H[j*NX+i+1]*u*(1-v) + H[(j+1)*NX+i]*(1-u)*v + H[(j+1)*NX+i+1]*u*v; };
     // v0.73 (Wayne: terrain poked through the KSNA runway): each runway is a flat plane through the terrain at its 4 corners, lifted
     // just clear of the highest terrain sample on it (a fine grid), so nothing shows through; hG = ground for the aircraft (that plane on a runway)
-    const hAt = hAt0, RWP = (D.rws || []).map(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, w = Math.max(20, rw.widthFt / FT) / 2;
-      const at = (al, cr) => [A[0] + ux * al - uz * cr, A[1] + uz * al + ux * cr];
-      // v1.29 (Wayne, KAVX: "it sits above the real runway, because the real runway is arched in the middle"): a single flat plane
-      // lifted over Catalina's hump floated 21 m above the ends. Each runway now follows its own profile: a station every 15 m along
-      // it, at the highest terrain across its width there (a slight running max smooths it), 3.2 m up, clear of the 2 m and 2.6 m
-      // imagery drapes (the depth buffer is logarithmic, so polygon offset can't keep them apart). Flat across its width.
-      const ST = 15, nS = Math.max(1, Math.ceil(L / ST)), raw = [];
-      for (let i = 0; i <= nS; i++){ const al = Math.min(L, i * ST); let m = -1e9; for (let k = 0; k <= 6; k++) m = Math.max(m, hAt(...at(al, -w + k * w / 3))); raw.push(m); }
-      const prof = raw.map((h, i) => Math.max(h, raw[i - 1] ?? h, raw[i + 1] ?? h) + 3.2);
-      const h = al => { const f = Math.max(0, Math.min(nS, al / ST)), i = Math.min(nS - 1, Math.floor(f)), u = f - i; return prof[i] * (1 - u) + prof[i + 1] * u; };
+    // v1.30 (19-Dec-2026, Wayne: "consistent" Fly views): runways graded into the ground with the shared site/ground.js (GGP_GROUND),
+    // the same code as Fly the Approach and Mexican Airstrips: a ~250 m rolling average of the finer terrain along each runway,
+    // pinned to published end elevations where OurAirports has them (KAVX's hump kept). hAt is that graded ground (the airport
+    // imagery squares, trees, buildings and the aircraft sit on it); the drawn runway rides 3.2 m above it, clear of the 2 m and
+    // 2.6 m imagery drapes (the depth buffer is logarithmic, so polygon offset can't keep them apart). v1.29's lift over a single
+    // plane, then over the coarse terrain's highest points, is gone.
+    const GR = (D.rws || []).map(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), ev = rw.elevM || D.elevM;
+      return GGP_GROUND.profiles([{ a: A, b: B, width: Math.max(20, rw.widthFt / FT), elevA: rw.elevA, elevB: rw.elevB }], (x, z) => { const ll = P.toLL(x, z); return ev(ll[0], ll[1]); })[0] || null; });
+    const GRL = GR.filter(Boolean), hAt = (x, z) => GGP_GROUND.grade(GRL, x, z, hAt0(x, z));
+    const RWP = (D.rws || []).map((rw, ri) => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, w = Math.max(20, rw.widthFt / FT) / 2;
+      const g = GR[ri], ST = 15, nS = Math.max(1, Math.ceil(L / ST));
+      let flat = -1e9; if (!g) for (let al = 0; al <= L; al += 12) for (let k = 0; k <= 6; k++){ const cr = -w + k * w / 3; flat = Math.max(flat, hAt0(A[0] + ux * al - uz * cr, A[1] + uz * al + ux * cr)); }
+      const h = g ? al => g.prof(al) + 3.2 : () => flat + 3.2;   // a runway too short to profile (under 50 m) stays flat over its highest point
       return { A, L, ux, uz, w, h, nS, ST }; });
     const rwPlane = (x, z) => { for (const r of RWP){ const ex = x - r.A[0], ez = z - r.A[1], al = ex * r.ux + ez * r.uz, cr = -ex * r.uz + ez * r.ux;
         if (al < 0 || al > r.L || Math.abs(cr) > r.w) continue; return r.h(al); } return null; };
@@ -337,6 +349,12 @@
     // Esri World Imagery at zoom 15 (~4 m a pixel at 34° N, against ~63 m at zoom 11) over about 4 NM around the departure runway
     // and the arrival threshold, draped on the same terrain surface (so runways and the aircraft stay on the ground); loaded after the
     // view opens and faded in
+    // v1.30: a drape is left out under the finer one on top of it (rectangles in a uniform array), so each sits on the graded ground
+    // itself instead of a lattice of the one below, and none shows through
+    const Z17H = { value: Array.from({ length: 48 }, () => new THREE.Vector4(1, 1, -1, -1)) }; let z17n = 0;
+    const holeShader = (U, name, N) => sh => { sh.uniforms[name] = U;
+      sh.vertexShader = 'varying vec2 vHxz;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHxz = position.xz;');
+      sh.fragmentShader = `uniform vec4 ${name}[${N}];\nvarying vec2 vHxz;\n` + sh.fragmentShader.replace('void main() {', `void main() {\n for (int q = 0; q < ${N}; q++) if (vHxz.x > ${name}[q].x && vHxz.x < ${name}[q].z && vHxz.y > ${name}[q].y && vHxz.y < ${name}[q].w) discard;`); };
     const SQ15 = [];   // v1.29: the two airports' zoom-15 squares (lattice and corners), for the sharper runway squares below
     (async () => {
       const spots = [Sm[0], Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]];
@@ -368,8 +386,10 @@
         g.computeVertexNormals();
         const t = freeOnUpload(new THREE.CanvasTexture(im.cv)); t.anisotropy = aniso;
         const mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2 });
-        world.add(new THREE.Mesh(g, mat)); SQ15.push({ px0, pz0, px1, pz1, pc, nx, nz });
-        const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade); else { mat.transparent = false; mat.needsUpdate = true; } }; fade(); }
+        mat.onBeforeCompile = holeShader(Z17H, 'uZ17', 48);   // v1.30: not drawn under a finished zoom-17 square
+        world.add(new THREE.Mesh(g, mat)); SQ15.push({ px0, pz0, px1, pz1, pc, nx, nz }); const qi = SQ15.length - 1;
+        const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade);
+          else { mat.transparent = false; mat.needsUpdate = true; if (qi < 2) APTH.value[qi].set(px0 + 1, pz0 + 1, px1 - 1, pz1 - 1); } }; fade(); }
       // v1.29 (19-Dec-2026, Wayne; from Fly the Approach v0.16): sharper runways and short finals. The zoom-15 squares above are ~4 m a
       // pixel, so takeoffs and landings looked soft. Each runway of the two airports now gets 900 m squares of zoom-17 imagery (~1 m a
       // pixel; zoom 16 on phones) along its length and out to about 1 NM past each end, draped 0.6 m above the zoom-15 surface on its
@@ -377,9 +397,8 @@
       if (!my.alive) return;
       const Z17 = PHONE ? 16 : 17, HS = 450;
       // v1.29: the depth buffer is logarithmic, so polygon offset can't settle two drapes at one height (Wayne: flashes on the KOXR
-      // runway). These squares sit 0.6 m above the zoom-15 drape; the drawn runways are lifted to 3.2 m to stay on top.
-      const h15 = (Q, x, z) => { const fi = Math.max(0, Math.min(Q.nx - 1.000001, (x - Q.px0) / Q.pc)), fj = Math.max(0, Math.min(Q.nz - 1.000001, (z - Q.pz0) / Q.pc)), i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j;
-        const n = (a, b) => hAt(Q.px0 + a * Q.pc, Q.pz0 + b * Q.pc); return n(i, j) * (1 - u) * (1 - v) + n(i + 1, j) * u * (1 - v) + n(i, j + 1) * (1 - u) * v + n(i + 1, j + 1) * u * v; };
+      // runway). v1.30: these squares sit 2.6 m above the graded ground, the zoom-15 drape is left out under them once they are in,
+      // and the drawn runways ride 3.2 m above it.
       const centers = [];
       (D.rws || []).forEach(rw => { const A = P.toXZ(rw.A), B = P.toXZ(rw.B), L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L;
         for (let a = -2 * HS - HS; a <= L + 3 * HS + 1; a += 2 * HS) centers.push([A[0] + ux * Math.min(a, L + 3 * HS), A[1] + uz * Math.min(a, L + 3 * HS)]); });
@@ -393,7 +412,7 @@
         let im; try { im = await imagery(bb, Z17); } catch (e){ continue; } if (!my.alive) return;
         const n = 2 * HS / 30 + 1, ps = new Float32Array(n * n * 3), pu = new Float32Array(n * n * 2), { tx0: u0, ty0: v0, tx1: u1, ty1: v1 } = im.I;
         for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){ const x = r[0] + i * 30, z = r[1] + j * 30, k = j * n + i, ll = P.toLL(x, z);
-          ps[k*3] = x; ps[k*3+1] = h15(Q, x, z) + 2.6; ps[k*3+2] = z; const [mx, my2] = RC.merc(ll[0], ll[1], im.z); pu[k*2] = (mx - u0) / (u1 - u0 + 1); pu[k*2+1] = 1 - (my2 - v0) / (v1 - v0 + 1); }
+          ps[k*3] = x; ps[k*3+1] = hAt(x, z) + 2.6 /* v1.30: the graded ground itself; the zoom-15 drape is left out under it */; ps[k*3+2] = z; const [mx, my2] = RC.merc(ll[0], ll[1], im.z); pu[k*2] = (mx - u0) / (u1 - u0 + 1); pu[k*2+1] = 1 - (my2 - v0) / (v1 - v0 + 1); }
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(ps, 3)); g.setAttribute('uv', new THREE.BufferAttribute(pu, 2));
         { const idx = []; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++){ const q = j * n + i; 
             idx.push(q, q + n, q + 1, q + 1, q + n, q + n + 1); } g.setIndex(idx); }
@@ -401,7 +420,8 @@
         const t = freeOnUpload(new THREE.CanvasTexture(im.cv)); t.anisotropy = aniso;
         const mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0 });
         world.add(new THREE.Mesh(g, mat));
-        const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade); else { mat.transparent = false; mat.needsUpdate = true; } }; fade(); }
+        const t0 = performance.now(), fade = () => { const f = Math.min(1, (performance.now() - t0) / 700); mat.opacity = f; if (f < 1 && my.alive) requestAnimationFrame(fade);
+          else { mat.transparent = false; mat.needsUpdate = true; if (z17n < 48) Z17H.value[z17n++].set(r[0] + 1, r[1] + 1, r[2] - 1, r[3] - 1); } }; fade(); }
     })();
 
     // ---------- v1.18 (14-Dec-2026, Wayne: Hudson River at 600 ft looked soft en route): en-route detail patch ----------
@@ -435,7 +455,7 @@
       const cell = (PHONE ? 45 : 30) * 2 ** (15 - z), n = Math.ceil(2 * HS / cell) + 1, st = 2 * HS / (n - 1), BW = .12 * 2 * HS, AB = .5 * NM;
       const ps = new Float32Array(n * n * 3), pu = new Float32Array(n * n * 2), span = [I.tx1 - I.tx0 + 1, I.ty1 - I.ty0 + 1];
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){
-        const x = r[0] + i * st, zz = r[1] + j * st, k = j * n + i, ll = P.toLL(x, zz), hc = hAt0(x, zz);
+        const x = r[0] + i * st, zz = r[1] + j * st, k = j * n + i, ll = P.toLL(x, zz), hc = hAt(x, zz) /* v1.30: graded near runways */;
         let w = Math.min(1, Math.min(i, n - 1 - i, j, n - 1 - j) * st / BW);
         detAptRects.forEach(R => { const dx = Math.max(R[0] - x, 0, x - R[2]), dz = Math.max(R[1] - zz, 0, zz - R[3]); w = Math.min(w, Math.hypot(dx, dz) / AB); });
         const hf = T && T.missing === 0 ? T.elevM(ll[0], ll[1]) : hc, h = hc + w * (hf - hc);
