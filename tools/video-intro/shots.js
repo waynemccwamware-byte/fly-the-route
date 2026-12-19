@@ -12,7 +12,8 @@
   const flying = () => document.getElementById('map3d').classList.contains('flying');
   // start a flight of the loaded route: low wing, chosen rate, no video
   async function startFly(r = 1){
-    if (flying()) return;
+    if (flying() && document.querySelector('#map3d input[type=range]')) return;
+    await sleep(3000);
     let fb; for (let i = 0; i < 150; i++){ const fbs = [...document.querySelectorAll('button')].filter(b => b.offsetParent && /Fly the route/.test(b.textContent)); fb = fbs.find(b => b.closest('#map3d')) || fbs[0]; if (fb) break; await sleep(200); }
     fb.click(); for (let i = 0; i < 50 && !panelBtn('Fly'); i++) await sleep(200);
     for (const q of ['button[data-k="ac"][data-v="low"]', 'button[data-k="rec"][data-v="off"]']){ const b = document.querySelector('#map3d ' + q); b && b.click(); }
