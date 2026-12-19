@@ -1,30 +1,198 @@
 [
- {"name": "b02", "panel": "Beat 2 · Cold open", "kind": "narration", "text": "Oxnard to Catalina, down the coast and through the LA Special Flight Rules Area. On the chart, it looks fine."},
- {"name": "b03", "panel": "Beat 3 · Cold open", "kind": "narration", "text": "But this route has a few gotchas. Let's pre-fly it, and find them."},
- {"name": "b05", "panel": "Beat 5 · The message", "kind": "narration", "text": "Fellow pilots: planning a VFR flight through complex airspace? The sectional gives us the floors and ceilings as numbers."},
- {"name": "b06", "panel": "Beat 6 · The message", "kind": "narration", "text": "The 3-D picture, and where our path actually sits in it, we build in our heads. Fly the Route lets you pre-fly it instead, on your computer, tablet or phone."},
- {"name": "b07", "panel": "Beat 7 · The message", "kind": "narration", "text": "See that airspace in 3-D, catch the gotchas, and come up with a plan to avoid an unintentional violation, all before you climb into the airplane."},
- {"name": "b08", "panel": "Beat 8 · The message", "kind": "narration", "text": "It's free, on the GeezerGeek Pilot Apps page. The link and a QR code are below."},
- {"name": "b09", "panel": "Beat 9 · SFRA: the route", "kind": "narration", "text": "Start with your route, the way you'd file it, or paste it straight from ForeFlight."},
- {"name": "b10", "panel": "Beat 10 · SFRA: the route", "kind": "narration", "text": "It reads VFR waypoints, airways, fix-radial-distance and lat-long. And a slash-F after a fix means a climb or descent starts there: in this case, eight thousand five hundred for the over-water portion."},
- {"name": "b11", "panel": "Beat 11 · SFRA: the route", "kind": "narration", "text": "Accept the default runways or pick your own. The app flies runway heading to four hundred feet, then follows the route, and brings us in on a three-mile final."},
- {"name": "b12", "panel": "Beat 12 · Map and profile", "kind": "narration", "text": "First, a quiet map, with each kind of airspace you can show or hide."},
- {"name": "b13", "panel": "Beat 13 · Map and profile", "kind": "narration", "text": "Then the vertical profile. Wherever the path is inside airspace, it turns red, and the list below names it."},
- {"name": "b14", "panel": "Beat 14 · Map and profile", "kind": "narration", "text": "Obstacles within five hundred feet below the path show up in red too."},
- {"name": "b15", "panel": "Beat 15 · SFRA: Fly", "kind": "narration", "text": "Now press Fly. Follow from behind, orbit around, or sit in the left seat with a heads-up display."},
- {"name": "b16", "panel": "Beat 16 · SFRA: gotcha 1", "kind": "narration", "text": "Watch the airspace ahead. As we close in on it, its edges pulse yellow; once we're in, they pulse red."},
- {"name": "b17", "panel": "Beat 17 · SFRA: gotcha 1", "kind": "narration", "text": "Oops: right through Camarillo's Class Delta, and then Point Mugu's. ... So, what's the plan?"},
- {"name": "b18", "panel": "Beat 18 · SFRA: the plan", "kind": "narration", "text": "Get above those two airspaces, before leaving the Oxnard Class Delta. Something like:"},
- {"name": "b18r", "panel": "Beat 18 · Radio call (gets radio effect)", "kind": "radio", "text": "Oxnard Tower, November one two three Alpha Bravo, request a box climb to three thousand five hundred over the airport."},
- {"name": "b20", "panel": "Beat 20 · SFRA: gotcha 2", "kind": "narration", "text": "And oops again: clear of the Bravo surface area, we climb for the over-water portion, right into the five-thousand-foot shelf from below. What's the plan?"},
- {"name": "b21", "panel": "Beat 21 · SFRA: the plan", "kind": "narration", "text": "... delay the climb until we're out from under the shelf."},
- {"name": "b22", "panel": "Beat 22 · SFRA: the plan", "kind": "narration", "text": "Much better to catch those on the ground, when we pre-fly."},
- {"name": "b23", "panel": "Beat 23 · Coastal: gotcha", "kind": "narration", "text": "Our next flight uses the Coastal Route with a Bravo clearance and crosses right over LAX, then heads for Whiteman. Two close calls with Burbank's Charlie, and one gotcha: the descent drops us into Van Nuys' Delta. What's the plan?"},
- {"name": "b24", "panel": "Beat 24 · Coastal: the plan", "kind": "narration", "text": "Swing a little farther north of Van Nuys, and start down later. Edit the route, and pre-fly it again."},
- {"name": "b25", "panel": "Beat 25 · Trona Gap", "kind": "narration", "text": "Out in the desert, the Trona Gap: top gun country, where military jets train. The Restricted areas come close on both sides, but by design, we just clear."},
- {"name": "b26", "panel": "Beat 26 · Hudson", "kind": "narration", "text": "And for the big-city feel: six hundred feet, north along the Hudson River, past Lower Manhattan, then threading between Teterboro's Delta and New York's Bravo."},
- {"name": "b27", "panel": "Beat 27 · Limits", "kind": "narration", "text": "This app is for planning on the ground, not for navigation. TFRs and airspace hours aren't shown, so get your full briefing."},
- {"name": "b28a", "panel": "Beat 28 · Catalina (over the real taxi)", "kind": "narration", "text": "Pre-flown, then flown. Palm trees and a buffalo burger."},
- {"name": "b28b", "panel": "Beat 28 · Wrap", "kind": "narration", "text": "Enter your own routes and detect the gotchas... before you launch."},
- {"name": "b28c", "panel": "Beat 28 · Next up", "kind": "narration", "text": "Next up: Pre-Fly the Approach... pattern, visual, and for the US, many instrument approaches. Blue skies."}
+ {
+  "name": "b02",
+  "panel": "Beat 2 · Cold open",
+  "kind": "narration",
+  "text": "Oxnard to Catalina, down the coast and through the LA Special Flight Rules Area. On the chart, it looks fine.",
+  "live": true
+ },
+ {
+  "name": "b03",
+  "panel": "Beat 3 · Cold open",
+  "kind": "narration",
+  "text": "But this route has a few gotchas. Let's pre-fly it, and find them.",
+  "live": true
+ },
+ {
+  "name": "b05",
+  "panel": "Beat 5 · The message",
+  "kind": "narration",
+  "text": "Fellow pilots: planning a VFR flight through complex airspace? The sectional gives us the floors and ceilings as numbers.",
+  "live": true
+ },
+ {
+  "name": "b06",
+  "panel": "Beat 6 · The message",
+  "kind": "narration",
+  "text": "The 3-D picture, and where our path actually sits in it, we build in our heads. Fly the Route lets you pre-fly it instead, on your computer, tablet or phone.",
+  "live": true
+ },
+ {
+  "name": "b07",
+  "panel": "Beat 7 · The message",
+  "kind": "narration",
+  "text": "See that airspace in 3-D, catch the gotchas, and come up with a plan to avoid an unintentional violation, all before you climb into the airplane.",
+  "live": true
+ },
+ {
+  "name": "b08",
+  "panel": "Beat 8 · The message",
+  "kind": "narration",
+  "text": "It's free, on the GeezerGeek Pilot Apps page. The link and a QR code are below.",
+  "live": true
+ },
+ {
+  "name": "b09",
+  "panel": "Beat 9 · SFRA: the route",
+  "kind": "narration",
+  "text": "Start with your route, the way you'd file it, or paste it straight from ForeFlight.",
+  "live": true
+ },
+ {
+  "name": "b10",
+  "panel": "Beat 10 · SFRA: the route",
+  "kind": "narration",
+  "text": "It reads VFR waypoints, airways, fix-radial-distance and lat-long. And a slash-F after a fix means a climb or descent starts there: in this case, eight thousand five hundred for the over-water portion.",
+  "live": true
+ },
+ {
+  "name": "b11",
+  "panel": "Beat 11 · SFRA: the route",
+  "kind": "narration",
+  "text": "Accept the default runways or pick your own. The app flies runway heading to four hundred feet, then follows the route, and brings us in on a three-mile final.",
+  "live": true
+ },
+ {
+  "name": "b12",
+  "panel": "Beat 12 · Map and profile",
+  "kind": "narration",
+  "text": "First, a quiet map, with each kind of airspace you can show or hide.",
+  "live": true
+ },
+ {
+  "name": "b13",
+  "panel": "Beat 13 · Map and profile",
+  "kind": "narration",
+  "text": "Then the vertical profile. Wherever the path is inside airspace, it's marked in cyan along the timeline, and the list below names it.",
+  "live": false
+ },
+ {
+  "name": "b14",
+  "panel": "Beat 14 · Map and profile",
+  "kind": "narration",
+  "text": "Obstacles within five hundred feet below the path show up in red too.",
+  "live": true
+ },
+ {
+  "name": "b15",
+  "panel": "Beat 15 · SFRA: Fly",
+  "kind": "narration",
+  "text": "Now press Fly. Follow from behind, orbit around, or sit in the left seat with a heads-up display.",
+  "live": true
+ },
+ {
+  "name": "b16",
+  "panel": "Beat 16 · SFRA: gotcha 1",
+  "kind": "narration",
+  "text": "Watch the airspace ahead. As we close in on it, its edges pulse yellow; once we're in, they pulse red.",
+  "live": true
+ },
+ {
+  "name": "b17",
+  "panel": "Beat 17 · SFRA: gotcha 1",
+  "kind": "narration",
+  "text": "Oops: right through Camarillo's Class Delta, and then Point Mugu's. ... So, what's the plan?",
+  "live": true
+ },
+ {
+  "name": "b18",
+  "panel": "Beat 18 · SFRA: the plan",
+  "kind": "narration",
+  "text": "Get above those two airspaces, before leaving the Oxnard Class Delta. Something like:",
+  "live": true
+ },
+ {
+  "name": "b18r",
+  "panel": "Beat 18 · Radio call (gets radio effect)",
+  "kind": "radio",
+  "text": "Oxnard Tower, November one two three Alpha Bravo, request a box climb to three thousand five hundred over the airport.",
+  "live": true
+ },
+ {
+  "name": "b20",
+  "panel": "Beat 20 · SFRA: gotcha 2",
+  "kind": "narration",
+  "text": "And oops again: clear of the Bravo surface area, we climb for the over-water portion, right into the five-thousand-foot shelf from below. What's the plan?",
+  "live": true
+ },
+ {
+  "name": "b21",
+  "panel": "Beat 21 · SFRA: the plan",
+  "kind": "narration",
+  "text": "... delay the climb until we're out from under the shelf.",
+  "live": true
+ },
+ {
+  "name": "b22",
+  "panel": "Beat 22 · SFRA: the plan",
+  "kind": "narration",
+  "text": "Much better to catch those on the ground, when we pre-fly.",
+  "live": true
+ },
+ {
+  "name": "b23",
+  "panel": "Beat 23 · Coastal: gotcha",
+  "kind": "narration",
+  "text": "Our next flight uses the Coastal Route with a Bravo clearance and crosses right over LAX, then heads for Whiteman. Two close calls with Burbank's Charlie, and one gotcha: the descent drops us into Van Nuys' Delta. What's the plan?",
+  "live": true
+ },
+ {
+  "name": "b24",
+  "panel": "Beat 24 · Coastal: the plan",
+  "kind": "narration",
+  "text": "Swing a little farther north of Van Nuys, and start down later. Edit the route, and pre-fly it again.",
+  "live": true
+ },
+ {
+  "name": "b25",
+  "panel": "Beat 25 · Trona Gap",
+  "kind": "narration",
+  "text": "Out in the desert, the Trona Gap: top gun country, where military jets train. The Restricted areas come close on both sides, but by design, we just clear.",
+  "live": true
+ },
+ {
+  "name": "b26",
+  "panel": "Beat 26 · Hudson",
+  "kind": "narration",
+  "text": "And for the big-city feel: six hundred feet, north along the Hudson River, past Lower Manhattan, then threading between Teterboro's Delta and New York's Bravo.",
+  "live": true
+ },
+ {
+  "name": "b27",
+  "panel": "Beat 27 · Limits",
+  "kind": "narration",
+  "text": "This app is for planning on the ground, not for navigation. TFRs and airspace hours aren't shown, so get your full briefing.",
+  "live": true
+ },
+ {
+  "name": "b28a",
+  "panel": "Beat 28 · Catalina (over the real taxi)",
+  "kind": "narration",
+  "text": "Pre-flown, then flown. Palm trees and a buffalo burger.",
+  "live": true
+ },
+ {
+  "name": "b28b",
+  "panel": "Beat 28 · Wrap",
+  "kind": "narration",
+  "text": "Enter your own routes and detect the gotchas... before you launch.",
+  "live": true
+ },
+ {
+  "name": "b28c",
+  "panel": "Beat 28 · Next up",
+  "kind": "narration",
+  "text": "Next up: Pre-Fly the Approach... pattern, visual, and for the US, many instrument approaches. Blue skies.",
+  "live": true
+ }
 ]
