@@ -190,7 +190,6 @@
       for (let i = 0; i <= nS; i++){ const al = Math.min(L, i * ST); let m = -1e9; for (let k = 0; k <= 6; k++) m = Math.max(m, hAt(...at(al, -w + k * w / 3))); raw.push(m); }
       const prof = raw.map((h, i) => Math.max(h, raw[i - 1] ?? h, raw[i + 1] ?? h) + 3.2);
       const h = al => { const f = Math.max(0, Math.min(nS, al / ST)), i = Math.min(nS - 1, Math.floor(f)), u = f - i; return prof[i] * (1 - u) + prof[i + 1] * u; };
-      if (/[?&]rwdbg\b/.test(location.search)) console.info('rwdbg', rw.idA, rw.idB, 'profile m', prof[0].toFixed(1), Math.max(...prof).toFixed(1), prof[nS].toFixed(1));
       return { A, L, ux, uz, w, h, nS, ST }; });
     const rwPlane = (x, z) => { for (const r of RWP){ const ex = x - r.A[0], ez = z - r.A[1], al = ex * r.ux + ez * r.uz, cr = -ex * r.uz + ez * r.ux;
         if (al < 0 || al > r.L || Math.abs(cr) > r.w) continue; return r.h(al); } return null; };
