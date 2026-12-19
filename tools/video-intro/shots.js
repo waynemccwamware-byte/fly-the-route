@@ -48,14 +48,19 @@
     // beat 28: the landing at Catalina
     async land(){ await at(D.T() - 140, 'chase', 1); D.unslate(); D.play(true); await D.until(D.T() - 1, 200000); await sleep(4000); D.slate('end'); },
     // beats 9–11: the route pasted into Step 1, split into the three fields; runways on Auto; Show route
-    async step1(){ await endFly(); scrollTo({ top: 0, behavior: 'instant' }); D.scrollTo('#step1', 10, false); await sleep(600);
+    async step1(){ await endFly(); scrollTo({ top: 0, behavior: 'instant' }); await sleep(300);
       for (const id of ['dep', 'route', 'arr']) document.getElementById(id).value = '';
-      D.unslate(); await sleep(1200);
-      const r = await D.click('#route'); await sleep(500); r.value = 'KOXR SMO VPLSR/F085 KAVX'; r.dispatchEvent(new Event('paste', { bubbles: true })); await sleep(2500);
-      D.spotOn('#dep'); await sleep(1500); D.spotOn('#route'); await sleep(1500); D.spotOn('#arr'); await sleep(1800); D.spotOff(); await sleep(600);
-      D.spotOn('#route'); await sleep(5000); D.spotOff(); await sleep(500);
-      D.spotOn(document.getElementById('depRwy').closest('label').parentElement); await sleep(3500); D.spotOff(); await sleep(400);
+      D.scrollTo('#dep', 330, false); await sleep(800); D.unslate(); await sleep(1500);
+      const r = await D.click('#route'); await sleep(600); r.value = 'KOXR SMO VPLSR/F085 KAVX'; r.dispatchEvent(new Event('paste', { bubbles: true })); await sleep(2500);
+      D.spotOn('#dep'); await sleep(1600); D.spotOn('#route'); await sleep(1600); D.spotOn('#arr'); await sleep(1800); D.spotOff(); await sleep(800);
+      D.spotOn('#route'); await sleep(9000); D.spotOff(); await sleep(600);
+      D.spotOn(document.getElementById('depRwy').closest('label').parentElement); await sleep(5000); D.spotOff(); await sleep(500);
       await D.click('#go'); D.hidePtr(); await sleep(6000); D.slate('end'); },
+    // beat 24: the Coastal route edited in Step 1 (VNY/330/6 added), then Show route
+    async cedit(){ await endFly(); await D.sample(1); scrollTo({ top: 0, behavior: 'instant' }); D.scrollTo('#dep', 330, false); await sleep(1000); D.unslate(); await sleep(1500);
+      const r = await D.click('#route'); r.focus(); r.setSelectionRange(r.value.length, r.value.length); await sleep(500);
+      for (const ch of ' VNY/330/6'){ r.value += ch; r.dispatchEvent(new Event('input', { bubbles: true })); await sleep(140); }
+      D.spotOn('#route'); await sleep(2500); D.spotOff(); await sleep(400); await D.click('#go'); D.hidePtr(); await sleep(6000); D.slate('end'); },
     // beats 12–14: the map's chips, the profile, the inside-airspace list, obstacles
     async map(){ D.scrollTo('#step2', 10); await sleep(1500); D.unslate(); await sleep(1500);
       for (const t of ['B', 'C', 'D', 'P/R']){ const b = [...document.querySelectorAll('#map button, #map .chip, #map span')].find(e => e.offsetParent && e.textContent.trim() === t); if (!b) continue; await D.click(b, 500); await sleep(900); D.ripple(); b.click(); await sleep(700); }
