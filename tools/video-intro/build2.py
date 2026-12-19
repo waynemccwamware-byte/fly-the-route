@@ -24,7 +24,11 @@ def tag(text, sub=None, x=60, y=700):
         panel(d, (x, y, x + w, y + (130 if sub else 84)), a=225, r=16); d.text((x + 30, y + 14), text, font=fb, fill=AMBER)
         if sub: d.text((x + 30, y + 76), sub, font=fs, fill=INK)
     return f
-CARDS = dict(B.CARDS, title=g_title, sfra=tag('LA SFRA', 'over LAX at 3,500'))
+def g_plan_q(im, d):
+    f = font('Bold', 86); s = "What's the plan?"; l, t, r, b = d.textbbox((0, 0), s, font=f); w, h = r - l, b - t
+    padx, pady = 60, 44; x0, y0 = 960 - w / 2 - padx, 520 - h / 2 - pady
+    panel(d, (x0, y0, 960 + w / 2 + padx, 520 + h / 2 + pady)); d.text((960 - w / 2 - l, 520 - h / 2 - t), s, font=f, fill=AMBER)
+CARDS = dict(B.CARDS, title=g_title, q=g_plan_q, sfra=tag('LA SFRA', 'over LAX at 3,500'))
 
 # ---------- push-in: zoom the scene, keep the app's own overlays unzoomed ----------
 def ui_rects(f, z=1.0, cy=520):
