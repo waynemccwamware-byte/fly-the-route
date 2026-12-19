@@ -13,7 +13,7 @@ over = canvas.copy()
 cv2.polylines(over, [np.int32(R)], False, (255, 0, 230), 14, cv2.LINE_AA)
 for p in R: cv2.circle(over, (int(p[0]), int(p[1])), 16, (255, 0, 230), -1, cv2.LINE_AA)
 base = cv2.addWeighted(over, 0.85, canvas, 0.15, 0)
-LBL = {'sfc': (2876 + PAD, 1501 + PAD, 58, 30), 'b50': (2793 + PAD, 1981 + PAD, 66, 34)}   # floor: the SFC of "100/SFC"; ceiling: the 100 of "100/50"
+LBL = {'sfc': (2915 + PAD, 1508 + PAD, 46, 26), 'b50': (2744 + PAD, 2008 + PAD, 46, 26)}   # floor: the SFC of "100/SFC"; ceiling: the 100 of "100/50"
 def ease(f): return f * f * (3 - 2 * f)
 def view(img, cx, cy, w):   # 16:9 view of width w (chart px) centred at cx, cy
     h = w * 9 / 16; M = np.float32([[1920 / w, 0, -(cx - w / 2) * 1920 / w], [0, 1080 / h, -(cy - h / 2) * 1080 / h]])
