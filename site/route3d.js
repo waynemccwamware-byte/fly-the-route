@@ -445,8 +445,8 @@
     function detailTick(s){
       if (DET.busy || SPOT || !my.alive) return;
       const agl = (s.alt - s.gnd) * FT, z = agl < 2500 ? 15 : agl < 6000 ? 14 : 13, HS = 2 * NM * 2 ** (15 - z);
-      const a = detAt(s.s + .45 * HS), cur = DET.cur;
-      if (cur && cur.z === z && Math.hypot(a.x - cur.c[0], a.z - cur.c[1]) < .5 * HS) return;
+      const a = detAt(s.s + .9 * HS), cur = DET.cur;   // v1.29 (Wayne: sharp ground should come in further ahead): centered 0.9 of its half-width ahead (was 0.45), so it reaches about 1.9× ahead
+      if (cur && cur.z === z && Math.hypot(a.x - cur.c[0], a.z - cur.c[1]) < .4 * HS) return;   // and moves up a little sooner (0.4, was 0.5)
       if (cur && cur.z !== z && Math.hypot(a.x - cur.c[0], a.z - cur.c[1]) < .5 * HS && Math.abs(agl - (cur.z === 15 ? 2500 : 6000)) < 300) return;   // no flapping at the boundary
       DET.busy = true;
       detBuild(a.x, a.z, z).then(q => { if (!q){ DET.busy = false; return; }
