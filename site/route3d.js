@@ -644,7 +644,7 @@
       paint(routeCol.tube.attributes.color, routeCol.tS); paint(routeCol.lg.attributes.color, routeCol.lS);
       // v0.5 (magenta option A): the active leg solid hot magenta with a white edge, so it reads as a line even inside Class C
       if (activeT){ activeT.forEach(m => { world.remove(m); m.geometry.dispose(); m.material.dispose(); }); activeT = null; }
-      if (leg >= 0){ const pts = []; Sm.forEach((p, i) => { if (p.leg === leg && (i % 3 === 0)) pts.push(new THREE.Vector3(p.x, p.alt + 6, p.z)); });
+      if (leg >= 0){ const pts = []; Sm.forEach((p, i) => { if (p.leg === leg && (i % 3 === 0) && p.alt - p.gnd > 25) pts.push(new THREE.Vector3(p.x, p.alt + 6, p.z)); });   // v1.29 (Wayne, KAVX: the runway's far end ran off into the sky): like the course tube, none within ~80 ft of the ground, so no magenta tube down the runway on the roll or the rollout
         if (pts.length > 1){ const cv = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0), n = Math.min(1500, pts.length * 2);
           const rk = REC.on ? 1 / 3 : 1;   // v0.62 (Wayne): a third as thick in videos
           const core = new THREE.Mesh(new THREE.TubeGeometry(cv, n, 26 * rk, 6, false), nearFade(new THREE.MeshBasicMaterial({ color: RTE_CSS.active, transparent: true, opacity: .8, depthWrite: false })));
