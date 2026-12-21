@@ -1193,7 +1193,7 @@
       const CYC = [['chase', 8], ['orbit', 12], ['chase', 8], ['pilot', 8]]; let rot = 0;
       segs.forEach(([a, b]) => { if (scrT(a, b) < 20) return; let t = a, i = 0;
         for (;;){ const [cam, d] = CYC[i % 4], e = adv(t, d, b); if (e == null) break;
-          if (cam !== 'chase'){ if (adv(e, 4, b) == null) break; shots.push({ t, cam }, { t: e, cam: 'chase' }); rot++; }
+          if (cam !== 'chase'){ if (adv(e, 4, b) == null) break; if (cam === 'pilot' && tFin != null && scrT(e, tFin) < 20){ t = e; i++; continue; }   // no Pilot burst just before the final's own Pilot shot shots.push({ t, cam }, { t: e, cam: 'chase' }); rot++; }
           t = e; i++; } });
       // none long enough: the one Orbit on the longest clear stretch
       let best = null; if (!rot) segs.forEach(([a, b]) => { const d = scrT(a, b); if (d >= 8 && (!best || d > best.d)) best = { a, b, d }; });
