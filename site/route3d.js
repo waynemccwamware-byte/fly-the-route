@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.43 (21-Dec-2026, Wayne): Auto camera Pilot shots at most 5 s on screen (at most a third of their slot; the arrival's Pilot is its last 5 s).
    v1.42 (21-Dec-2026, Wayne, preview: a "surge" on the Mac Neo on the SFRA): the computer patch's grid spacing doubles with its width (same triangle count as before); a slow frame advances the flight at most 1/20 s.
    v1.41 (21-Dec-2026, Wayne, preview, iPhone stutter): the sharp patch's tiles are drawn 8 a frame and its surface in a frame of its own; phones draw it at most 1,536 px a side.
    v1.40 (21-Dec-2026, Wayne, preview, iPhone stutter): imagery tiles decoded off the main thread before a patch is drawn; phones prefetch 2 tiles at a time.
@@ -1251,7 +1252,7 @@
       let rot = 0, lastEnd = null;
       const pushSeq = (a, b, seq) => { const d = scrT(a, b) / seq.length; let t = a;
         seq.forEach((cam, i) => { const e = i === seq.length - 1 ? b : (adv(t, d, b) ?? b);
-          if (cam !== 'chase' && !(cam === 'pilot' && scrT(e, tFin) < 20)){ shots.push({ t, cam }, { t: e, cam: 'chase' }); rot++; lastEnd = e; }
+          if (cam !== 'chase' && !(cam === 'pilot' && scrT(e, tFin) < 20)){ let t0 = t, t1 = e; if (cam === 'pilot'){ const len = Math.min(5, d / 3); t0 = adv(t, (d - len) / 2, e) ?? t; t1 = adv(t0, len, e) ?? e; } shots.push({ t: t0, cam }, { t: t1, cam: 'chase' }); rot++; lastEnd = t1; }
           t = e; }); };
       segs.forEach(([a, b]) => { const L = scrT(a, b);
         if (L >= 30){ const k = Math.max(1, Math.ceil((L / 20 - 1) / 4)), seq = ['chase']; for (let i = 0; i < k; i++) seq.push('orbit', 'chase', 'pilot', 'chase'); pushSeq(a, b, seq); }
@@ -1262,8 +1263,9 @@
           if (o0 != null && o1 != null){ shots.push({ t: o0, cam: 'orbit' }, { t: o1, cam: 'chase' }); lastEnd = o1; } } }
       // Pilot on the arrival, giving way to Spotlight windows, with at least 3 s of Chase before each Pilot piece
       if (tFin < tHand){ let pa = tFin; if (lastEnd != null) pa = Math.max(pa, adv(lastEnd, 3, tHand) ?? tHand);
-        const W = SPOTW.filter(w => w[1] + 1 > pa && w[0] - 3 < tHand).sort((x, y) => x[0] - y[0]);
-        W.concat([[tHand + 3, tHand + 3, true]]).forEach(w => { const pb = w[2] ? tHand : Math.min(tHand, w[0] - 3); if (pb > pa && scrT(pa, pb) >= 6) shots.push({ t: pa, cam: 'pilot' }, { t: pb, cam: 'chase' }); if (!w[2]) pa = Math.max(pa, adv(w[1], 3, tHand) ?? tHand); }); }
+        const W = SPOTW.filter(w => w[1] + 1 > pa && w[0] - 3 < tHand).sort((x, y) => x[0] - y[0]); let pcs = null;
+        W.concat([[tHand + 3, tHand + 3, true]]).forEach(w => { const pb = w[2] ? tHand : Math.min(tHand, w[0] - 3); if (pb > pa && scrT(pa, pb) >= 3) pcs = [pa, pb]; if (!w[2]) pa = Math.max(pa, adv(w[1], 3, tHand) ?? tHand); });
+        if (pcs){ const L = scrT(pcs[0], pcs[1]); const p0 = L > 5 ? (adv(pcs[0], L - 5, pcs[1]) ?? pcs[0]) : pcs[0]; shots.push({ t: p0, cam: 'pilot' }, { t: pcs[1], cam: 'chase' }); } }
       shots.sort((x, y) => x.t - y.t);
       for (let i = 1; i < shots.length; i++){ const q = TURNS.find(q => shots[i].t > q.t0 - 2 && shots[i].t < q.t1 + 1); if (q) shots[i].t = q.t0 - 2 > shots[i - 1].t + 1 ? q.t0 - 2 : q.t1 + 1; }
       shots.sort((x, y) => x.t - y.t);
