@@ -518,6 +518,10 @@
     }
     function preTick(sNow){
       if (!PRE.on || !PRE.list) return;
+      // v1.42 (Wayne: after a jump ahead, the sharp ground took ~2 s to come in): on a jump (inset map, slider) the prefetch moves to
+      // the new position instead of working through the tiles behind it
+      if (PRE.lastS != null && Math.abs(sNow - PRE.lastS) > 1 * NM){ let k = PRE.list.findIndex(it => it.s >= sNow - .5 * NM); if (k < 0) k = PRE.list.length; if (k > PRE.i || sNow < PRE.lastS) PRE.i = k; }
+      PRE.lastS = sNow;
       const ahead = PHONE ? 15 * NM : Infinity;
       while (PRE.busy < (PHONE ? 2 : 6) && PRE.i < PRE.list.length){   // v1.40: phones fetch 2 at a time, so the prefetch stays in the background
         const it = PRE.list[PRE.i]; if (it.s < sNow - 2 * NM){ PRE.i++; continue; }   // already behind: the patch has come and gone
@@ -1567,7 +1571,7 @@
       F.model = aircraft(FP.ac); scene.add(F.model);
       ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml(); paintSlider();
       strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn);
-      PRE.list = preList(); PRE.i = 0; PRE.busy = 0; PRE.done = 0; PRE.bytes = 0; PRE.t0 = performance.now(); PRE.on = !/[?&]pre=0\b/.test(location.search);   /* ?pre=0 turns it off, for comparison */ PRE.builds = []; PRE.gapMs = 0;   // v1.38: prefetch
+      PRE.list = preList(); PRE.i = 0; PRE.busy = 0; PRE.done = 0; PRE.bytes = 0; PRE.t0 = performance.now(); PRE.on = !/[?&]pre=0\b/.test(location.search);   /* ?pre=0 turns it off, for comparison */ PRE.builds = []; PRE.gapMs = 0; PRE.lastS = null;   // v1.38: prefetch
       F.spotAuto = false; F.spotManual = false; F.camAuto = FP.acam !== 'fixed'; F.cplan = camPlan(FP.rec === 'on'); F.camWant = null;
       box.classList.add('flying'); setCam(F.camAuto ? camAt(0) : F.cam === 'dir' || F.cam === 'spot' ? (F.spotV || 'chase') : F.cam || 'chase'); syncBar(); /* v0.99 (Wayne): a flight started after a profile pick (Spotlight) starts in Chase, not Spotlight; v1.01: this note was a line comment and swallowed the code after it (F.last unset → NaN times) */ F.last = performance.now(); window.dispatchEvent(new Event('resize'));
       if (FP.rec === 'on') recStart();
