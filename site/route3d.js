@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.40 (21-Dec-2026, Wayne, preview, iPhone stutter): imagery tiles decoded off the main thread before a patch is drawn; phones prefetch 2 tiles at a time.
    v1.39 (21-Dec-2026, Wayne, preview): the sharp en-route patch fades out over its outer 15% (no edge line), and on computers is twice as wide at the same zoom, reaching about twice as far ahead.
    v1.38 (21-Dec-2026, Wayne, preview): prefetch of the sharp patches' imagery and terrain tiles along the route into the browser cache (phones: 15 NM ahead).
    v1.37 (21-Dec-2026, Wayne, preview): Auto camera: each clear stretch gets one fitted Chase-Orbit-Chase-Pilot-Chase in five equal parts
@@ -57,7 +58,10 @@
   const IT = new Map(), BLDCACHE = new Map();
   function imageTile(z, x, y){
     const k = z + '/' + x + '/' + y; if (IT.has(k)) return IT.get(k);
-    const p = new Promise(ok => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => { IT.delete(k); ok(null); }; im.src = `${ESRI}${z}/${y}/${x}`; });
+    // v1.40 (Wayne, iPhone: a brief stutter every 4–5 s at 16×): each tile is decoded off the main thread (decode()) before a patch
+    // draws it, instead of on the first drawImage, which decoded ~50 JPEGs at once on the main thread at every patch swap
+    const p = new Promise(ok => { const im = new Image(); im.crossOrigin = 'anonymous'; im.decoding = 'async';
+      im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).then(() => ok(im), () => ok(im)); }; im.onerror = () => { IT.delete(k); ok(null); }; im.src = `${ESRI}${z}/${y}/${x}`; });
     IT.set(k, p); return p;
   }
   // v0.87 (Wayne, iPhone: the 3-D view crashed Safari on KPDX-KSEA-CYVR): phones get mosaics of at most 2,048 px a side (a zoom low
@@ -510,7 +514,7 @@
     function preTick(sNow){
       if (!PRE.on || !PRE.list) return;
       const ahead = PHONE ? 15 * NM : Infinity;
-      while (PRE.busy < 6 && PRE.i < PRE.list.length){
+      while (PRE.busy < (PHONE ? 2 : 6) && PRE.i < PRE.list.length){   // v1.40: phones fetch 2 at a time, so the prefetch stays in the background
         const it = PRE.list[PRE.i]; if (it.s < sNow - 2 * NM){ PRE.i++; continue; }   // already behind: the patch has come and gone
         if (it.s > sNow + ahead) break;
         PRE.i++; PRE.busy++;
