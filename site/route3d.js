@@ -1,4 +1,6 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.33 (21-Dec-2026, Wayne, preview): Auto camera rotates on long clear stretches (Chase ~8 s, Orbit ~12 s, Chase ~8 s, Pilot ~8 s,
+   repeating; stretches of 20 s or more on screen); with none, the one Orbit on the longest clear stretch.
    v1.32 (21-Dec-2026, Wayne, preview; from Fly the Approach v0.35): Auto camera, live and in videos (Fly panel Camera row, Auto in the
    flight bar): Chase, dissolving to Orbit (a sway behind the aircraft) on the longest clear straight stretch and to Pilot from 5 NM out,
    back to Chase at 0.3 NM; Auto-Spot's Spotlight always comes first; no view change in a turn. Orbit picked by hand still circles.
@@ -1176,12 +1178,25 @@
       SKIMS.forEach(k => { if (!isHome(k.a)) W.push([tAtS(Math.max(0, k.s0 - NM)), tAtS(Math.min(path.len, k.s1 + NM))]); }); return W; })();
     function camPlan(vid){
       const J = vid ? trimsFor(FP.vLen) : [], rateOf = sv => vid ? vidRate(sv, FP.vLen) : autoRate(sv), kept = sv => !vid || (sv >= vidStart && sv <= vidEnd && !J.some(j => sv > j.s0 && sv < j.s1));
-      const scrT = (t0, t1) => { let sum = 0; for (let i = 1; i < Sm.length; i++){ const a = Math.max(t0, Sm[i - 1].t), b = Math.min(t1, Sm[i].t); if (b > a && kept(Sm[i].s)) sum += (b - a) / Math.max(1, rateOf(Sm[i].s)); } return sum; };
+      // screen time, summed once along the flight (v1.33): scrT(a, b), and adv(t, d, end) = when d more seconds on screen have passed
+      const CUM = [0]; for (let i = 1; i < Sm.length; i++) CUM.push(CUM[i - 1] + (kept(Sm[i].s) ? (Sm[i].t - Sm[i - 1].t) / Math.max(1, rateOf(Sm[i].s)) : 0));
+      const Sat = t => { let lo = 0, hi = Sm.length - 1; if (t <= Sm[0].t) return 0; if (t >= Sm[hi].t) return CUM[hi]; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].t <= t) lo = m; else hi = m; } const f = (t - Sm[lo].t) / ((Sm[hi].t - Sm[lo].t) || 1); return CUM[lo] + (CUM[hi] - CUM[lo]) * f; };
+      const scrT = (a, b) => Math.max(0, Sat(b) - Sat(a));
+      const adv = (t, d, end) => { const goal = Sat(t) + d; if (Sat(end) < goal) return null; let lo = t, hi = end; for (let k = 0; k < 30; k++){ const m = (lo + hi) / 2; if (Sat(m) < goal) lo = m; else hi = m; } return hi; };
       const spotHit = (a, b) => SPOTW.some(w => b >= w[0] - 3 && a <= w[1] + 1);
       const shots = [{ t: 0, cam: 'chase' }], tFin = tAtS(Math.max(s400, path.sThr - 5 * NM)), tHand = tAtS(path.sThr - .3 * NM);
       // Orbit: clear straight stretches after the climb to 400 ft and before the arrival, cut at turns and at Spotlight windows
       const cuts = TURNS.map(q => [q.t0 - 2, q.t1 + 1]).concat(SPOTW.map(w => [w[0] - 3, w[1] + 1]), [[tFin - 2, path.T]]).sort((x, y) => x[0] - y[0]);
-      let best = null, a = tAtS(s400) + 1; cuts.forEach(([c0, c1]) => { const b = Math.min(c0, tFin - 2); if (b > a){ const d = scrT(a, b); if (d >= 8 && (!best || d > best.d)) best = { a, b, d }; } a = Math.max(a, c1); });
+      const segs = []; let a = tAtS(s400) + 1; cuts.forEach(([c0, c1]) => { const b = Math.min(c0, tFin - 2); if (b > a) segs.push([a, b]); a = Math.max(a, c1); });
+      // v1.33 (Wayne): on every clear stretch of at least 20 s on screen, a rotation: Chase ~8 s, Orbit sway ~12 s, Chase ~8 s, Pilot ~8 s,
+      // and again while the stretch lasts (ending in Chase, at least 4 s before the stretch ends)
+      const CYC = [['chase', 8], ['orbit', 12], ['chase', 8], ['pilot', 8]]; let rot = 0;
+      segs.forEach(([a, b]) => { if (scrT(a, b) < 20) return; let t = a, i = 0;
+        for (;;){ const [cam, d] = CYC[i % 4], e = adv(t, d, b); if (e == null) break;
+          if (cam !== 'chase'){ if (adv(e, 4, b) == null) break; shots.push({ t, cam }, { t: e, cam: 'chase' }); rot++; }
+          t = e; i++; } });
+      // none long enough: the one Orbit on the longest clear stretch
+      let best = null; if (!rot) segs.forEach(([a, b]) => { const d = scrT(a, b); if (d >= 8 && (!best || d > best.d)) best = { a, b, d }; });
       if (best){ if (best.d > 15){ for (let i = 1; i < Sm.length; i++){ if (Sm[i].t > best.a && Sm[i].t < best.b && scrT(best.a, Sm[i].t) >= 15){ best.b = Sm[i].t; break; } } }
         shots.push({ t: best.a, cam: 'orbit' }, { t: best.b, cam: 'chase' }); }
       // Pilot on the arrival, giving way to Spotlight windows
@@ -1213,7 +1228,7 @@
         <div class="v3-fp-row"><span>Playback</span>${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
         <p class="v3-fp-note">${fmt(path.len / NM)} NM at ${D.gs} kt groundspeed (calm wind): about ${fmtT(path.T)} of flying; ${FP.rate ? `at ${FP.rate}× it plays in ${fmtT(path.T / FP.rate)}` : `on Auto it plays in about ${fmtT(autoT)} (1× for the takeoff and landing, with the ground rolls trimmed; 4× for the initial climb, near airspace and the final; 16× en route)`}. Standard-rate turns at each fix; climbs and descents at the profile's rates.</p>
         <div class="v3-fp-row"><span>Camera</span>${b('acam', 'auto', 'Auto camera')}${b('acam', 'fixed', 'Fixed')}</div>
-        ${FP.acam === 'auto' ? `<p class="v3-fp-note">Auto camera: Chase, with a dissolve to Orbit on the longest clear straight stretch and to Pilot from 5 NM out, back to Chase for the landing; Auto-Spot's Spotlight comes first near airspace. Tap Chase, Orbit or Pilot while flying to take over; Auto in the flight bar hands it back.</p>` : ''}
+        ${FP.acam === 'auto' ? `<p class="v3-fp-note">Auto camera: mostly Chase, with dissolves to short Orbit and Pilot views on long clear stretches and to Pilot from 5 NM out, back to Chase for the landing; Auto-Spot's Spotlight comes first near airspace. Tap Chase, Orbit or Pilot while flying to take over; Auto in the flight bar hands it back.</p>` : ''}
         <div class="v3-fp-row"><span>Video</span>${b('rec', 'off', 'No video')}${b('rec', 'on', 'Record a video')}</div>
         ${FP.rec === 'on' ? `<div class="v3-fp-row"><span>Length</span>${b('vLen', 'hl', 'Highlights')}${b('vLen', 'full', 'Full flight')}</div>
         <div class="v3-fp-row"><span>Shape</span>${b('vShape', 'wide', '16:9 YouTube')}${b('vShape', 'tall', '9:16 Shorts')}</div>
