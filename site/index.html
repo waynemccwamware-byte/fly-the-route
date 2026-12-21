@@ -999,14 +999,17 @@
     { name: 'KWJF L09 Trona Gap', dep: 'KWJF', route: 'KMHV JEBUR 35.818594/-117.262815 35.887024/-116.797384 L06 TUCKY', arr: 'L09', initFt: '5500', climb: '500', desc: '500', gs: '120', rw: { KWJF: '24' } },   // v1.01 (Wayne)
     { name: 'KEWR KHPN Hudson River', dep: 'KEWR', route: 'TICKL DECKR 40°41\'22"N/74°01\'56"W 40°45\'23"N/74°00\'53"W 40°52\'48"N/73°56\'15"W 40°58\'27"N/73°53\'48"W 41°04\'12"N/73°53\'47"W', arr: 'KHPN', initFt: '600', climb: '500', desc: '500', gs: '120', rw: {} },   // v1.16 (Wayne)
   ];
-  $('sample').addEventListener('change', () => {
-    const SAMPLE = SAMPLES[+$('sample').value]; $('sample').value = ''; if (!SAMPLE) return;
+  // v1.38 (Wayne, iPhone: picking a sample did nothing): the pick is taken on 'input' as well as 'change' (Safari on iOS doesn't
+  // always send 'change' from the picker), and once only: the value is cleared at once, so the second event finds nothing
+  const pickSample = () => {
+    const v = $('sample').value; if (v === '') return; const SAMPLE = SAMPLES[+v]; $('sample').value = ''; if (!SAMPLE) return;
     const cur = fullRoute().toUpperCase().replace(/\s+/g, ' ');
     if (cur && !SAMPLES.some(s => cur === RTK.map(k => s[k]).join(' ')) && !confirm(`Replace your route with the sample route "${SAMPLE.name}"?`)) return;
     KEYS.forEach(k => { $(k).value = SAMPLE[k]; }); save(); showX(); AP.dep = AP.arr = null; confirmCode('dep'); confirmCode('arr');
     [SAMPLE.dep, SAMPLE.arr].forEach(id => { if (SAMPLE.rw[id]) RWP[id] = SAMPLE.rw[id]; else delete RWP[id]; }); try { localStorage.setItem('ftrRwyPick', JSON.stringify(RWP)); } catch (e){}
     ['depRwy', 'arrRwy'].forEach(k => { $(k).value = ''; RWL[k] = null; });
-    lookRunways(); load(); });
+    lookRunways(); load(); };
+  $('sample').addEventListener('input', pickSample); $('sample').addEventListener('change', pickSample);
 
   let SEL = null;   // v0.99 (Wayne): the airspace piece picked on the profile or in the lists (one sector, not every airspace of that name)
   let G = null;   // the loaded route: { wps, rwD, rwA, endsD, endsA, bbox, P, ASP, terr, magVar }
