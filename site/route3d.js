@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.39 (21-Dec-2026, Wayne, preview): the sharp en-route patch fades out over its outer 15% (no edge line), and on computers is twice as wide at the same zoom, reaching about twice as far ahead.
    v1.38 (21-Dec-2026, Wayne, preview): prefetch of the sharp patches' imagery and terrain tiles along the route into the browser cache (phones: 15 NM ahead).
    v1.37 (21-Dec-2026, Wayne, preview): Auto camera: each clear stretch gets one fitted Chase-Orbit-Chase-Pilot-Chase in five equal parts
    (6–20 s, repeating on longer ones; Chase-Orbit-Chase for 18–30 s); Orbit and Pilot only from and back to Chase (≥3 s of Chase between);
@@ -446,12 +447,16 @@
     // to the coarse surface at its edges and within the airports' sharp squares, so runways, buildings, obstacles and AGL readouts
     // keep the surface they were built on. A picture aid only.
     const DET = { cur: null, busy: false, keep: new Set(), z: 0 };
+    // v1.39 (Wayne, 21-Dec-2026: the sharp patch's far edge showed as a line stepping forward): on computers the patch is twice as wide
+    // at the same zoom (8 NM at zoom 15; ~3,700 px, inside the 4,096 px budget), so the sharp ground reaches about twice as far ahead;
+    // phones keep 4 NM (their 2,048 px budget). Its outer 15% fades out into the coarse ground instead of ending in a line.
+    const DETK = PHONE ? 1 : 2, detHS = z => 2 * NM * 2 ** (15 - z) * DETK;
     const detAptRects = [Sm[0], Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]].filter(Boolean).map(c => {
       const dLat = 4 / 60, dLon = dLat / Math.cos(c.lat * Math.PI / 180), a = P.toXZ([c.lat + dLat, c.lon - dLon]), b2 = P.toXZ([c.lat - dLat, c.lon + dLon]);
       return [Math.min(a[0], b2[0]), Math.min(a[1], b2[1]), Math.max(a[0], b2[0]), Math.max(a[1], b2[1])]; });
     const detAt = sv => { let lo = 0, hi = Sm.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].s <= sv) lo = m; else hi = m; } return Sm[lo]; };
     async function detBuild(cx, cz, z){
-      const HS = Math.min(2 * NM * 2 ** (15 - z), (x1 - x0) / 2, (z1 - z0) / 2);
+      const HS = Math.min(detHS(z), (x1 - x0) / 2, (z1 - z0) / 2);
       cx = Math.max(x0 + HS, Math.min(x1 - HS, cx)); cz = Math.max(z0 + HS, Math.min(z1 - HS, cz));
       const r = [cx - HS, cz - HS, cx + HS, cz + HS];
       const L = [P.toLL(r[0], r[1]), P.toLL(r[2], r[1]), P.toLL(r[0], r[3]), P.toLL(r[2], r[3])];
@@ -468,20 +473,22 @@
       if (!my.alive) return null;
       const cell = (PHONE ? 45 : 30) * 2 ** (15 - z), n = Math.ceil(2 * HS / cell) + 1, st = 2 * HS / (n - 1), BW = .12 * 2 * HS, AB = .5 * NM;
       const ps = new Float32Array(n * n * 3), pu = new Float32Array(n * n * 2), span = [I.tx1 - I.tx0 + 1, I.ty1 - I.ty0 + 1];
+      const FW = .15 * 2 * HS, pc = new Float32Array(n * n * 4).fill(1);   // v1.39: the outer 15% fades out (vertex alpha)
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){
         const x = r[0] + i * st, zz = r[1] + j * st, k = j * n + i, ll = P.toLL(x, zz), hc = hAt(x, zz) /* v1.30: graded near runways */;
         let w = Math.min(1, Math.min(i, n - 1 - i, j, n - 1 - j) * st / BW);
         detAptRects.forEach(R => { const dx = Math.max(R[0] - x, 0, x - R[2]), dz = Math.max(R[1] - zz, 0, zz - R[3]); w = Math.min(w, Math.hypot(dx, dz) / AB); });
         const hf = T && T.missing === 0 ? T.elevM(ll[0], ll[1]) : hc, h = hc + w * (hf - hc);
         ps[k*3] = x; ps[k*3+1] = h + 1; ps[k*3+2] = zz;
+        { const f = Math.min(1, Math.min(i, n - 1 - i, j, n - 1 - j) * st / FW); pc[k*4+3] = f * f * (3 - 2 * f); }
         const [mx, my2] = RC.merc(ll[0], ll[1], z); pu[k*2] = (mx - I.tx0) / span[0]; pu[k*2+1] = 1 - (my2 - I.ty0) / span[1]; }
-      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(ps, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(pu, 2));
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(ps, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(pu, 2)); geo.setAttribute('color', new THREE.BufferAttribute(pc, 4));
       { const idx = []; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++){ const q = j * n + i; idx.push(q, q + n, q + 1, q + 1, q + n, q + n + 1); } geo.setIndex(idx); }
       geo.computeVertexNormals();
       const t = freeOnUpload(new THREE.CanvasTexture(cv)); t.anisotropy = aniso;
-      const mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      const mat = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
       const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = 1; world.add(mesh);
-      return { mesh, mat, r, c: [cx, cz], HS, z, cell: st };
+      return { mesh, mat, r, c: [cx, cz], HS, z, cell: st, fw: FW };
     }
     const detDrop = q => { if (!q) return; world.remove(q.mesh); q.mesh.geometry.dispose(); if (q.mat.map) q.mat.map.dispose(); q.mat.dispose(); };
     // v1.38 (Wayne, 21-Dec-2026): prefetch. When a flight starts, the imagery and terrain tiles every sharp patch along the route will need
@@ -492,7 +499,7 @@
     function preList(){
       const L = [], seen = new Set();
       for (let sv = 0; sv <= path.len; sv += .5 * NM){
-        const p = detAt(sv), agl = (p.alt - p.gnd) * FT, z = agl < 2500 ? 15 : agl < 6000 ? 14 : 13, HS = 2 * NM * 2 ** (15 - z), a = detAt(Math.min(path.len, sv + .9 * HS));
+        const p = detAt(sv), agl = (p.alt - p.gnd) * FT, z = agl < 2500 ? 15 : agl < 6000 ? 14 : 13, HS = detHS(z), a = detAt(Math.min(path.len, sv + .9 * HS));
         const LL = [P.toLL(a.x - HS, a.z - HS), P.toLL(a.x + HS, a.z - HS), P.toLL(a.x - HS, a.z + HS), P.toLL(a.x + HS, a.z + HS)];
         const bb = { n: Math.max(...LL.map(q => q[0])), s: Math.min(...LL.map(q => q[0])), w: Math.min(...LL.map(q => q[1])), e: Math.max(...LL.map(q => q[1])) };
         RC.tileRange(bb, z).list.forEach(([x, y]) => { const k = 'i' + z + '/' + x + '/' + y; if (!seen.has(k)){ seen.add(k); L.push({ s: sv, u: `${ESRI}${z}/${y}/${x}` }); } });
@@ -513,7 +520,7 @@
     function detailTick(s){
       if (DET.cur && !SPOT){ const r = DET.cur.r; if (s.x < r[0] || s.x > r[2] || s.z < r[1] || s.z > r[3]) PRE.gapMs += 16; }   // aircraft past the sharp patch (about one frame)
       if (DET.busy || SPOT || !my.alive) return;
-      const agl = (s.alt - s.gnd) * FT, z = agl < 2500 ? 15 : agl < 6000 ? 14 : 13, HS = 2 * NM * 2 ** (15 - z);
+      const agl = (s.alt - s.gnd) * FT, z = agl < 2500 ? 15 : agl < 6000 ? 14 : 13, HS = detHS(z);
       const a = detAt(s.s + .9 * HS), cur = DET.cur;   // v1.29 (Wayne: sharp ground should come in further ahead): centered 0.9 of its half-width ahead (was 0.45), so it reaches about 1.9× ahead
       if (cur && cur.z === z && Math.hypot(a.x - cur.c[0], a.z - cur.c[1]) < .4 * HS) return;   // and moves up a little sooner (0.4, was 0.5)
       if (cur && cur.z !== z && Math.hypot(a.x - cur.c[0], a.z - cur.c[1]) < .5 * HS && Math.abs(agl - (cur.z === 15 ? 2500 : 6000)) < 300) return;   // no flapping at the boundary
@@ -521,8 +528,8 @@
       detBuild(a.x, a.z, z).then(q => { if (!q){ DET.busy = false; return; } PRE.builds.push(Math.round(performance.now() - tb));
         const t0 = performance.now(), fade = () => { if (!my.alive) return; const f = Math.min(1, (performance.now() - t0) / 600); q.mat.opacity = f;
           if (f < 1){ requestAnimationFrame(fade); return; }
-          q.mat.transparent = false; q.mat.polygonOffsetFactor = q.mat.polygonOffsetUnits = -1; q.mat.needsUpdate = true;
-          const old = DET.cur; DET.cur = q; detDrop(old); const e = q.cell * 1.01;
+          q.mat.polygonOffsetFactor = q.mat.polygonOffsetUnits = -1; q.mat.needsUpdate = true;   // v1.39: stays transparent for its faded edge
+          const old = DET.cur; DET.cur = q; detDrop(old); const e = q.fw + q.cell;   // the coarse ground stays under the faded edge
           HOLE.value.set(q.r[0] + e, q.r[1] + e, q.r[2] - e, q.r[3] - e); DET.busy = false; };
         fade(); }).catch(() => { DET.busy = false; });
     }
