@@ -504,7 +504,6 @@
     // are downloaded in route order, ahead of the aircraft, into the browser's cache only (nothing is drawn or kept in memory), so each
     // patch builds from the cache instead of waiting on the network, even at 16×. Phones fetch only the next 15 NM ahead, as they go.
     const PRE = { list: null, i: 0, busy: 0, done: 0, bytes: 0, t0: 0, on: false, builds: [], gapMs: 0 };
-    window.__ftrPre = PRE;   // for checking the prefetch on a preview
     function preList(){
       const L = [], seen = new Set();
       for (let sv = 0; sv <= path.len; sv += .5 * NM){
