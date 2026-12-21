@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.42 (21-Dec-2026, Wayne, preview: a "surge" on the Mac Neo on the SFRA): the computer patch's grid spacing doubles with its width (same triangle count as before); a slow frame advances the flight at most 1/20 s.
    v1.41 (21-Dec-2026, Wayne, preview, iPhone stutter): the sharp patch's tiles are drawn 8 a frame and its surface in a frame of its own; phones draw it at most 1,536 px a side.
    v1.40 (21-Dec-2026, Wayne, preview, iPhone stutter): imagery tiles decoded off the main thread before a patch is drawn; phones prefetch 2 tiles at a time.
    v1.39 (21-Dec-2026, Wayne, preview): the sharp en-route patch fades out over its outer 15% (no edge line), and on computers is twice as wide at the same zoom, reaching about twice as far ahead.
@@ -480,7 +481,7 @@
       let T = null; try { T = await RC.terrain(bb, Math.max(10, z - 2)); } catch (e){}
       await new Promise(ok => requestAnimationFrame(() => ok()));   // v1.41: the surface is built in a frame of its own
       if (!my.alive) return null;
-      const cell = (PHONE ? 45 : 30) * 2 ** (15 - z), n = Math.ceil(2 * HS / cell) + 1, st = 2 * HS / (n - 1), BW = .12 * 2 * HS, AB = .5 * NM;
+      const cell = (PHONE ? 45 : 30) * 2 ** (15 - z) * DETK /* v1.42: the wider computer patch keeps the same number of triangles (its terrain is two zooms coarser anyway) */, n = Math.ceil(2 * HS / cell) + 1, st = 2 * HS / (n - 1), BW = .12 * 2 * HS, AB = .5 * NM;
       const ps = new Float32Array(n * n * 3), pu = new Float32Array(n * n * 2), span = [I.tx1 - I.tx0 + 1, I.ty1 - I.ty0 + 1];
       const FW = .15 * 2 * HS, pc = new Float32Array(n * n * 4).fill(1);   // v1.39: the outer 15% fades out (vertex alpha)
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){
@@ -1591,7 +1592,7 @@
 
     const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(0, 0, 0, 'YXZ'), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
     function flyStep(now){
-      let dt = Math.min(.1, (now - F.last) / 1000); F.last = now;
+      let dt = Math.min(.05, (now - F.last) / 1000); F.last = now;   // v1.42 (Wayne: a "surge" on the Mac): a slow frame moves the flight on at most 1/20 s of play, not 1/10 s, so a hitch shows as a brief slowdown rather than a jump forward
       // v1.01 (Wayne: "blue sky only in Fly mode"): one NaN here (an unset F.last) poisoned the flight time and, through the
       // smoothed chase camera, the camera itself, which then drew nothing but sky; keep every one of them finite
       if (!isFinite(dt) || dt < 0) dt = 0; if (!isFinite(F.t)) F.t = 0; if (!isFinite(F.rate)) F.rate = 0;
