@@ -1,6 +1,6 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
    v1.34 (21-Dec-2026, Wayne, preview): Highlights with Auto camera keeps a ~26 s scenic clip from each of the two longest clear
-   stretches (Chase → Orbit sway → Chase, at 16×) and the arrival from 2 NM (Pilot, back to Chase at 0.3 NM).
+   stretches (Chase → Orbit sway → Chase, at Auto's speeds) and the arrival from 2 NM (Pilot, back to Chase at 0.3 NM).
    v1.33 (21-Dec-2026, Wayne, preview): Auto camera rotates on long clear stretches (Chase ~8 s, Orbit ~12 s, Chase ~8 s, Pilot ~8 s,
    repeating; stretches of 20 s or more on screen); with none, the one Orbit on the longest clear stretch.
    v1.32 (21-Dec-2026, Wayne, preview; from Fly the Approach v0.35): Auto camera, live and in videos (Fly panel Camera row, Auto in the
@@ -1142,7 +1142,7 @@
     // v0.61 (Wayne): video. Highlights: 2× for the takeoff and the last 400 ft, 8× nearing airspace / close calls, 16× inside, 6× on the final, else 64×
     function hlRate(sv){
       if (sv < s400 || sv >= sLast400) return 2;
-      if (FP.acam !== 'fixed' && scenic().some(c => sv >= c[0] && sv <= c[1])) return 16;   // v1.34: a scenic clip plays at Auto's en-route 16×
+      if (FP.acam !== 'fixed' && scenic().some(c => sv >= c[0] && sv <= c[1])) return autoRate(sv);   // v1.34: a scenic clip plays at Auto's speed (16× en route, 4× near the arrival), as it was sized
       if (sv >= path.sFF - 2 * NM) return 6;
       const near = ENTRIES.some(e => sv >= e.s0 - 1.5 * NM && sv <= e.s0 + .5 * NM && e.s0 > s400 && !isHome(e.a)) || CLOSE.some(o => sv >= o.s - .8 * NM && sv <= o.s + .3 * NM)
         || SKIMS.some(k => sv >= k.s0 - .8 * NM && sv <= k.s1 + .3 * NM && !isHome(k.a));
@@ -1213,7 +1213,7 @@
     }
     const camAt = t => { let c = 'chase'; (F.cplan || []).forEach(q => { if (t >= q.t) c = q.cam; }); return c; };
     // v1.34 (Wayne, 21-Dec-2026): Highlights with Auto camera keeps one scenic clip from each of the two longest clear stretches
-    // (no Spotlight, no turn; at least 30 s on screen at Auto): about 26 s on screen at 16×, from the middle of the stretch, for
+    // (no Spotlight, no turn; at least 30 s on screen at Auto): about 26 s on screen at Auto's speeds, from the middle of the stretch, for
     // Auto camera's Chase → Orbit sway → Chase. As distances along the route, worked out once.
     let SCENIC = null;
     function scenic(){
