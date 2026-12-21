@@ -1,4 +1,11 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.41 (21-Dec-2026, Wayne, preview, iPhone stutter): the sharp patch's tiles are drawn 8 a frame and its surface in a frame of its own; phones draw it at most 1,536 px a side.
+   v1.40 (21-Dec-2026, Wayne, preview, iPhone stutter): imagery tiles decoded off the main thread before a patch is drawn; phones prefetch 2 tiles at a time.
+   v1.39 (21-Dec-2026, Wayne, preview): the sharp en-route patch fades out over its outer 15% (no edge line), and on computers is twice as wide at the same zoom, reaching about twice as far ahead.
+   v1.38 (21-Dec-2026, Wayne, preview): prefetch of the sharp patches' imagery and terrain tiles along the route into the browser cache (phones: 15 NM ahead).
+   v1.37 (21-Dec-2026, Wayne, preview): Auto camera: each clear stretch gets one fitted Chase-Orbit-Chase-Pilot-Chase in five equal parts
+   (6–20 s, repeating on longer ones; Chase-Orbit-Chase for 18–30 s); Orbit and Pilot only from and back to Chase (≥3 s of Chase between);
+   Orbit starts and ends on the Chase view, with no dissolve, and sways once over its shot, wider the longer it is (3°/s, 15–45°).
    v1.36 (21-Dec-2026, Wayne, preview): phones in portrait show the segmented Speed and View pills (index.html CSS); the cycle buttons stay hidden.
    v1.35 (21-Dec-2026, Wayne, preview): in videos the readout's text shrinks to the inset map's width; box and map share one width.
    v1.34 (21-Dec-2026, Wayne, preview): Highlights with Auto camera keeps a ~26 s scenic clip from each of the two longest clear
@@ -52,7 +59,10 @@
   const IT = new Map(), BLDCACHE = new Map();
   function imageTile(z, x, y){
     const k = z + '/' + x + '/' + y; if (IT.has(k)) return IT.get(k);
-    const p = new Promise(ok => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => { IT.delete(k); ok(null); }; im.src = `${ESRI}${z}/${y}/${x}`; });
+    // v1.40 (Wayne, iPhone: a brief stutter every 4–5 s at 16×): each tile is decoded off the main thread (decode()) before a patch
+    // draws it, instead of on the first drawImage, which decoded ~50 JPEGs at once on the main thread at every patch swap
+    const p = new Promise(ok => { const im = new Image(); im.crossOrigin = 'anonymous'; im.decoding = 'async';
+      im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).then(() => ok(im), () => ok(im)); }; im.onerror = () => { IT.delete(k); ok(null); }; im.src = `${ESRI}${z}/${y}/${x}`; });
     IT.set(k, p); return p;
   }
   // v0.87 (Wayne, iPhone: the 3-D view crashed Safari on KPDX-KSEA-CYVR): phones get mosaics of at most 2,048 px a side (a zoom low
@@ -442,12 +452,16 @@
     // to the coarse surface at its edges and within the airports' sharp squares, so runways, buildings, obstacles and AGL readouts
     // keep the surface they were built on. A picture aid only.
     const DET = { cur: null, busy: false, keep: new Set(), z: 0 };
+    // v1.39 (Wayne, 21-Dec-2026: the sharp patch's far edge showed as a line stepping forward): on computers the patch is twice as wide
+    // at the same zoom (8 NM at zoom 15; ~3,700 px, inside the 4,096 px budget), so the sharp ground reaches about twice as far ahead;
+    // phones keep 4 NM (their 2,048 px budget). Its outer 15% fades out into the coarse ground instead of ending in a line.
+    const DETK = PHONE ? 1 : 2, detHS = z => 2 * NM * 2 ** (15 - z) * DETK;
     const detAptRects = [Sm[0], Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]].filter(Boolean).map(c => {
       const dLat = 4 / 60, dLon = dLat / Math.cos(c.lat * Math.PI / 180), a = P.toXZ([c.lat + dLat, c.lon - dLon]), b2 = P.toXZ([c.lat - dLat, c.lon + dLon]);
       return [Math.min(a[0], b2[0]), Math.min(a[1], b2[1]), Math.max(a[0], b2[0]), Math.max(a[1], b2[1])]; });
     const detAt = sv => { let lo = 0, hi = Sm.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].s <= sv) lo = m; else hi = m; } return Sm[lo]; };
     async function detBuild(cx, cz, z){
-      const HS = Math.min(2 * NM * 2 ** (15 - z), (x1 - x0) / 2, (z1 - z0) / 2);
+      const HS = Math.min(detHS(z), (x1 - x0) / 2, (z1 - z0) / 2);
       cx = Math.max(x0 + HS, Math.min(x1 - HS, cx)); cz = Math.max(z0 + HS, Math.min(z1 - HS, cz));
       const r = [cx - HS, cz - HS, cx + HS, cz + HS];
       const L = [P.toLL(r[0], r[1]), P.toLL(r[2], r[1]), P.toLL(r[0], r[3]), P.toLL(r[2], r[3])];
@@ -457,41 +471,73 @@
       const prev = DET.keep; DET.keep = new Set(I.list.map(([x, y]) => z + '/' + x + '/' + y));
       prev.forEach(k => { if (!DET.keep.has(k)) IT.delete(k); });
       if (!my.alive) return null;
-      const W = (I.tx1 - I.tx0 + 1) * 256, Hh = (I.ty1 - I.ty0 + 1) * 256, K = Math.min(1, MAXPX / Math.max(W, Hh)), cv = document.createElement('canvas');
+      // v1.41 (Wayne, iPhone: a slight stutter remained at each patch swap): phones draw this patch at most 1,536 px a side (~40% less to
+      // hand to the graphics chip in one go than 2,048), and every device draws its tiles 8 a frame instead of all in one frame
+      const W = (I.tx1 - I.tx0 + 1) * 256, Hh = (I.ty1 - I.ty0 + 1) * 256, K = Math.min(1, (PHONE ? 1536 : MAXPX) / Math.max(W, Hh)), cv = document.createElement('canvas');
       cv.width = Math.round(W * K); cv.height = Math.round(Hh * K); const g = cv.getContext('2d'); g.fillStyle = '#6b6252'; g.fillRect(0, 0, cv.width, cv.height);
-      I.list.forEach(([x, y], i) => { if (ims[i]) g.drawImage(ims[i], (x - I.tx0) * 256 * K, (y - I.ty0) * 256 * K, 256 * K + 1, 256 * K + 1); });
+      const nextFrame = () => new Promise(ok => requestAnimationFrame(() => ok()));
+      for (let i = 0; i < I.list.length; i++){ const [x, y] = I.list[i]; if (ims[i]) g.drawImage(ims[i], (x - I.tx0) * 256 * K, (y - I.ty0) * 256 * K, 256 * K + 1, 256 * K + 1); if (i % 8 === 7){ await nextFrame(); if (!my.alive) return null; } }
       let T = null; try { T = await RC.terrain(bb, Math.max(10, z - 2)); } catch (e){}
+      await new Promise(ok => requestAnimationFrame(() => ok()));   // v1.41: the surface is built in a frame of its own
       if (!my.alive) return null;
       const cell = (PHONE ? 45 : 30) * 2 ** (15 - z), n = Math.ceil(2 * HS / cell) + 1, st = 2 * HS / (n - 1), BW = .12 * 2 * HS, AB = .5 * NM;
       const ps = new Float32Array(n * n * 3), pu = new Float32Array(n * n * 2), span = [I.tx1 - I.tx0 + 1, I.ty1 - I.ty0 + 1];
+      const FW = .15 * 2 * HS, pc = new Float32Array(n * n * 4).fill(1);   // v1.39: the outer 15% fades out (vertex alpha)
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){
         const x = r[0] + i * st, zz = r[1] + j * st, k = j * n + i, ll = P.toLL(x, zz), hc = hAt(x, zz) /* v1.30: graded near runways */;
         let w = Math.min(1, Math.min(i, n - 1 - i, j, n - 1 - j) * st / BW);
         detAptRects.forEach(R => { const dx = Math.max(R[0] - x, 0, x - R[2]), dz = Math.max(R[1] - zz, 0, zz - R[3]); w = Math.min(w, Math.hypot(dx, dz) / AB); });
         const hf = T && T.missing === 0 ? T.elevM(ll[0], ll[1]) : hc, h = hc + w * (hf - hc);
         ps[k*3] = x; ps[k*3+1] = h + 1; ps[k*3+2] = zz;
+        { const f = Math.min(1, Math.min(i, n - 1 - i, j, n - 1 - j) * st / FW); pc[k*4+3] = f * f * (3 - 2 * f); }
         const [mx, my2] = RC.merc(ll[0], ll[1], z); pu[k*2] = (mx - I.tx0) / span[0]; pu[k*2+1] = 1 - (my2 - I.ty0) / span[1]; }
-      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(ps, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(pu, 2));
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(ps, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(pu, 2)); geo.setAttribute('color', new THREE.BufferAttribute(pc, 4));
       { const idx = []; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++){ const q = j * n + i; idx.push(q, q + n, q + 1, q + 1, q + n, q + n + 1); } geo.setIndex(idx); }
       geo.computeVertexNormals();
       const t = freeOnUpload(new THREE.CanvasTexture(cv)); t.anisotropy = aniso;
-      const mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      const mat = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
       const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = 1; world.add(mesh);
-      return { mesh, mat, r, c: [cx, cz], HS, z, cell: st };
+      return { mesh, mat, r, c: [cx, cz], HS, z, cell: st, fw: FW };
     }
     const detDrop = q => { if (!q) return; world.remove(q.mesh); q.mesh.geometry.dispose(); if (q.mat.map) q.mat.map.dispose(); q.mat.dispose(); };
+    // v1.38 (Wayne, 21-Dec-2026): prefetch. When a flight starts, the imagery and terrain tiles every sharp patch along the route will need
+    // are downloaded in route order, ahead of the aircraft, into the browser's cache only (nothing is drawn or kept in memory), so each
+    // patch builds from the cache instead of waiting on the network, even at 16×. Phones fetch only the next 15 NM ahead, as they go.
+    const PRE = { list: null, i: 0, busy: 0, done: 0, bytes: 0, t0: 0, on: false, builds: [], gapMs: 0 };
+    function preList(){
+      const L = [], seen = new Set();
+      for (let sv = 0; sv <= path.len; sv += .5 * NM){
+        const p = detAt(sv), agl = (p.alt - p.gnd) * FT, z = agl < 2500 ? 15 : agl < 6000 ? 14 : 13, HS = detHS(z), a = detAt(Math.min(path.len, sv + .9 * HS));
+        const LL = [P.toLL(a.x - HS, a.z - HS), P.toLL(a.x + HS, a.z - HS), P.toLL(a.x - HS, a.z + HS), P.toLL(a.x + HS, a.z + HS)];
+        const bb = { n: Math.max(...LL.map(q => q[0])), s: Math.min(...LL.map(q => q[0])), w: Math.min(...LL.map(q => q[1])), e: Math.max(...LL.map(q => q[1])) };
+        RC.tileRange(bb, z).list.forEach(([x, y]) => { const k = 'i' + z + '/' + x + '/' + y; if (!seen.has(k)){ seen.add(k); L.push({ s: sv, u: `${ESRI}${z}/${y}/${x}` }); } });
+        const zt = Math.max(10, z - 2); RC.tileRange(bb, zt).list.forEach(([x, y]) => { const k = 't' + zt + '/' + x + '/' + y; if (!seen.has(k)){ seen.add(k); L.push({ s: sv, u: `/.netlify/functions/terrain?z=${zt}&x=${x}&y=${y}` }); } });
+      }
+      return L;
+    }
+    function preTick(sNow){
+      if (!PRE.on || !PRE.list) return;
+      const ahead = PHONE ? 15 * NM : Infinity;
+      while (PRE.busy < (PHONE ? 2 : 6) && PRE.i < PRE.list.length){   // v1.40: phones fetch 2 at a time, so the prefetch stays in the background
+        const it = PRE.list[PRE.i]; if (it.s < sNow - 2 * NM){ PRE.i++; continue; }   // already behind: the patch has come and gone
+        if (it.s > sNow + ahead) break;
+        PRE.i++; PRE.busy++;
+        fetch(it.u, { mode: 'cors', credentials: 'omit' }).then(r => r.ok ? r.blob() : null).then(b => { if (b) PRE.bytes += b.size; }).catch(() => {}).finally(() => { PRE.busy--; PRE.done++; });
+      }
+    }
     function detailTick(s){
+      if (DET.cur && !SPOT){ const r = DET.cur.r; if (s.x < r[0] || s.x > r[2] || s.z < r[1] || s.z > r[3]) PRE.gapMs += 16; }   // aircraft past the sharp patch (about one frame)
       if (DET.busy || SPOT || !my.alive) return;
-      const agl = (s.alt - s.gnd) * FT, z = agl < 2500 ? 15 : agl < 6000 ? 14 : 13, HS = 2 * NM * 2 ** (15 - z);
+      const agl = (s.alt - s.gnd) * FT, z = agl < 2500 ? 15 : agl < 6000 ? 14 : 13, HS = detHS(z);
       const a = detAt(s.s + .9 * HS), cur = DET.cur;   // v1.29 (Wayne: sharp ground should come in further ahead): centered 0.9 of its half-width ahead (was 0.45), so it reaches about 1.9× ahead
       if (cur && cur.z === z && Math.hypot(a.x - cur.c[0], a.z - cur.c[1]) < .4 * HS) return;   // and moves up a little sooner (0.4, was 0.5)
       if (cur && cur.z !== z && Math.hypot(a.x - cur.c[0], a.z - cur.c[1]) < .5 * HS && Math.abs(agl - (cur.z === 15 ? 2500 : 6000)) < 300) return;   // no flapping at the boundary
-      DET.busy = true;
-      detBuild(a.x, a.z, z).then(q => { if (!q){ DET.busy = false; return; }
+      DET.busy = true; const tb = performance.now();
+      detBuild(a.x, a.z, z).then(q => { if (!q){ DET.busy = false; return; } PRE.builds.push(Math.round(performance.now() - tb));
         const t0 = performance.now(), fade = () => { if (!my.alive) return; const f = Math.min(1, (performance.now() - t0) / 600); q.mat.opacity = f;
           if (f < 1){ requestAnimationFrame(fade); return; }
-          q.mat.transparent = false; q.mat.polygonOffsetFactor = q.mat.polygonOffsetUnits = -1; q.mat.needsUpdate = true;
-          const old = DET.cur; DET.cur = q; detDrop(old); const e = q.cell * 1.01;
+          q.mat.polygonOffsetFactor = q.mat.polygonOffsetUnits = -1; q.mat.needsUpdate = true;   // v1.39: stays transparent for its faded edge
+          const old = DET.cur; DET.cur = q; detDrop(old); const e = q.fw + q.cell;   // the coarse ground stays under the faded edge
           HOLE.value.set(q.r[0] + e, q.r[1] + e, q.r[2] - e, q.r[3] - e); DET.busy = false; };
         fade(); }).catch(() => { DET.busy = false; });
     }
@@ -1194,24 +1240,35 @@
       // Orbit: clear straight stretches after the climb to 400 ft and before the arrival, cut at turns and at Spotlight windows
       const cuts = TURNS.map(q => [q.t0 - 2, q.t1 + 1]).concat(SPOTW.map(w => [w[0] - 3, w[1] + 1]), [[tFin - 2, path.T]]).sort((x, y) => x[0] - y[0]);
       const segs = []; let a = tAtS(s400) + 1; cuts.forEach(([c0, c1]) => { const b = Math.min(c0, tFin - 2); if (b > a) segs.push([a, b]); a = Math.max(a, c1); });
-      // v1.33 (Wayne): on every clear stretch of at least 20 s on screen, a rotation: Chase ~8 s, Orbit sway ~12 s, Chase ~8 s, Pilot ~8 s,
-      // and again while the stretch lasts (ending in Chase, at least 4 s before the stretch ends)
-      const CYC = [['chase', 8], ['orbit', 12], ['chase', 8], ['pilot', 8]]; let rot = 0;
-      segs.forEach(([a, b]) => { if (scrT(a, b) < 20) return; let t = a, i = 0;
-        for (;;){ const [cam, d] = CYC[i % 4], e = adv(t, d, b); if (e == null) break;
-          if (cam !== 'chase'){ if (adv(e, 4, b) == null) break; if (cam === 'pilot' && tFin != null && scrT(e, tFin) < 20){ t = e; i++; continue; }   /* no Pilot burst just before the final's own Pilot shot */ shots.push({ t, cam }, { t: e, cam: 'chase' }); rot++; }
-          t = e; i++; } });
-      // none long enough: the one Orbit on the longest clear stretch
-      let best = null; if (!rot) segs.forEach(([a, b]) => { const d = scrT(a, b); if (d >= 8 && (!best || d > best.d)) best = { a, b, d }; });
-      if (best){ if (best.d > 15){ for (let i = 1; i < Sm.length; i++){ if (Sm[i].t > best.a && Sm[i].t < best.b && scrT(best.a, Sm[i].t) >= 15){ best.b = Sm[i].t; break; } } }
-        shots.push({ t: best.a, cam: 'orbit' }, { t: best.b, cam: 'chase' }); }
-      // Pilot on the arrival, giving way to Spotlight windows
-      if (tFin < tHand){ let pa = tFin; const W = SPOTW.filter(w => w[1] + 1 > pa && w[0] - 3 < tHand).sort((x, y) => x[0] - y[0]);
-        W.concat([[tHand + 3, tHand + 3, true]]).forEach(w => { const pb = w[2] ? tHand : Math.min(tHand, w[0] - 3); if (pb > pa && scrT(pa, pb) >= 6) shots.push({ t: pa, cam: 'pilot' }, { t: pb, cam: 'chase' }); if (!w[2]) pa = Math.max(pa, w[1] + 1); }); }
+      // v1.37 (Wayne, 21-Dec-2026): each clear stretch gets one fitted sequence, Chase-Orbit-Chase-Pilot-Chase, in five equal parts of
+      // 6–20 s on screen (a longer stretch repeats it, sharing the Chases); 18–30 s gets Chase-Orbit-Chase in thirds; shorter stays in Chase.
+      // No Pilot part ending within 20 s of the arrival's own Pilot shot (it stays Chase).
+      let rot = 0, lastEnd = null;
+      const pushSeq = (a, b, seq) => { const d = scrT(a, b) / seq.length; let t = a;
+        seq.forEach((cam, i) => { const e = i === seq.length - 1 ? b : (adv(t, d, b) ?? b);
+          if (cam !== 'chase' && !(cam === 'pilot' && scrT(e, tFin) < 20)){ shots.push({ t, cam }, { t: e, cam: 'chase' }); rot++; lastEnd = e; }
+          t = e; }); };
+      segs.forEach(([a, b]) => { const L = scrT(a, b);
+        if (L >= 30){ const k = Math.max(1, Math.ceil((L / 20 - 1) / 4)), seq = ['chase']; for (let i = 0; i < k; i++) seq.push('orbit', 'chase', 'pilot', 'chase'); pushSeq(a, b, seq); }
+        else if (L >= 18) pushSeq(a, b, ['chase', 'orbit', 'chase']); });
+      // none long enough: one Orbit on the longest clear stretch, at least 2 s of Chase before and after, at most 20 s
+      if (!rot){ let best = null; segs.forEach(([a, b]) => { const d = scrT(a, b); if (d >= 10 && (!best || d > best.d)) best = { a, b, d }; });
+        if (best){ const len = Math.min(20, best.d - 4), o0 = adv(best.a, (best.d - len) / 2, best.b), o1 = o0 != null ? adv(o0, len, best.b) : null;
+          if (o0 != null && o1 != null){ shots.push({ t: o0, cam: 'orbit' }, { t: o1, cam: 'chase' }); lastEnd = o1; } } }
+      // Pilot on the arrival, giving way to Spotlight windows, with at least 3 s of Chase before each Pilot piece
+      if (tFin < tHand){ let pa = tFin; if (lastEnd != null) pa = Math.max(pa, adv(lastEnd, 3, tHand) ?? tHand);
+        const W = SPOTW.filter(w => w[1] + 1 > pa && w[0] - 3 < tHand).sort((x, y) => x[0] - y[0]);
+        W.concat([[tHand + 3, tHand + 3, true]]).forEach(w => { const pb = w[2] ? tHand : Math.min(tHand, w[0] - 3); if (pb > pa && scrT(pa, pb) >= 6) shots.push({ t: pa, cam: 'pilot' }, { t: pb, cam: 'chase' }); if (!w[2]) pa = Math.max(pa, adv(w[1], 3, tHand) ?? tHand); }); }
       shots.sort((x, y) => x.t - y.t);
       for (let i = 1; i < shots.length; i++){ const q = TURNS.find(q => shots[i].t > q.t0 - 2 && shots[i].t < q.t1 + 1); if (q) shots[i].t = q.t0 - 2 > shots[i - 1].t + 1 ? q.t0 - 2 : q.t1 + 1; }
       shots.sort((x, y) => x.t - y.t);
-      return shots.filter((q, i) => i === 0 || (q.cam !== shots[i - 1].cam && !(i + 1 < shots.length && shots[i + 1].t - q.t < 1)));
+      // v1.37: Orbit and Pilot only ever come from Chase and go back to Chase, with at least 3 s of Chase on screen between them
+      const out = [shots[0]];
+      for (let i = 1; i < shots.length; i++){ const q = shots[i], L = out[out.length - 1];
+        if (q.cam === L.cam) continue;
+        if (q.cam !== 'chase' && (L.cam !== 'chase' || (out.length > 1 && scrT(L.t, q.t) < 3))) continue;
+        out.push(q); }
+      out.S = Sat; return out;
     }
     const camAt = t => { let c = 'chase'; (F.cplan || []).forEach(q => { if (t >= q.t) c = q.cam; }); return c; };
     // v1.34 (Wayne, 21-Dec-2026): Highlights with Auto camera keeps one scenic clip from each of the two longest clear stretches
@@ -1360,7 +1417,7 @@
       F.look = { yaw: 0, pitch: 0 };
       const hz = [Math.sin(s.h), -Math.cos(s.h)];
       controls.target.set(s.x, s.y, s.z);
-      if (c === 'orbit' && F.camAuto){ const ta = Math.atan2(Math.cos(s.h), -Math.sin(s.h)); camera.position.set(s.x + Math.cos(ta) * 66, s.y + 26, s.z + Math.sin(ta) * 66); }   // Auto: from straight behind
+      if (c === 'orbit' && F.camAuto){ camera.position.set(s.x - hz[0] * 42, s.y + 11, s.z - hz[1] * 42); F.orbBlend = 1; }   // v1.37: Auto camera's Orbit is the Chase view, swaying
       else if (c === 'orbit') camera.position.set(s.x + Math.cos(s.h) * 70, s.y + 28, s.z + Math.sin(s.h) * 70);
       else if (c === 'chase') camera.position.set(s.x - hz[0] * 42, s.y + 11, s.z - hz[1] * 42);
       else if (c === 'dir') camera.position.set(s.x - hz[0] * 70, s.y + 18, s.z - hz[1] * 70);
@@ -1509,12 +1566,13 @@
       F.model = aircraft(FP.ac); scene.add(F.model);
       ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml(); paintSlider();
       strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn);
+      PRE.list = preList(); PRE.i = 0; PRE.busy = 0; PRE.done = 0; PRE.bytes = 0; PRE.t0 = performance.now(); PRE.on = !/[?&]pre=0\b/.test(location.search);   /* ?pre=0 turns it off, for comparison */ PRE.builds = []; PRE.gapMs = 0;   // v1.38: prefetch
       F.spotAuto = false; F.spotManual = false; F.camAuto = FP.acam !== 'fixed'; F.cplan = camPlan(FP.rec === 'on'); F.camWant = null;
       box.classList.add('flying'); setCam(F.camAuto ? camAt(0) : F.cam === 'dir' || F.cam === 'spot' ? (F.spotV || 'chase') : F.cam || 'chase'); syncBar(); /* v0.99 (Wayne): a flight started after a profile pick (Spotlight) starts in Chase, not Spotlight; v1.01: this note was a line comment and swallowed the code after it (F.last unset → NaN times) */ F.last = performance.now(); window.dispatchEvent(new Event('resize'));
       if (FP.rec === 'on') recStart();
     }
     function flyEnd(){
-      if (!F.on) return; if (REC.on) recStop(); F.on = false; F.play = false; F.xf = null; F.xfCut = null; F.camWant = null; xfEl.style.opacity = ''; box.classList.remove('flying'); sndOff();
+      if (!F.on) return; PRE.on = false; if (REC.on) recStop(); F.on = false; F.play = false; F.xf = null; F.xfCut = null; F.camWant = null; xfEl.style.opacity = ''; box.classList.remove('flying'); sndOff();
       if (F.model){ scene.remove(F.model); F.model.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); F.model = null; }
       if (F.pfd) F.pfd.show(false); box.classList.remove('pfd'); fhud.style.bottom = '';
       bar.hidden = true; fhud.hidden = true; alertEl.hidden = true; strip.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1); SPOT = false; F.spotForce = null; markAc({}); applyAirspace(0, null);
@@ -1544,7 +1602,11 @@
         const d = !FP.rate && !REC.on && !F.xfCut ? DIPS.find(q => t0 < q.t0 && F.t >= q.t0) : null;
         if (d){ F.t = d.t0; F.xfCut = d; }   // this frame draws the last picture before the cut; the loop grabs it, then jumps
         if (F.t >= path.T){ F.t = path.T; F.play = false; } }
-      if (F.camAuto && F.cplan && !SPOT && !F.camWant && F.cam !== 'dir'){ const w = camAt(F.t); if (w !== F.cam){ if (F.drag || F.snap || (REC.on && REC.fade)) setCam(w); else F.camWant = w; } }   // v1.32: Auto camera (a scrub or a video's fade cuts without a dissolve)
+      if (F.camAuto && F.cplan && !SPOT && !F.camWant && F.cam !== 'dir'){ const w = camAt(F.t); if (w !== F.cam){
+        if ((F.cam === 'chase' && w === 'orbit') || (F.cam === 'orbit' && w === 'chase')){   // v1.37: one continuous camera move, no dissolve
+          if (w === 'chase'){ const sv = state(), off = camera.position.clone().sub(controls.target), hd = Math.hypot(off.x, off.z), tail = Math.atan2(Math.cos(sv.h), -Math.sin(sv.h)); off.x = hd * Math.cos(tail); off.z = hd * Math.sin(tail); camera.position.copy(controls.target).add(off); }
+          F.cam = w; controls.autoRotate = false; F.orbBlend = (F.drag || F.snap) ? 1 : 0; syncBar(); }
+        else if (F.drag || F.snap || (REC.on && REC.fade)) setCam(w); else F.camWant = w; } }   // v1.32: Auto camera (a scrub or a video's fade cuts without a dissolve)
       { const o = F.xf ? Math.max(0, 1 - (now - F.xf.t0) / XF_MS) : 0; if (F.xf && !o) F.xf = null; const v = o ? o.toFixed(3) : ''; if (xfEl.style.opacity !== v) xfEl.style.opacity = v; }
       const s = state(), m = F.model; colorRoute(s.leg);
       m.position.set(s.x, s.y, s.z); m.rotation.set(s.pitch, -s.h, -s.bank);
@@ -1579,10 +1641,14 @@
         F.prev = p; F.snap = false;
         if (F.cam === 'chase' && F.prevH != null){ let d = s.h - F.prevH; d = Math.atan2(Math.sin(d), Math.cos(d)); const off = camera.position.clone().sub(controls.target).applyAxisAngle(V3(0, 1, 0), -d); camera.position.copy(controls.target).add(off); }
         F.prevH = s.h;
-        if (F.cam === 'orbit' && F.camAuto && !F.camDrag){   // v1.32: Auto camera's Orbit sways behind the aircraft (center-left-center-right-center, ~20 s), the view within 45° of the course
+        if (F.orbSync){ F.orbBlend = 1; F.orbSync = false; }
+        if (F.cam === 'orbit' && F.camAuto && !F.camDrag){   // v1.37: one full sway (center-left-center-right-center) over the Orbit shot, in screen time; ±3° per second of the shot, 15–45°
           const off = camera.position.clone().sub(controls.target), hd = Math.hypot(off.x, off.z), tail = Math.atan2(Math.cos(s.h), -Math.sin(s.h));
-          if (F.orbSync){ let d = Math.atan2(off.z, off.x) - tail; d = Math.atan2(Math.sin(d), Math.cos(d)); F.orbPh = Math.asin(Math.max(-1, Math.min(1, d / ORB_A))); F.orbSync = false; }
-          F.orbPh += dt * 2 * Math.PI / 20; const a = tail + ORB_A * Math.sin(F.orbPh); off.x = hd * Math.cos(a); off.z = hd * Math.sin(a); camera.position.copy(controls.target).add(off); }
+          let a = tail; const P = F.cplan, S = P && P.S; let k0 = -1; if (P) P.forEach((q, i) => { if (F.t >= q.t) k0 = i; });
+          if (S && k0 >= 0 && P[k0].cam === 'orbit'){ const t0 = P[k0].t, t1 = k0 + 1 < P.length ? P[k0 + 1].t : path.T, d = Math.max(.5, S(t1) - S(t0)), f = Math.max(0, Math.min(1, (S(F.t) - S(t0)) / d));
+            a = tail + rad(Math.max(15, Math.min(45, 3 * d))) * Math.sin(2 * Math.PI * f); }
+          if (F.orbBlend > 0){ const cur = Math.atan2(off.z, off.x), dd = Math.atan2(Math.sin(a - cur), Math.cos(a - cur)); a = cur + dd * Math.min(1, dt * 4); F.orbBlend -= dt; }   // eases in after a drag or a jump
+          off.x = hd * Math.cos(a); off.z = hd * Math.sin(a); camera.position.copy(controls.target).add(off); }
         controls.autoRotate = F.cam === 'orbit' && !F.camAuto;
         controls.update(); const gy = Y(hAt(camera.position.x, camera.position.z)) + 4; if (camera.position.y < gy) camera.position.y = gy;
         m.scale.setScalar(Math.max(1, Math.min(60, camera.position.distanceTo(p) / 220)));
@@ -1600,7 +1666,7 @@
       { const bn = SPOT ? null : bannerFor(s.s); alertEl.hidden = !bn;   // v0.53: the Spotlight tag replaces the banner, which sat over the aircraft
         if (bn){ const t = bn.txt + (FP.rate ? '' : bn.leave ? '' : ' · slowed to 4×');
           if (alertEl.textContent !== t) alertEl.textContent = t; alertEl.style.borderColor = bn.obs ? '#ff5a4a' : (CSS[bn.e.kind] || '#4a8ae8'); alertEl.classList.toggle('leave', !!bn.leave); } }
-      F.sNow = s.s; markAc(s); recStep(s, now); detailTick(s);   // v1.18: en-route detail patch
+      F.sNow = s.s; markAc(s); recStep(s, now); preTick(s.s); detailTick(s);   // v1.18: en-route detail patch
       if (SPOT && F.cam === 'spot' && now - (F.spotT || 0) > 500){ F.spotT = now; const k = spotKeyOf(targetsAt(s.s).spot); if (k && k !== F.spotKey) spotFrame(true); }
       { const bh = bar.offsetHeight + 14; if (F.bh !== bh){ F.bh = bh; strip.style.bottom = bh + 'px'; } alertEl.style.bottom = (bh + (strip.hidden ? 0 : strip.offsetHeight + 8)) + 'px'; }
       if (now - F.miniT > 90){ F.miniT = now; drawMini(s); if (!strip.hidden || recProf()) drawStrip(s); }
