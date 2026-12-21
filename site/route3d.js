@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.35 (21-Dec-2026, Wayne, preview): in videos the readout's text shrinks to the inset map's width; box and map share one width.
    v1.34 (21-Dec-2026, Wayne, preview): Highlights with Auto camera keeps a ~26 s scenic clip from each of the two longest clear
    stretches (Chase → Orbit sway → Chase, at Auto's speeds) and the arrival from 2 NM (Pilot, back to Chase at 0.3 NM).
    v1.33 (21-Dec-2026, Wayne, preview): Auto camera rotates on long clear stretches (Chase ~8 s, Orbit ~12 s, Chase ~8 s, Pilot ~8 s,
@@ -1463,18 +1464,21 @@
         const bCol = (() => { const b = fhudT.querySelector('b'); return b ? getComputedStyle(b).color : '#33d1ff'; })();
         const L = fhudT.innerHTML.split(/<br\s*\/?>/i).map(h => { const t = document.createElement('div'); t.innerHTML = h; const b = t.querySelector('b'), sp = t.querySelector('span[style]');
           return { text: t.textContent, bold: b ? b.textContent : '', col: sp ? sp.style.color : t.querySelector('.mut') ? '#9aa3b1' : '#fff' }; }).filter(l => l.text.trim());
-        cx.font = `600 ${22 * k}px "IBM Plex Mono", monospace`;
-        const bw = Math.max(320 * k, ...L.map(l => cx.measureText(l.text).width)) + 2 * pad * .7, lh = 31 * k, bx = RW - pad - bw, by = 40 * k + pad;
-        // v1.31 (Wayne, 21-Dec-2026; from Fly the Approach v0.33): the inset map keeps the share of the frame it has on screen (it had been
-        // stretched to the readout's width), capped at a third of the frame's height; right-aligned under the readout
-        const mr0 = mini.width && !mini.hidden && mini.style.visibility !== 'hidden' ? mini.getBoundingClientRect() : null, vh = renderer.domElement.getBoundingClientRect().height || RH;
-        let mw = 0, mh = 0; if (mr0 && mr0.width && mr0.height){ mw = mr0.width * RH / vh; mh = mr0.height * RH / vh; const f = Math.min(1, (bw - 16 * k) / mw, RH * .32 / mh); mw *= f; mh *= f; }
+        // v1.35 (Wayne, 21-Dec-2026): the readout's text shrinks (to 15–22 px at 1080p) so it is no wider than the inset map under it,
+        // and box and map share one width: the map keeps its on-screen share of the frame, capped at a third of the frame's height
+        let mw = 0, mh = 0; const mr0 = mini.width && !mini.hidden && mini.style.visibility !== 'hidden' ? mini.getBoundingClientRect() : null, vh = renderer.domElement.getBoundingClientRect().height || RH;
+        if (mr0 && mr0.width && mr0.height){ mw = mr0.width * RH / vh; mh = mr0.height * RH / vh; const f = Math.min(1, RH * .32 / mh, RW * .3 / mw); mw *= f; mh *= f; }
+        let fs = 22 * k; cx.font = `600 ${fs}px "IBM Plex Mono", monospace`; const tw0 = Math.max(...L.map(l => cx.measureText(l.text).width), 0);
+        if (mw && tw0 > mw - 2 * pad * .7 + 16 * k) fs = Math.max(15 * k, fs * (mw - 2 * pad * .7 + 16 * k) / tw0);
+        cx.font = `600 ${fs}px "IBM Plex Mono", monospace`;
+        const tw = Math.max(...L.map(l => cx.measureText(l.text).width), 0), bw = Math.max(mw ? mw + 16 * k : 320 * k, tw + 2 * pad * .7), lh = fs * 1.41, bx = RW - pad - bw, by = 40 * k + pad;
+        if (mw && bw - 16 * k > mw){ const g = Math.min((bw - 16 * k) / mw, RH * .32 / mh); mw *= g; mh *= g; }   // the map fills the box's width where the height cap allows
         const bh = L.length * lh + 18 * k + (mh ? mh + 12 * k : 0);
         rr(bx, by, bw, bh, 14 * k); cx.fillStyle = 'rgba(10,12,16,.72)'; cx.fill();
         L.forEach((l, i) => { const y = by + 9 * k + lh * (i + .5); let x = bx + pad * .7;
           if (l.bold && l.text.startsWith(l.bold)){ cx.fillStyle = bCol; cx.fillText(l.bold, x, y); x += cx.measureText(l.bold).width; cx.fillStyle = '#fff'; cx.fillText(l.text.slice(l.bold.length), x, y); }
           else { cx.fillStyle = l.col; cx.fillText(l.text, x, y); } });
-        if (mh){ const mx = bx + bw - 8 * k - mw, my = by + L.length * lh + 18 * k; cx.save(); rr(mx, my, mw, mh, 9 * k); cx.fillStyle = 'rgba(8,10,14,.92)'; cx.fill(); cx.clip(); cx.drawImage(mini, mx, my, mw, mh); cx.restore(); }
+        if (mh){ const mx = bx + (bw - mw) / 2, my = by + L.length * lh + 18 * k; cx.save(); rr(mx, my, mw, mh, 9 * k); cx.fillStyle = 'rgba(8,10,14,.92)'; cx.fill(); cx.clip(); cx.drawImage(mini, mx, my, mw, mh); cx.restore(); }
         if ((!strip.hidden || recProf()) && strip.width){ const sh = (RH > RW ? 230 : 170) * k; cx.save(); rr(pad, RH - pad - sh, RW - 2 * pad, sh, 14 * k); cx.clip(); cx.drawImage(strip, pad, RH - pad - sh, RW - 2 * pad, sh); cx.restore(); }
         if (SPOT && !spotTag.hidden && spotTag.textContent){ cx.font = `600 ${22 * k}px "IBM Plex Sans", sans-serif`; const t = spotTag.textContent, w = cx.measureText(t).width + 30 * k;
           rr((RW - w) / 2, 52 * k, w, 40 * k, 12 * k); cx.fillStyle = '#fff'; cx.fill(); cx.fillStyle = '#10141a'; cx.textAlign = 'center'; cx.fillText(t, RW / 2, 72 * k); cx.textAlign = 'left'; }
