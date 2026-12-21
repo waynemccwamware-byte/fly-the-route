@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.31 (21-Dec-2026, Wayne; from Fly the Approach v0.33): in videos the inset map keeps its on-screen share of the frame (capped at a third of the height) instead of filling the readout's width.
    v1.30 (19-Dec-2026, Wayne, preview: "consistent" Fly views): runways graded into the ground with the shared site/ground.js (as Fly the Approach and Mexican Airstrips), pinned to published end elevations; imagery drapes on the graded ground, each finer one hiding the one beneath.
    v1.29 (19-Dec-2026, Wayne; from Fly the Approach v0.16 and v0.19): zoom-17 squares along each runway and ~1 NM past its ends (16 on phones); no buildings on runways.
    v1.28 (17-Dec-2026, Wayne; from Fly the Approach v0.30): tap the route in the inset map to jump the flight there; elsewhere still folds the map.
@@ -1390,12 +1391,16 @@
           return { text: t.textContent, bold: b ? b.textContent : '', col: sp ? sp.style.color : t.querySelector('.mut') ? '#9aa3b1' : '#fff' }; }).filter(l => l.text.trim());
         cx.font = `600 ${22 * k}px "IBM Plex Mono", monospace`;
         const bw = Math.max(320 * k, ...L.map(l => cx.measureText(l.text).width)) + 2 * pad * .7, lh = 31 * k, bx = RW - pad - bw, by = 40 * k + pad;
-        const mh = mini.width && !mini.hidden ? (bw - 16 * k) * mini.height / mini.width : 0, bh = L.length * lh + 18 * k + (mh ? mh + 12 * k : 0);
+        // v1.31 (Wayne, 21-Dec-2026; from Fly the Approach v0.33): the inset map keeps the share of the frame it has on screen (it had been
+        // stretched to the readout's width), capped at a third of the frame's height; right-aligned under the readout
+        const mr0 = mini.width && !mini.hidden && mini.style.visibility !== 'hidden' ? mini.getBoundingClientRect() : null, vh = renderer.domElement.getBoundingClientRect().height || RH;
+        let mw = 0, mh = 0; if (mr0 && mr0.width && mr0.height){ mw = mr0.width * RH / vh; mh = mr0.height * RH / vh; const f = Math.min(1, (bw - 16 * k) / mw, RH * .32 / mh); mw *= f; mh *= f; }
+        const bh = L.length * lh + 18 * k + (mh ? mh + 12 * k : 0);
         rr(bx, by, bw, bh, 14 * k); cx.fillStyle = 'rgba(10,12,16,.72)'; cx.fill();
         L.forEach((l, i) => { const y = by + 9 * k + lh * (i + .5); let x = bx + pad * .7;
           if (l.bold && l.text.startsWith(l.bold)){ cx.fillStyle = bCol; cx.fillText(l.bold, x, y); x += cx.measureText(l.bold).width; cx.fillStyle = '#fff'; cx.fillText(l.text.slice(l.bold.length), x, y); }
           else { cx.fillStyle = l.col; cx.fillText(l.text, x, y); } });
-        if (mh){ const mx = bx + 8 * k, my = by + L.length * lh + 18 * k; cx.save(); rr(mx, my, bw - 16 * k, mh, 9 * k); cx.fillStyle = 'rgba(8,10,14,.92)'; cx.fill(); cx.clip(); cx.drawImage(mini, mx, my, bw - 16 * k, mh); cx.restore(); }
+        if (mh){ const mx = bx + bw - 8 * k - mw, my = by + L.length * lh + 18 * k; cx.save(); rr(mx, my, mw, mh, 9 * k); cx.fillStyle = 'rgba(8,10,14,.92)'; cx.fill(); cx.clip(); cx.drawImage(mini, mx, my, mw, mh); cx.restore(); }
         if ((!strip.hidden || recProf()) && strip.width){ const sh = (RH > RW ? 230 : 170) * k; cx.save(); rr(pad, RH - pad - sh, RW - 2 * pad, sh, 14 * k); cx.clip(); cx.drawImage(strip, pad, RH - pad - sh, RW - 2 * pad, sh); cx.restore(); }
         if (SPOT && !spotTag.hidden && spotTag.textContent){ cx.font = `600 ${22 * k}px "IBM Plex Sans", sans-serif`; const t = spotTag.textContent, w = cx.measureText(t).width + 30 * k;
           rr((RW - w) / 2, 52 * k, w, 40 * k, 12 * k); cx.fillStyle = '#fff'; cx.fill(); cx.fillStyle = '#10141a'; cx.textAlign = 'center'; cx.fillText(t, RW / 2, 72 * k); cx.textAlign = 'left'; }
