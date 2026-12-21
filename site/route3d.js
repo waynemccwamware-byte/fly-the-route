@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.38 (21-Dec-2026, Wayne, preview): prefetch of the sharp patches' imagery and terrain tiles along the route into the browser cache (phones: 15 NM ahead).
    v1.37 (21-Dec-2026, Wayne, preview): Auto camera: each clear stretch gets one fitted Chase-Orbit-Chase-Pilot-Chase in five equal parts
    (6–20 s, repeating on longer ones; Chase-Orbit-Chase for 18–30 s); Orbit and Pilot only from and back to Chase (≥3 s of Chase between);
    Orbit starts and ends on the Chase view, with no dissolve, and sways once over its shot, wider the longer it is (3°/s, 15–45°).
@@ -483,14 +484,41 @@
       return { mesh, mat, r, c: [cx, cz], HS, z, cell: st };
     }
     const detDrop = q => { if (!q) return; world.remove(q.mesh); q.mesh.geometry.dispose(); if (q.mat.map) q.mat.map.dispose(); q.mat.dispose(); };
+    // v1.38 (Wayne, 21-Dec-2026): prefetch. When a flight starts, the imagery and terrain tiles every sharp patch along the route will need
+    // are downloaded in route order, ahead of the aircraft, into the browser's cache only (nothing is drawn or kept in memory), so each
+    // patch builds from the cache instead of waiting on the network, even at 16×. Phones fetch only the next 15 NM ahead, as they go.
+    const PRE = { list: null, i: 0, busy: 0, done: 0, bytes: 0, t0: 0, on: false, builds: [], gapMs: 0 };
+    window.__ftrPre = PRE;   // for checking the prefetch on a preview
+    function preList(){
+      const L = [], seen = new Set();
+      for (let sv = 0; sv <= path.len; sv += .5 * NM){
+        const p = detAt(sv), agl = (p.alt - p.gnd) * FT, z = agl < 2500 ? 15 : agl < 6000 ? 14 : 13, HS = 2 * NM * 2 ** (15 - z), a = detAt(Math.min(path.len, sv + .9 * HS));
+        const LL = [P.toLL(a.x - HS, a.z - HS), P.toLL(a.x + HS, a.z - HS), P.toLL(a.x - HS, a.z + HS), P.toLL(a.x + HS, a.z + HS)];
+        const bb = { n: Math.max(...LL.map(q => q[0])), s: Math.min(...LL.map(q => q[0])), w: Math.min(...LL.map(q => q[1])), e: Math.max(...LL.map(q => q[1])) };
+        RC.tileRange(bb, z).list.forEach(([x, y]) => { const k = 'i' + z + '/' + x + '/' + y; if (!seen.has(k)){ seen.add(k); L.push({ s: sv, u: `${ESRI}${z}/${y}/${x}` }); } });
+        const zt = Math.max(10, z - 2); RC.tileRange(bb, zt).list.forEach(([x, y]) => { const k = 't' + zt + '/' + x + '/' + y; if (!seen.has(k)){ seen.add(k); L.push({ s: sv, u: `/.netlify/functions/terrain?z=${zt}&x=${x}&y=${y}` }); } });
+      }
+      return L;
+    }
+    function preTick(sNow){
+      if (!PRE.on || !PRE.list) return;
+      const ahead = PHONE ? 15 * NM : Infinity;
+      while (PRE.busy < 6 && PRE.i < PRE.list.length){
+        const it = PRE.list[PRE.i]; if (it.s < sNow - 2 * NM){ PRE.i++; continue; }   // already behind: the patch has come and gone
+        if (it.s > sNow + ahead) break;
+        PRE.i++; PRE.busy++;
+        fetch(it.u, { mode: 'cors', credentials: 'omit' }).then(r => r.ok ? r.blob() : null).then(b => { if (b) PRE.bytes += b.size; }).catch(() => {}).finally(() => { PRE.busy--; PRE.done++; });
+      }
+    }
     function detailTick(s){
+      if (DET.cur && !SPOT){ const r = DET.cur.r; if (s.x < r[0] || s.x > r[2] || s.z < r[1] || s.z > r[3]) PRE.gapMs += 16; }   // aircraft past the sharp patch (about one frame)
       if (DET.busy || SPOT || !my.alive) return;
       const agl = (s.alt - s.gnd) * FT, z = agl < 2500 ? 15 : agl < 6000 ? 14 : 13, HS = 2 * NM * 2 ** (15 - z);
       const a = detAt(s.s + .9 * HS), cur = DET.cur;   // v1.29 (Wayne: sharp ground should come in further ahead): centered 0.9 of its half-width ahead (was 0.45), so it reaches about 1.9× ahead
       if (cur && cur.z === z && Math.hypot(a.x - cur.c[0], a.z - cur.c[1]) < .4 * HS) return;   // and moves up a little sooner (0.4, was 0.5)
       if (cur && cur.z !== z && Math.hypot(a.x - cur.c[0], a.z - cur.c[1]) < .5 * HS && Math.abs(agl - (cur.z === 15 ? 2500 : 6000)) < 300) return;   // no flapping at the boundary
-      DET.busy = true;
-      detBuild(a.x, a.z, z).then(q => { if (!q){ DET.busy = false; return; }
+      DET.busy = true; const tb = performance.now();
+      detBuild(a.x, a.z, z).then(q => { if (!q){ DET.busy = false; return; } PRE.builds.push(Math.round(performance.now() - tb));
         const t0 = performance.now(), fade = () => { if (!my.alive) return; const f = Math.min(1, (performance.now() - t0) / 600); q.mat.opacity = f;
           if (f < 1){ requestAnimationFrame(fade); return; }
           q.mat.transparent = false; q.mat.polygonOffsetFactor = q.mat.polygonOffsetUnits = -1; q.mat.needsUpdate = true;
@@ -1523,12 +1551,13 @@
       F.model = aircraft(FP.ac); scene.add(F.model);
       ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml(); paintSlider();
       strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn);
+      PRE.list = preList(); PRE.i = 0; PRE.busy = 0; PRE.done = 0; PRE.bytes = 0; PRE.t0 = performance.now(); PRE.on = !/[?&]pre=0\b/.test(location.search);   /* ?pre=0 turns it off, for comparison */ PRE.builds = []; PRE.gapMs = 0;   // v1.38: prefetch
       F.spotAuto = false; F.spotManual = false; F.camAuto = FP.acam !== 'fixed'; F.cplan = camPlan(FP.rec === 'on'); F.camWant = null;
       box.classList.add('flying'); setCam(F.camAuto ? camAt(0) : F.cam === 'dir' || F.cam === 'spot' ? (F.spotV || 'chase') : F.cam || 'chase'); syncBar(); /* v0.99 (Wayne): a flight started after a profile pick (Spotlight) starts in Chase, not Spotlight; v1.01: this note was a line comment and swallowed the code after it (F.last unset → NaN times) */ F.last = performance.now(); window.dispatchEvent(new Event('resize'));
       if (FP.rec === 'on') recStart();
     }
     function flyEnd(){
-      if (!F.on) return; if (REC.on) recStop(); F.on = false; F.play = false; F.xf = null; F.xfCut = null; F.camWant = null; xfEl.style.opacity = ''; box.classList.remove('flying'); sndOff();
+      if (!F.on) return; PRE.on = false; if (REC.on) recStop(); F.on = false; F.play = false; F.xf = null; F.xfCut = null; F.camWant = null; xfEl.style.opacity = ''; box.classList.remove('flying'); sndOff();
       if (F.model){ scene.remove(F.model); F.model.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); F.model = null; }
       if (F.pfd) F.pfd.show(false); box.classList.remove('pfd'); fhud.style.bottom = '';
       bar.hidden = true; fhud.hidden = true; alertEl.hidden = true; strip.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1); SPOT = false; F.spotForce = null; markAc({}); applyAirspace(0, null);
@@ -1622,7 +1651,7 @@
       { const bn = SPOT ? null : bannerFor(s.s); alertEl.hidden = !bn;   // v0.53: the Spotlight tag replaces the banner, which sat over the aircraft
         if (bn){ const t = bn.txt + (FP.rate ? '' : bn.leave ? '' : ' · slowed to 4×');
           if (alertEl.textContent !== t) alertEl.textContent = t; alertEl.style.borderColor = bn.obs ? '#ff5a4a' : (CSS[bn.e.kind] || '#4a8ae8'); alertEl.classList.toggle('leave', !!bn.leave); } }
-      F.sNow = s.s; markAc(s); recStep(s, now); detailTick(s);   // v1.18: en-route detail patch
+      F.sNow = s.s; markAc(s); recStep(s, now); preTick(s.s); detailTick(s);   // v1.18: en-route detail patch
       if (SPOT && F.cam === 'spot' && now - (F.spotT || 0) > 500){ F.spotT = now; const k = spotKeyOf(targetsAt(s.s).spot); if (k && k !== F.spotKey) spotFrame(true); }
       { const bh = bar.offsetHeight + 14; if (F.bh !== bh){ F.bh = bh; strip.style.bottom = bh + 'px'; } alertEl.style.bottom = (bh + (strip.hidden ? 0 : strip.offsetHeight + 8)) + 'px'; }
       if (now - F.miniT > 90){ F.miniT = now; drawMini(s); if (!strip.hidden || recProf()) drawStrip(s); }
