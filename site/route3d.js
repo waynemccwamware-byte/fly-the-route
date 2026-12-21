@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.41 (21-Dec-2026, Wayne, preview, iPhone stutter): the sharp patch's tiles are drawn 8 a frame and its surface in a frame of its own; phones draw it at most 1,536 px a side.
    v1.40 (21-Dec-2026, Wayne, preview, iPhone stutter): imagery tiles decoded off the main thread before a patch is drawn; phones prefetch 2 tiles at a time.
    v1.39 (21-Dec-2026, Wayne, preview): the sharp en-route patch fades out over its outer 15% (no edge line), and on computers is twice as wide at the same zoom, reaching about twice as far ahead.
    v1.38 (21-Dec-2026, Wayne, preview): prefetch of the sharp patches' imagery and terrain tiles along the route into the browser cache (phones: 15 NM ahead).
@@ -470,10 +471,14 @@
       const prev = DET.keep; DET.keep = new Set(I.list.map(([x, y]) => z + '/' + x + '/' + y));
       prev.forEach(k => { if (!DET.keep.has(k)) IT.delete(k); });
       if (!my.alive) return null;
-      const W = (I.tx1 - I.tx0 + 1) * 256, Hh = (I.ty1 - I.ty0 + 1) * 256, K = Math.min(1, MAXPX / Math.max(W, Hh)), cv = document.createElement('canvas');
+      // v1.41 (Wayne, iPhone: a slight stutter remained at each patch swap): phones draw this patch at most 1,536 px a side (~40% less to
+      // hand to the graphics chip in one go than 2,048), and every device draws its tiles 8 a frame instead of all in one frame
+      const W = (I.tx1 - I.tx0 + 1) * 256, Hh = (I.ty1 - I.ty0 + 1) * 256, K = Math.min(1, (PHONE ? 1536 : MAXPX) / Math.max(W, Hh)), cv = document.createElement('canvas');
       cv.width = Math.round(W * K); cv.height = Math.round(Hh * K); const g = cv.getContext('2d'); g.fillStyle = '#6b6252'; g.fillRect(0, 0, cv.width, cv.height);
-      I.list.forEach(([x, y], i) => { if (ims[i]) g.drawImage(ims[i], (x - I.tx0) * 256 * K, (y - I.ty0) * 256 * K, 256 * K + 1, 256 * K + 1); });
+      const nextFrame = () => new Promise(ok => requestAnimationFrame(() => ok()));
+      for (let i = 0; i < I.list.length; i++){ const [x, y] = I.list[i]; if (ims[i]) g.drawImage(ims[i], (x - I.tx0) * 256 * K, (y - I.ty0) * 256 * K, 256 * K + 1, 256 * K + 1); if (i % 8 === 7){ await nextFrame(); if (!my.alive) return null; } }
       let T = null; try { T = await RC.terrain(bb, Math.max(10, z - 2)); } catch (e){}
+      await new Promise(ok => requestAnimationFrame(() => ok()));   // v1.41: the surface is built in a frame of its own
       if (!my.alive) return null;
       const cell = (PHONE ? 45 : 30) * 2 ** (15 - z), n = Math.ceil(2 * HS / cell) + 1, st = 2 * HS / (n - 1), BW = .12 * 2 * HS, AB = .5 * NM;
       const ps = new Float32Array(n * n * 3), pu = new Float32Array(n * n * 2), span = [I.tx1 - I.tx0 + 1, I.ty1 - I.ty0 + 1];
