@@ -1,4 +1,12 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.35 (21-Dec-2026, Wayne, preview): in videos the readout's text shrinks to the inset map's width; box and map share one width.
+   v1.34 (21-Dec-2026, Wayne, preview): Highlights with Auto camera keeps a ~26 s scenic clip from each of the two longest clear
+   stretches (Chase → Orbit sway → Chase, at Auto's speeds) and the arrival from 2 NM (Pilot, back to Chase at 0.3 NM).
+   v1.33 (21-Dec-2026, Wayne, preview): Auto camera rotates on long clear stretches (Chase ~8 s, Orbit ~12 s, Chase ~8 s, Pilot ~8 s,
+   repeating; stretches of 20 s or more on screen); with none, the one Orbit on the longest clear stretch.
+   v1.32 (21-Dec-2026, Wayne, preview; from Fly the Approach v0.35): Auto camera, live and in videos (Fly panel Camera row, Auto in the
+   flight bar): Chase, dissolving to Orbit (a sway behind the aircraft) on the longest clear straight stretch and to Pilot from 5 NM out,
+   back to Chase at 0.3 NM; Auto-Spot's Spotlight always comes first; no view change in a turn. Orbit picked by hand still circles.
    v1.31 (21-Dec-2026, Wayne; from Fly the Approach v0.33): in videos the inset map keeps its on-screen share of the frame (capped at a third of the height) instead of filling the readout's width.
    v1.30 (19-Dec-2026, Wayne, preview: "consistent" Fly views): runways graded into the ground with the shared site/ground.js (as Fly the Approach and Mexican Airstrips), pinned to published end elevations; imagery drapes on the graded ground, each finer one hiding the one beneath.
    v1.29 (19-Dec-2026, Wayne; from Fly the Approach v0.16 and v0.19): zoom-17 squares along each runway and ~1 NM past its ends (16 on phones); no buildings on runways.
@@ -1006,10 +1014,10 @@
     // v1.41 (Wayne): a stylized HSI in the lower half of the Pilot view's display: compass card turning with magnetic heading
     // (WMM-2025 at the airstrip, from the page), the course pointer on the chosen runway's final course, and a deviation bar
     // off the extended centerline (full scale 1 NM, narrowing to 0.3 NM over the last 2 NM, like GPS approach scaling). Advisory only.
-    const FP = { ac: 'low', rate: 0, autoSpot: true, rec: 'off', vLen: 'hl', vShape: 'wide', vOver: 'hud' };   // rate 0 = Auto (v0.3)
+    const FP = { ac: 'low', rate: 0, autoSpot: true, rec: 'off', vLen: 'hl', vShape: 'wide', vOver: 'hud', acam: 'auto' };   // v1.32: acam = Auto camera   // rate 0 = Auto (v0.3)
     try { const sv = JSON.parse(localStorage.getItem('ftrFly3') || '{}'); Object.assign(FP, sv); if ((sv.v || 0) < 2) FP.vOver = 'hud'; } catch (e){}   // v0.62 (Wayne): With overlays is the default, for situational awareness
     FP.rate = 0; FP.rec = 'off';   // v0.53 (Wayne): playback starts on Auto every time; v0.61: recording is chosen each time
-    const saveFP = () => { try { localStorage.setItem('ftrFly3', JSON.stringify({ v: 2, ac: FP.ac, autoSpot: FP.autoSpot, vLen: FP.vLen, vShape: FP.vShape, vOver: FP.vOver, labels: FP.labels !== false })); } catch (e){} };
+    const saveFP = () => { try { localStorage.setItem('ftrFly3', JSON.stringify({ v: 2, ac: FP.ac, autoSpot: FP.autoSpot, vLen: FP.vLen, vShape: FP.vShape, vOver: FP.vOver, labels: FP.labels !== false, acam: FP.acam })); } catch (e){} };
     const F = { look: { yaw: 0, pitch: 0 }, on: false, play: false, t: 0, cam: 'chase', model: null, prev: null, prevH: null, drag: false, flap: 0, miniT: 0 };
     const panel = document.createElement('div'); panel.className = 'v3-fp'; panel.hidden = true; box.appendChild(panel);
     const bar = document.createElement('div'); bar.className = 'v3-fbar'; bar.hidden = true; bar.setAttribute('data-ggp-fab-avoid', ''); box.appendChild(bar);
@@ -1135,6 +1143,7 @@
     // v0.61 (Wayne): video. Highlights: 2× for the takeoff and the last 400 ft, 8× nearing airspace / close calls, 16× inside, 6× on the final, else 64×
     function hlRate(sv){
       if (sv < s400 || sv >= sLast400) return 2;
+      if (FP.acam !== 'fixed' && scenic().some(c => sv >= c[0] && sv <= c[1])) return autoRate(sv);   // v1.34: a scenic clip plays at Auto's speed (16× en route, 4× near the arrival), as it was sized
       if (sv >= path.sFF - 2 * NM) return 6;
       const near = ENTRIES.some(e => sv >= e.s0 - 1.5 * NM && sv <= e.s0 + .5 * NM && e.s0 > s400 && !isHome(e.a)) || CLOSE.some(o => sv >= o.s - .8 * NM && sv <= o.s + .3 * NM)
         || SKIMS.some(k => sv >= k.s0 - .8 * NM && sv <= k.s1 + .3 * NM && !isHome(k.a));
@@ -1154,6 +1163,7 @@
       // are kept, so layer changes stay; the middle goes
       if (len === 'hl'){ (D.cross ? D.cross.ins : []).forEach(I => { if (!isHome(I.a)){ keep.push([I.s0 - 2 * NM, Math.min(I.s1, I.s0 + 1.5 * NM)]); keep.push([Math.max(I.s0, I.s1 - NM), I.s1 + NM]); } });
         SKIMS.forEach(k => { if (!isHome(k.a)) keep.push([k.s0 - NM, k.s1 + NM]); }); CLOSE.forEach(o => keep.push([o.s - NM, o.s + .3 * NM]));
+        if (FP.acam !== 'fixed'){ scenic().forEach(c => keep.push(c)); keep.push([path.sThr - 2 * NM, vidEnd]); }   // v1.34: scenic clips, and the arrival from 2 NM (Pilot)
         if (keep.length === 2){ const m = (sLift + sLand) / 2; keep.push([m - 1.5 * NM, m + 1.5 * NM]); } }   // nothing near: a short en route shot
       else keep.push([Math.max(HOME.depEnd, sLift) + .3 * NM, sLand - 2 * NM]);   // Full: the whole en route, at Auto speeds
       const gapMin = len === 'hl' ? 2 * NM : .5 * NM;   // shorter gaps aren't worth a fade
@@ -1161,6 +1171,63 @@
       const J = []; for (let i = 1; i < M.length; i++) J.push({ s0: M[i - 1][1], s1: M[i][0] }); return J; };
     const vidRate = (sv, len) => sv < s400 || sv >= sLast400 ? 3 : len === 'hl' ? hlRate(sv) : autoRate(sv);   // takeoff and landing at 3× in video
     const vidT = len => { const J = trimsFor(len); let T = 0; for (let i = 1; i < Sm.length; i++){ const sv = Sm[i].s; if (sv < vidStart || sv > vidEnd || J.some(j => sv > j.s0 && sv < j.s1)) continue; T += (Sm[i].t - Sm[i-1].t) / vidRate(sv, len); } return T + 2 * J.length * .6 + 2.5; };
+    // v1.32 (Wayne, 21-Dec-2026; from Fly the Approach v0.35): Auto camera, live and in videos (Fly panel Camera row: Auto camera /
+    // Fixed, on by default; Auto in the flight bar's views). Auto-Spot always wins: while Spotlight is on, Auto camera waits.
+    // Between airspaces: Chase, with a 0.9 s dissolve to Orbit on the longest clear straight stretch (at least 8 s on screen, at most
+    // ~15 s; Orbit sways behind the aircraft, the view within 45° of the course) and to Pilot (PFD) from 5 NM out on the arrival,
+    // back to Chase at 0.3 NM for the landing. No view change in a turn (moved to 2 s before the roll-in, or 1 s after the rollout);
+    // a shot under 6 s on screen is left out. In a video the screen time counts only the parts the video keeps.
+    const ORB_A = Math.PI / 4;
+    const TURNS = (() => { const T = []; let a = null; Sm.forEach(p => { const b = Math.abs(p.bank || 0) > rad(3); if (b && !a) a = { t0: p.t }; else if (!b && a){ a.t1 = p.t; T.push(a); a = null; } }); if (a){ a.t1 = path.T; T.push(a); } return T; })();
+    const SPOTW = (() => { const W = []; (D.cross ? D.cross.ins : []).forEach(I => { if (!isHome(I.a)) W.push([tAtS(Math.max(0, I.s0 - 2 * NM)), tAtS(Math.min(path.len, I.s1 + NM))]); });
+      SKIMS.forEach(k => { if (!isHome(k.a)) W.push([tAtS(Math.max(0, k.s0 - NM)), tAtS(Math.min(path.len, k.s1 + NM))]); }); return W; })();
+    function camPlan(vid){
+      const J = vid ? trimsFor(FP.vLen) : [], rateOf = sv => vid ? vidRate(sv, FP.vLen) : autoRate(sv), kept = sv => !vid || (sv >= vidStart && sv <= vidEnd && !J.some(j => sv > j.s0 && sv < j.s1));
+      // screen time, summed once along the flight (v1.33): scrT(a, b), and adv(t, d, end) = when d more seconds on screen have passed
+      const CUM = [0]; for (let i = 1; i < Sm.length; i++) CUM.push(CUM[i - 1] + (kept(Sm[i].s) ? (Sm[i].t - Sm[i - 1].t) / Math.max(1, rateOf(Sm[i].s)) : 0));
+      const Sat = t => { let lo = 0, hi = Sm.length - 1; if (t <= Sm[0].t) return 0; if (t >= Sm[hi].t) return CUM[hi]; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].t <= t) lo = m; else hi = m; } const f = (t - Sm[lo].t) / ((Sm[hi].t - Sm[lo].t) || 1); return CUM[lo] + (CUM[hi] - CUM[lo]) * f; };
+      const scrT = (a, b) => Math.max(0, Sat(b) - Sat(a));
+      const adv = (t, d, end) => { const goal = Sat(t) + d; if (Sat(end) < goal) return null; let lo = t, hi = end; for (let k = 0; k < 30; k++){ const m = (lo + hi) / 2; if (Sat(m) < goal) lo = m; else hi = m; } return hi; };
+      const spotHit = (a, b) => SPOTW.some(w => b >= w[0] - 3 && a <= w[1] + 1);
+      const shots = [{ t: 0, cam: 'chase' }], tFin = tAtS(Math.max(s400, path.sThr - 5 * NM)), tHand = tAtS(path.sThr - .3 * NM);
+      // Orbit: clear straight stretches after the climb to 400 ft and before the arrival, cut at turns and at Spotlight windows
+      const cuts = TURNS.map(q => [q.t0 - 2, q.t1 + 1]).concat(SPOTW.map(w => [w[0] - 3, w[1] + 1]), [[tFin - 2, path.T]]).sort((x, y) => x[0] - y[0]);
+      const segs = []; let a = tAtS(s400) + 1; cuts.forEach(([c0, c1]) => { const b = Math.min(c0, tFin - 2); if (b > a) segs.push([a, b]); a = Math.max(a, c1); });
+      // v1.33 (Wayne): on every clear stretch of at least 20 s on screen, a rotation: Chase ~8 s, Orbit sway ~12 s, Chase ~8 s, Pilot ~8 s,
+      // and again while the stretch lasts (ending in Chase, at least 4 s before the stretch ends)
+      const CYC = [['chase', 8], ['orbit', 12], ['chase', 8], ['pilot', 8]]; let rot = 0;
+      segs.forEach(([a, b]) => { if (scrT(a, b) < 20) return; let t = a, i = 0;
+        for (;;){ const [cam, d] = CYC[i % 4], e = adv(t, d, b); if (e == null) break;
+          if (cam !== 'chase'){ if (adv(e, 4, b) == null) break; if (cam === 'pilot' && tFin != null && scrT(e, tFin) < 20){ t = e; i++; continue; }   /* no Pilot burst just before the final's own Pilot shot */ shots.push({ t, cam }, { t: e, cam: 'chase' }); rot++; }
+          t = e; i++; } });
+      // none long enough: the one Orbit on the longest clear stretch
+      let best = null; if (!rot) segs.forEach(([a, b]) => { const d = scrT(a, b); if (d >= 8 && (!best || d > best.d)) best = { a, b, d }; });
+      if (best){ if (best.d > 15){ for (let i = 1; i < Sm.length; i++){ if (Sm[i].t > best.a && Sm[i].t < best.b && scrT(best.a, Sm[i].t) >= 15){ best.b = Sm[i].t; break; } } }
+        shots.push({ t: best.a, cam: 'orbit' }, { t: best.b, cam: 'chase' }); }
+      // Pilot on the arrival, giving way to Spotlight windows
+      if (tFin < tHand){ let pa = tFin; const W = SPOTW.filter(w => w[1] + 1 > pa && w[0] - 3 < tHand).sort((x, y) => x[0] - y[0]);
+        W.concat([[tHand + 3, tHand + 3, true]]).forEach(w => { const pb = w[2] ? tHand : Math.min(tHand, w[0] - 3); if (pb > pa && scrT(pa, pb) >= 6) shots.push({ t: pa, cam: 'pilot' }, { t: pb, cam: 'chase' }); if (!w[2]) pa = Math.max(pa, w[1] + 1); }); }
+      shots.sort((x, y) => x.t - y.t);
+      for (let i = 1; i < shots.length; i++){ const q = TURNS.find(q => shots[i].t > q.t0 - 2 && shots[i].t < q.t1 + 1); if (q) shots[i].t = q.t0 - 2 > shots[i - 1].t + 1 ? q.t0 - 2 : q.t1 + 1; }
+      shots.sort((x, y) => x.t - y.t);
+      return shots.filter((q, i) => i === 0 || (q.cam !== shots[i - 1].cam && !(i + 1 < shots.length && shots[i + 1].t - q.t < 1)));
+    }
+    const camAt = t => { let c = 'chase'; (F.cplan || []).forEach(q => { if (t >= q.t) c = q.cam; }); return c; };
+    // v1.34 (Wayne, 21-Dec-2026): Highlights with Auto camera keeps one scenic clip from each of the two longest clear stretches
+    // (no Spotlight, no turn; at least 30 s on screen at Auto): about 26 s on screen at Auto's speeds, from the middle of the stretch, for
+    // Auto camera's Chase → Orbit sway → Chase. As distances along the route, worked out once.
+    let SCENIC = null;
+    function scenic(){
+      if (SCENIC) return SCENIC; SCENIC = [];
+      const CUM = [0]; for (let i = 1; i < Sm.length; i++) CUM.push(CUM[i - 1] + (Sm[i].t - Sm[i - 1].t) / Math.max(1, autoRate(Sm[i].s)));
+      const Sat = t => { let lo = 0, hi = Sm.length - 1; if (t <= Sm[0].t) return 0; if (t >= Sm[hi].t) return CUM[hi]; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (Sm[m].t <= t) lo = m; else hi = m; } return CUM[lo] + (CUM[hi] - CUM[lo]) * (t - Sm[lo].t) / ((Sm[hi].t - Sm[lo].t) || 1); };
+      const tAtScr = g => { let lo = 0, hi = path.T; for (let k = 0; k < 40; k++){ const m = (lo + hi) / 2; if (Sat(m) < g) lo = m; else hi = m; } return hi; };
+      const tFin = tAtS(Math.max(s400, path.sThr - 5 * NM));
+      const cuts = TURNS.map(q => [q.t0 - 2, q.t1 + 1]).concat(SPOTW.map(w => [w[0] - 3, w[1] + 1]), [[tFin - 2, path.T]]).sort((x, y) => x[0] - y[0]);
+      const segs = []; let a = tAtS(s400) + 1; cuts.forEach(([c0, c1]) => { const b = Math.min(c0, tFin - 2); if (b > a){ const d = Sat(b) - Sat(a); if (d >= 30) segs.push({ a, b, d }); } a = Math.max(a, c1); });
+      segs.sort((x, y) => y.d - x.d).slice(0, 2).forEach(g => { const mid = (Sat(g.a) + Sat(g.b)) / 2, c0 = tAtScr(mid - 13), c1 = tAtScr(mid + 13); SCENIC.push([sAtT(c0), sAtT(c1)]); });
+      return SCENIC;
+    }
     function bannerFor(sv){
       const ob = CLOSE.find(o => sv >= o.s - NM && sv < o.s + .2 * NM);
       if (ob) return { e: { kind: 'OBS' }, obs: true, txt: `${ob.type[0] + ob.type.slice(1).toLowerCase()} ${fmt(ob.amsl)}' MSL, ${ob.clr < 0 ? 'ABOVE the path by ' + fmt(-ob.clr) + ' ft' : fmt(r10(ob.clr)) + ' ft below the path'}${sv < ob.s ? ', in ' + ((ob.s - sv) / NM).toFixed(1) + ' NM' : ''}` };
@@ -1180,11 +1247,13 @@
         <div class="v3-fp-row"><span>Aircraft</span>${b('ac', 'low', 'Low wing')}${b('ac', 'high', 'High wing')}</div>
         <div class="v3-fp-row"><span>Playback</span>${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
         <p class="v3-fp-note">${fmt(path.len / NM)} NM at ${D.gs} kt groundspeed (calm wind): about ${fmtT(path.T)} of flying; ${FP.rate ? `at ${FP.rate}× it plays in ${fmtT(path.T / FP.rate)}` : `on Auto it plays in about ${fmtT(autoT)} (1× for the takeoff and landing, with the ground rolls trimmed; 4× for the initial climb, near airspace and the final; 16× en route)`}. Standard-rate turns at each fix; climbs and descents at the profile's rates.</p>
+        <div class="v3-fp-row"><span>Camera</span>${b('acam', 'auto', 'Auto camera')}${b('acam', 'fixed', 'Fixed')}</div>
+        ${FP.acam === 'auto' ? `<p class="v3-fp-note">Auto camera: mostly Chase, with dissolves to short Orbit and Pilot views on long clear stretches and to Pilot from 5 NM out, back to Chase for the landing; Auto-Spot's Spotlight comes first near airspace. Tap Chase, Orbit or Pilot while flying to take over; Auto in the flight bar hands it back.</p>` : ''}
         <div class="v3-fp-row"><span>Video</span>${b('rec', 'off', 'No video')}${b('rec', 'on', 'Record a video')}</div>
         ${FP.rec === 'on' ? `<div class="v3-fp-row"><span>Length</span>${b('vLen', 'hl', 'Highlights')}${b('vLen', 'full', 'Full flight')}</div>
         <div class="v3-fp-row"><span>Shape</span>${b('vShape', 'wide', '16:9 YouTube')}${b('vShape', 'tall', '9:16 Shorts')}</div>
         <div class="v3-fp-row"><span>Overlays</span>${b('vOver', 'hud', 'With overlays')}${b('vOver', 'clean', 'Clean map')}</div>
-        <p class="v3-fp-note">The camera chooses its own angles, Spotlight comes on near airspace, and the takeoff and landing are trimmed with fades. ${FP.vLen === 'hl' ? 'Highlights' : 'The full flight'} plays in about <b>${fmtT(vidT(FP.vLen))}</b> and records as it goes; at the end you get a ${FP.vShape === 'tall' ? '1080×1920' : '1920×1080'} video to download. Keep this tab in front while it records.</p>` : ''}
+        <p class="v3-fp-note">${FP.acam === 'auto' ? 'Auto camera picks the views' : 'The camera chooses its own angles'}, Spotlight comes on near airspace, and the takeoff and landing are trimmed with fades. ${FP.vLen === 'hl' ? 'Highlights' : 'The full flight'} plays in about <b>${fmtT(vidT(FP.vLen))}</b> and records as it goes; at the end you get a ${FP.vShape === 'tall' ? '1080×1920' : '1920×1080'} video to download. Keep this tab in front while it records.</p>` : ''}
         <p class="v3-fp-adv"><b>Advisory only.</b> A picture of the planned path through the FAA's published airspace, not navigation or ATC guidance.</p>
         <div class="v3-fp-act"><button type="button" data-x="cancel">Cancel</button><button type="button" class="go" data-x="fly">${FP.rec === 'on' ? 'Fly and record' : 'Fly'}</button></div></div>`;
     }
@@ -1199,7 +1268,7 @@
       const b = (k, v, t) => `<button type="button" data-${k}="${v}" aria-pressed="false">${t}</button>`;
       return `<button type="button" class="pp" data-pp="1">❚❚</button><span class="v3-ft"></span><span class="v3-sl"><input type="range" min="0" max="1000" value="0" aria-label="Position along the route"><span class="v3-slm"></span></span>
         <div class="v3-grp rates">${RATES.map(r => b('rate', r, rateTxt(r))).join('')}</div>
-        <div class="v3-grp cams">${b('cam', 'chase', 'Chase')}${b('cam', 'orbit', 'Orbit')}${b('cam', 'pilot', 'Pilot')}</div>
+        <div class="v3-grp cams"><button type="button" data-acam="1" aria-pressed="${!!F.camAuto}" title="Auto camera: the app picks Chase, Orbit and Pilot">Auto</button>${b('cam', 'chase', 'Chase')}${b('cam', 'orbit', 'Orbit')}${b('cam', 'pilot', 'Pilot')}</div>
         <button type="button" class="cyc" data-ratecyc="1" title="Playback speed (tap to change)"></button><button type="button" class="cyc" data-camcyc="1" title="View (tap to change)"></button>
         <button type="button" class="snd" data-snd="1" title="Engine sound" aria-label="Engine sound">${SPK(SND.on)}</button><span class="v3-grp v3-end"><button type="button" data-autospot="1" aria-pressed="${FP.autoSpot}" title="Turn Spotlight on by itself when nearing, passing close to or inside airspace">Auto-Spot</button><button type="button" class="spotb" data-spot="1" title="Spotlight the airspace you're in or nearing, zoomed out so you can rotate around it (or press A)" aria-pressed="false">Spotlight</button><button type="button" data-prof="1" aria-pressed="${stripOn}">Profile</button><button type="button" data-labels="1" aria-pressed="${FP.labels !== false}" title="Show or hide the labels in the 3-D view (obstacles and their markers, waypoints, airspace names); Spotlight keeps its own">Labels</button><button type="button" data-end="1">End</button></span>`;
     }
@@ -1220,7 +1289,8 @@
       const r = bar.querySelector('input[type=range]'); if (!F.drag) r.value = Math.round(F.t / path.T * 1000);
       bar.querySelectorAll('[data-rate]').forEach(q => q.setAttribute('aria-pressed', String(+q.dataset.rate === FP.rate)));
       bar.querySelectorAll('[data-cam]').forEach(q => q.setAttribute('aria-pressed', String(q.dataset.cam === F.cam)));
-      { const rc = bar.querySelector('[data-ratecyc]'), cc = bar.querySelector('[data-camcyc]'), CN = { chase: 'Chase', orbit: 'Orbit', pilot: 'Pilot', spot: 'Spotlight', dir: 'Auto camera' };
+      { const ab = bar.querySelector('[data-acam]'); if (ab && ab.getAttribute('aria-pressed') !== String(!!F.camAuto)) ab.setAttribute('aria-pressed', String(!!F.camAuto)); }
+      { const rc = bar.querySelector('[data-ratecyc]'), cc = bar.querySelector('[data-camcyc]'), CN = { chase: 'Chase', orbit: 'Orbit', pilot: 'Pilot', spot: 'Spotlight', dir: 'Video camera' };   /* v1.32: the old video director (Fixed); 'Auto camera' is now the panel's choice */
         const sq = PORTRAIT() /* v0.93: short labels on a phone in portrait */, rt = (sq ? '' : 'Speed: ') + rateTxt(FP.rate), ct = (sq ? '' : 'View: ') + (CN[F.cam === 'spot' ? (F.spotV || 'chase') : F.cam] || F.cam);   /* v0.99: while Spotlight is on, the view button shows the view it goes back to (it had read "Spotlight", a second Spotlight button) */ if (rc && rc.textContent !== rt) rc.textContent = rt; if (cc && cc.textContent !== ct) cc.textContent = ct; }
       // redraw the speaker icon only when it changes: replacing it every frame swallowed clicks on the icon (the mute bug)
       const sb = bar.querySelector('[data-snd]'); if (sb && sb.dataset.on !== String(SND.on)){ sb.dataset.on = String(SND.on); sb.innerHTML = SPK(SND.on); sb.setAttribute('aria-pressed', String(SND.on)); }
@@ -1229,8 +1299,9 @@
       if (q.dataset.pp){ if (!F.play && F.t >= path.T) F.t = 0; F.play = !F.play; sndInit(); }
       else if (q.dataset.rate){ FP.rate = +q.dataset.rate; saveFP(); }
       else if (q.dataset.ratecyc){ FP.rate = RATES[(RATES.indexOf(FP.rate) + 1) % RATES.length]; }
-      else if (q.dataset.camcyc){ const C = ['chase', 'orbit', 'pilot'], cur = F.cam === 'spot' ? (F.spotV || 'chase') : F.cam; setCam(F.cam === 'spot' ? cur : C[(C.indexOf(cur) + 1) % C.length]); }   // v0.99: in Spotlight, the first tap leaves it for that view
-      else if (q.dataset.cam) setCam(q.dataset.cam);
+      else if (q.dataset.camcyc){ F.camAuto = false; const C = ['chase', 'orbit', 'pilot'], cur = F.cam === 'spot' ? (F.spotV || 'chase') : F.cam; setCam(F.cam === 'spot' ? cur : C[(C.indexOf(cur) + 1) % C.length]); }   // v0.99: in Spotlight, the first tap leaves it for that view
+      else if (q.dataset.cam){ F.camAuto = false; setCam(q.dataset.cam); }   // v1.32: a view picked by hand takes over from Auto camera
+      else if (q.dataset.acam){ F.camAuto = !F.camAuto; if (F.camAuto && F.cplan && !SPOT){ const w = camAt(F.t); if (w !== F.cam) F.camWant = w; } syncBar(); }
       else if (q.dataset.snd){ SND.on = !SND.on; try { localStorage.setItem('ftrFlySnd', SND.on ? 'on' : 'off'); } catch (e2){} sndInit(); }
       else if (q.dataset.end){ flyEnd(); return; }
       else if (q.dataset.labels){ FP.labels = FP.labels === false; saveFP(); q.setAttribute('aria-pressed', String(FP.labels)); }   // v1.19 (Wayne): Labels on / off
@@ -1270,7 +1341,7 @@
         camera.fov = 50; camera.near = 1; camera.updateProjectionMatrix();
         controls.enabled = true; controls.autoRotate = false; controls.enablePan = false; F.cam = 'spot'; spotFrame(false);
         F.spotAuto = !!auto; if (!auto){ F.spotPlay = F.play; F.play = false; }   // v0.54 (Wayne): Spotlight pauses (v0.61: not when it came on by itself)
-      } else { const back = F.spotV || 'chase', wasAuto = F.spotAuto; F.spotV = null; F.spotForce = null; F.spotAuto = false; setCam(back); if (!wasAuto && F.spotPlay && F.t < path.T) F.play = true; F.spotPlay = false; }
+      } else { const back = F.camAuto && F.cplan ? camAt(F.t) : F.spotV || 'chase', wasAuto = F.spotAuto; F.spotV = null; F.spotForce = null; F.spotAuto = false; setCam(back); if (!wasAuto && F.spotPlay && F.t < path.T) F.play = true; F.spotPlay = false; }
       syncBar();
     }
     function setCam(c){
@@ -1282,11 +1353,14 @@
       if (!F.pfd && window.GGP_PFD) F.pfd = window.GGP_PFD.make(box);
       if (F.pfd) F.pfd.show(c === 'pilot'); box.classList.toggle('pfd', c === 'pilot'); if (c !== 'pilot') fhud.style.bottom = '';
       controls.enabled = c !== 'pilot' && c !== 'dir'; controls.minDistance = 12; controls.enablePan = false; F.dirOff = null;
-      controls.autoRotate = c === 'orbit'; controls.autoRotateSpeed = 3;
+      controls.autoRotate = c === 'orbit' && !F.camAuto; controls.autoRotateSpeed = 3;   // v1.32: Orbit picked by hand circles; Auto camera's Orbit sways
+      F.orbPh = 0; F.orbSync = false;
+      if (!F.orbHook){ F.orbHook = true; controls.addEventListener('start', () => { F.camDrag = true; }); controls.addEventListener('end', () => { F.camDrag = false; F.orbSync = true; }); }
       F.look = { yaw: 0, pitch: 0 };
       const hz = [Math.sin(s.h), -Math.cos(s.h)];
       controls.target.set(s.x, s.y, s.z);
-      if (c === 'orbit') camera.position.set(s.x + Math.cos(s.h) * 70, s.y + 28, s.z + Math.sin(s.h) * 70);
+      if (c === 'orbit' && F.camAuto){ const ta = Math.atan2(Math.cos(s.h), -Math.sin(s.h)); camera.position.set(s.x + Math.cos(ta) * 66, s.y + 26, s.z + Math.sin(ta) * 66); }   // Auto: from straight behind
+      else if (c === 'orbit') camera.position.set(s.x + Math.cos(s.h) * 70, s.y + 28, s.z + Math.sin(s.h) * 70);
       else if (c === 'chase') camera.position.set(s.x - hz[0] * 42, s.y + 11, s.z - hz[1] * 42);
       else if (c === 'dir') camera.position.set(s.x - hz[0] * 70, s.y + 18, s.z - hz[1] * 70);
       if (c !== 'pilot' && c !== 'dir') controls.update();
@@ -1364,7 +1438,7 @@
         const ids = path.marks.length ? path.marks[0].id + ' to ' + path.marks[path.marks.length - 1].id : 'route';
         const name = `Fly the Route ${ids} ${String(d.getDate()).padStart(2, '0')}-${MON[d.getMonth()]}-${d.getFullYear()}${tall ? ' Shorts' : ''}.${REC.ext}`;
         recMsg.innerHTML = `<b>Video ready</b> · ${REC.ext.toUpperCase()}, ${(blob.size / 1048576).toFixed(0)} MB <a class="go" href="${url}" download="${name}">Download video</a> <button type="button" data-x="ok">Close</button>`; recMsg.hidden = false; };
-      F.t = tAtS(vidStart); F.snap = true; colLeg = -2; F.cam = 'dir'; setCam('dir'); F.play = true;
+      F.t = tAtS(vidStart); F.snap = true; colLeg = -2; if (F.camAuto){ F.cplan = camPlan(true); setCam(camAt(F.t)); } else { F.cam = 'dir'; setCam('dir'); } F.play = true;   // v1.32: Auto camera's views; Fixed keeps the old video director
       try { mr.start(1000); } catch (e){ REC.on = false; }
     }
     function recStop(){
@@ -1380,6 +1454,7 @@
     const recProf = () => REC.on && FP.vOver === 'hud';   // v1.02: the video's overlays include the mini profile
     function recFrame(now){
       const { cx, RW, RH } = REC; cx.drawImage(renderer.domElement, 0, 0, RW, RH);
+      { const a = +xfEl.style.opacity || 0; if (a > 0 && xfEl.width){ cx.globalAlpha = a; cx.drawImage(xfEl, 0, 0, RW, RH); cx.globalAlpha = 1; } }   // v1.32: dissolves into the video too
       if (FP.vOver === 'hud'){
         const k = Math.min(RW, RH) / 1080, pad = 24 * k;
         cx.fillStyle = 'rgba(244,180,60,.94)'; cx.fillRect(0, 0, RW, 40 * k); cx.fillStyle = '#1a1200'; cx.font = `600 ${20 * k}px "IBM Plex Sans", sans-serif`; cx.textBaseline = 'middle'; cx.textAlign = 'left';
@@ -1389,18 +1464,21 @@
         const bCol = (() => { const b = fhudT.querySelector('b'); return b ? getComputedStyle(b).color : '#33d1ff'; })();
         const L = fhudT.innerHTML.split(/<br\s*\/?>/i).map(h => { const t = document.createElement('div'); t.innerHTML = h; const b = t.querySelector('b'), sp = t.querySelector('span[style]');
           return { text: t.textContent, bold: b ? b.textContent : '', col: sp ? sp.style.color : t.querySelector('.mut') ? '#9aa3b1' : '#fff' }; }).filter(l => l.text.trim());
-        cx.font = `600 ${22 * k}px "IBM Plex Mono", monospace`;
-        const bw = Math.max(320 * k, ...L.map(l => cx.measureText(l.text).width)) + 2 * pad * .7, lh = 31 * k, bx = RW - pad - bw, by = 40 * k + pad;
-        // v1.31 (Wayne, 21-Dec-2026; from Fly the Approach v0.33): the inset map keeps the share of the frame it has on screen (it had been
-        // stretched to the readout's width), capped at a third of the frame's height; right-aligned under the readout
-        const mr0 = mini.width && !mini.hidden && mini.style.visibility !== 'hidden' ? mini.getBoundingClientRect() : null, vh = renderer.domElement.getBoundingClientRect().height || RH;
-        let mw = 0, mh = 0; if (mr0 && mr0.width && mr0.height){ mw = mr0.width * RH / vh; mh = mr0.height * RH / vh; const f = Math.min(1, (bw - 16 * k) / mw, RH * .32 / mh); mw *= f; mh *= f; }
+        // v1.35 (Wayne, 21-Dec-2026): the readout's text shrinks (to 15–22 px at 1080p) so it is no wider than the inset map under it,
+        // and box and map share one width: the map keeps its on-screen share of the frame, capped at a third of the frame's height
+        let mw = 0, mh = 0; const mr0 = mini.width && !mini.hidden && mini.style.visibility !== 'hidden' ? mini.getBoundingClientRect() : null, vh = renderer.domElement.getBoundingClientRect().height || RH;
+        if (mr0 && mr0.width && mr0.height){ mw = mr0.width * RH / vh; mh = mr0.height * RH / vh; const f = Math.min(1, RH * .32 / mh, RW * .3 / mw); mw *= f; mh *= f; }
+        let fs = 22 * k; cx.font = `600 ${fs}px "IBM Plex Mono", monospace`; const tw0 = Math.max(...L.map(l => cx.measureText(l.text).width), 0);
+        if (mw && tw0 > mw - 2 * pad * .7 + 16 * k) fs = Math.max(15 * k, fs * (mw - 2 * pad * .7 + 16 * k) / tw0);
+        cx.font = `600 ${fs}px "IBM Plex Mono", monospace`;
+        const tw = Math.max(...L.map(l => cx.measureText(l.text).width), 0), bw = Math.max(mw ? mw + 16 * k : 320 * k, tw + 2 * pad * .7), lh = fs * 1.41, bx = RW - pad - bw, by = 40 * k + pad;
+        if (mw && bw - 16 * k > mw){ const g = Math.min((bw - 16 * k) / mw, RH * .32 / mh); mw *= g; mh *= g; }   // the map fills the box's width where the height cap allows
         const bh = L.length * lh + 18 * k + (mh ? mh + 12 * k : 0);
         rr(bx, by, bw, bh, 14 * k); cx.fillStyle = 'rgba(10,12,16,.72)'; cx.fill();
         L.forEach((l, i) => { const y = by + 9 * k + lh * (i + .5); let x = bx + pad * .7;
           if (l.bold && l.text.startsWith(l.bold)){ cx.fillStyle = bCol; cx.fillText(l.bold, x, y); x += cx.measureText(l.bold).width; cx.fillStyle = '#fff'; cx.fillText(l.text.slice(l.bold.length), x, y); }
           else { cx.fillStyle = l.col; cx.fillText(l.text, x, y); } });
-        if (mh){ const mx = bx + bw - 8 * k - mw, my = by + L.length * lh + 18 * k; cx.save(); rr(mx, my, mw, mh, 9 * k); cx.fillStyle = 'rgba(8,10,14,.92)'; cx.fill(); cx.clip(); cx.drawImage(mini, mx, my, mw, mh); cx.restore(); }
+        if (mh){ const mx = bx + (bw - mw) / 2, my = by + L.length * lh + 18 * k; cx.save(); rr(mx, my, mw, mh, 9 * k); cx.fillStyle = 'rgba(8,10,14,.92)'; cx.fill(); cx.clip(); cx.drawImage(mini, mx, my, mw, mh); cx.restore(); }
         if ((!strip.hidden || recProf()) && strip.width){ const sh = (RH > RW ? 230 : 170) * k; cx.save(); rr(pad, RH - pad - sh, RW - 2 * pad, sh, 14 * k); cx.clip(); cx.drawImage(strip, pad, RH - pad - sh, RW - 2 * pad, sh); cx.restore(); }
         if (SPOT && !spotTag.hidden && spotTag.textContent){ cx.font = `600 ${22 * k}px "IBM Plex Sans", sans-serif`; const t = spotTag.textContent, w = cx.measureText(t).width + 30 * k;
           rr((RW - w) / 2, 52 * k, w, 40 * k, 12 * k); cx.fillStyle = '#fff'; cx.fill(); cx.fillStyle = '#10141a'; cx.textAlign = 'center'; cx.fillText(t, RW / 2, 72 * k); cx.textAlign = 'left'; }
@@ -1430,12 +1508,12 @@
       F.model = aircraft(FP.ac); scene.add(F.model);
       ctl.hidden = true; hud.hidden = true; bar.hidden = false; fhud.hidden = false; bar.innerHTML = barHtml(); paintSlider();
       strip.hidden = !stripOn; box.classList.toggle('has-prof', stripOn);
-      F.spotAuto = false; F.spotManual = false;
-      box.classList.add('flying'); setCam(F.cam === 'dir' || F.cam === 'spot' ? (F.spotV || 'chase') : F.cam || 'chase'); syncBar(); /* v0.99 (Wayne): a flight started after a profile pick (Spotlight) starts in Chase, not Spotlight; v1.01: this note was a line comment and swallowed the code after it (F.last unset → NaN times) */ F.last = performance.now(); window.dispatchEvent(new Event('resize'));
+      F.spotAuto = false; F.spotManual = false; F.camAuto = FP.acam !== 'fixed'; F.cplan = camPlan(FP.rec === 'on'); F.camWant = null;
+      box.classList.add('flying'); setCam(F.camAuto ? camAt(0) : F.cam === 'dir' || F.cam === 'spot' ? (F.spotV || 'chase') : F.cam || 'chase'); syncBar(); /* v0.99 (Wayne): a flight started after a profile pick (Spotlight) starts in Chase, not Spotlight; v1.01: this note was a line comment and swallowed the code after it (F.last unset → NaN times) */ F.last = performance.now(); window.dispatchEvent(new Event('resize'));
       if (FP.rec === 'on') recStart();
     }
     function flyEnd(){
-      if (!F.on) return; if (REC.on) recStop(); F.on = false; F.play = false; F.xf = null; F.xfCut = null; xfEl.style.opacity = ''; box.classList.remove('flying'); sndOff();
+      if (!F.on) return; if (REC.on) recStop(); F.on = false; F.play = false; F.xf = null; F.xfCut = null; F.camWant = null; xfEl.style.opacity = ''; box.classList.remove('flying'); sndOff();
       if (F.model){ scene.remove(F.model); F.model.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); F.model = null; }
       if (F.pfd) F.pfd.show(false); box.classList.remove('pfd'); fhud.style.bottom = '';
       bar.hidden = true; fhud.hidden = true; alertEl.hidden = true; strip.hidden = true; ctl.hidden = false; hud.hidden = false; colorRoute(-1); SPOT = false; F.spotForce = null; markAc({}); applyAirspace(0, null);
@@ -1465,6 +1543,7 @@
         const d = !FP.rate && !REC.on && !F.xfCut ? DIPS.find(q => t0 < q.t0 && F.t >= q.t0) : null;
         if (d){ F.t = d.t0; F.xfCut = d; }   // this frame draws the last picture before the cut; the loop grabs it, then jumps
         if (F.t >= path.T){ F.t = path.T; F.play = false; } }
+      if (F.camAuto && F.cplan && !SPOT && !F.camWant && F.cam !== 'dir'){ const w = camAt(F.t); if (w !== F.cam){ if (F.drag || F.snap || (REC.on && REC.fade)) setCam(w); else F.camWant = w; } }   // v1.32: Auto camera (a scrub or a video's fade cuts without a dissolve)
       { const o = F.xf ? Math.max(0, 1 - (now - F.xf.t0) / XF_MS) : 0; if (F.xf && !o) F.xf = null; const v = o ? o.toFixed(3) : ''; if (xfEl.style.opacity !== v) xfEl.style.opacity = v; }
       const s = state(), m = F.model; colorRoute(s.leg);
       m.position.set(s.x, s.y, s.z); m.rotation.set(s.pitch, -s.h, -s.bank);
@@ -1499,6 +1578,11 @@
         F.prev = p; F.snap = false;
         if (F.cam === 'chase' && F.prevH != null){ let d = s.h - F.prevH; d = Math.atan2(Math.sin(d), Math.cos(d)); const off = camera.position.clone().sub(controls.target).applyAxisAngle(V3(0, 1, 0), -d); camera.position.copy(controls.target).add(off); }
         F.prevH = s.h;
+        if (F.cam === 'orbit' && F.camAuto && !F.camDrag){   // v1.32: Auto camera's Orbit sways behind the aircraft (center-left-center-right-center, ~20 s), the view within 45° of the course
+          const off = camera.position.clone().sub(controls.target), hd = Math.hypot(off.x, off.z), tail = Math.atan2(Math.cos(s.h), -Math.sin(s.h));
+          if (F.orbSync){ let d = Math.atan2(off.z, off.x) - tail; d = Math.atan2(Math.sin(d), Math.cos(d)); F.orbPh = Math.asin(Math.max(-1, Math.min(1, d / ORB_A))); F.orbSync = false; }
+          F.orbPh += dt * 2 * Math.PI / 20; const a = tail + ORB_A * Math.sin(F.orbPh); off.x = hd * Math.cos(a); off.z = hd * Math.sin(a); camera.position.copy(controls.target).add(off); }
+        controls.autoRotate = F.cam === 'orbit' && !F.camAuto;
         controls.update(); const gy = Y(hAt(camera.position.x, camera.position.z)) + 4; if (camera.position.y < gy) camera.position.y = gy;
         m.scale.setScalar(Math.max(1, Math.min(60, camera.position.distanceTo(p) / 220)));
       } else {
@@ -1637,6 +1721,11 @@
       { const dir = new THREE.Vector3(); camera.getWorldDirection(dir); north.style.transform = `rotate(${(-Math.atan2(dir.x, -dir.z)) * 180 / Math.PI}deg)`; }
       if (F.on && !(isFinite(camera.position.x + camera.position.y + camera.position.z) && isFinite(controls.target.x + controls.target.y + controls.target.z))){ controls.target.set(0, 0, 0); setCam(F.cam === 'spot' || F.cam === 'dir' ? 'chase' : F.cam); }   // v1.01: a camera gone NaN is put back behind the aircraft
       renderer.render(scene, camera);
+      if (F.on && F.camWant && !F.xfCut){   // v1.32: Auto camera's dissolve: keep the frame just drawn, switch, let it fade out over the new view
+        const src = renderer.domElement, W = src.width, H = src.height; if (xfEl.width !== W || xfEl.height !== H){ xfEl.width = W; xfEl.height = H; }
+        const g = xfEl.getContext('2d'); g.clearRect(0, 0, W, H); g.drawImage(src, 0, 0, W, H);
+        box.querySelectorAll('canvas.ggp-pfd').forEach(c => { if (!c.hidden && c.width) g.drawImage(c, 0, 0, W, H); });
+        xfEl.style.opacity = '1'; const w = F.camWant; F.camWant = null; if (!SPOT) setCam(w); F.xf = { t0: now || performance.now() }; syncBar(); }
       if (F.on && F.xfCut){   // v1.10: copy the frame just drawn (3-D view + Pilot view PFD), then jump across the trim and let it dissolve
         const src = renderer.domElement, W = src.width, H = src.height; if (xfEl.width !== W || xfEl.height !== H){ xfEl.width = W; xfEl.height = H; }
         const g = xfEl.getContext('2d'); g.clearRect(0, 0, W, H); g.drawImage(src, 0, 0, W, H);
