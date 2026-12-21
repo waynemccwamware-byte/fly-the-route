@@ -319,6 +319,12 @@
     /* v1.36 (Wayne, 21-Dec-2026: one look in all the Fly views): phones in portrait keep the segmented Speed and View pills, as Fly the
        Approach does; the "Speed: / View:" tap-to-cycle buttons are gone (they hid Auto camera) */
   }
+  /* v1.36: Speed and View are one joined segmented control at every size (as Fly the Approach) */
+  .v3-fbar .v3-grp.rates, .v3-fbar .v3-grp.cams{ gap:0; flex-wrap:nowrap; }
+  .v3-fbar .v3-grp.rates button, .v3-fbar .v3-grp.cams button{ border-radius:0; margin-left:-1px; }
+  .v3-fbar .v3-grp.rates button:first-child, .v3-fbar .v3-grp.cams button:first-child{ border-radius:8px 0 0 8px; margin-left:0; }
+  .v3-fbar .v3-grp.rates button:last-child, .v3-fbar .v3-grp.cams button:last-child{ border-radius:0 8px 8px 0; }
+  .v3-fbar .v3-grp button[aria-pressed=true]{ position:relative; z-index:1; }
   /* v0.61: video recording message */
   .v3-recmsg{ position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:6; padding:14px 16px; border-radius:10px; background:rgba(22,28,36,.97); border:1px solid var(--bezel-hi); color:#fff; font:500 14px/1.5 'IBM Plex Sans', sans-serif; display:flex; gap:10px; align-items:center; flex-wrap:wrap; max-width:calc(100% - 40px); }
   .v3-recmsg[hidden]{ display:none; }
