@@ -1,4 +1,5 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.36 (21-Dec-2026, Wayne, iPhone portrait): the view button cycles Auto → Chase → Orbit → Pilot → Auto, and reads "Auto" in Auto camera.
    v1.35 (21-Dec-2026, Wayne, preview): in videos the readout's text shrinks to the inset map's width; box and map share one width.
    v1.34 (21-Dec-2026, Wayne, preview): Highlights with Auto camera keeps a ~26 s scenic clip from each of the two longest clear
    stretches (Chase → Orbit sway → Chase, at Auto's speeds) and the arrival from 2 NM (Pilot, back to Chase at 0.3 NM).
@@ -1291,7 +1292,7 @@
       bar.querySelectorAll('[data-cam]').forEach(q => q.setAttribute('aria-pressed', String(q.dataset.cam === F.cam)));
       { const ab = bar.querySelector('[data-acam]'); if (ab && ab.getAttribute('aria-pressed') !== String(!!F.camAuto)) ab.setAttribute('aria-pressed', String(!!F.camAuto)); }
       { const rc = bar.querySelector('[data-ratecyc]'), cc = bar.querySelector('[data-camcyc]'), CN = { chase: 'Chase', orbit: 'Orbit', pilot: 'Pilot', spot: 'Spotlight', dir: 'Video camera' };   /* v1.32: the old video director (Fixed); 'Auto camera' is now the panel's choice */
-        const sq = PORTRAIT() /* v0.93: short labels on a phone in portrait */, rt = (sq ? '' : 'Speed: ') + rateTxt(FP.rate), ct = (sq ? '' : 'View: ') + (CN[F.cam === 'spot' ? (F.spotV || 'chase') : F.cam] || F.cam);   /* v0.99: while Spotlight is on, the view button shows the view it goes back to (it had read "Spotlight", a second Spotlight button) */ if (rc && rc.textContent !== rt) rc.textContent = rt; if (cc && cc.textContent !== ct) cc.textContent = ct; }
+        const sq = PORTRAIT() /* v0.93: short labels on a phone in portrait */, rt = (sq ? '' : 'Speed: ') + rateTxt(FP.rate), ct = (sq ? '' : 'View: ') + (F.camAuto && F.cam !== 'spot' ? (sq ? 'Auto' : 'Auto camera') : CN[F.cam === 'spot' ? (F.spotV || 'chase') : F.cam] || F.cam);   /* v1.36: Auto camera reads "Auto" */   /* v0.99: while Spotlight is on, the view button shows the view it goes back to (it had read "Spotlight", a second Spotlight button) */ if (rc && rc.textContent !== rt) rc.textContent = rt; if (cc && cc.textContent !== ct) cc.textContent = ct; }
       // redraw the speaker icon only when it changes: replacing it every frame swallowed clicks on the icon (the mute bug)
       const sb = bar.querySelector('[data-snd]'); if (sb && sb.dataset.on !== String(SND.on)){ sb.dataset.on = String(SND.on); sb.innerHTML = SPK(SND.on); sb.setAttribute('aria-pressed', String(SND.on)); }
     }
@@ -1299,7 +1300,10 @@
       if (q.dataset.pp){ if (!F.play && F.t >= path.T) F.t = 0; F.play = !F.play; sndInit(); }
       else if (q.dataset.rate){ FP.rate = +q.dataset.rate; saveFP(); }
       else if (q.dataset.ratecyc){ FP.rate = RATES[(RATES.indexOf(FP.rate) + 1) % RATES.length]; }
-      else if (q.dataset.camcyc){ F.camAuto = false; const C = ['chase', 'orbit', 'pilot'], cur = F.cam === 'spot' ? (F.spotV || 'chase') : F.cam; setCam(F.cam === 'spot' ? cur : C[(C.indexOf(cur) + 1) % C.length]); }   // v0.99: in Spotlight, the first tap leaves it for that view
+      else if (q.dataset.camcyc){   // v0.99: in Spotlight, the first tap leaves it for that view. v1.36 (Wayne): the cycle is Auto → Chase → Orbit → Pilot → Auto
+        if (F.cam === 'spot') setCam(F.camAuto && F.cplan ? camAt(F.t) : (F.spotV || 'chase'));
+        else { const C = ['auto', 'chase', 'orbit', 'pilot'], cur = F.camAuto ? 'auto' : F.cam, nx = C[(C.indexOf(cur) + 1) % C.length];
+          if (nx === 'auto'){ F.camAuto = true; if (F.cplan){ const w = camAt(F.t); if (w !== F.cam) F.camWant = w; } } else { F.camAuto = false; setCam(nx); } } }
       else if (q.dataset.cam){ F.camAuto = false; setCam(q.dataset.cam); }   // v1.32: a view picked by hand takes over from Auto camera
       else if (q.dataset.acam){ F.camAuto = !F.camAuto; if (F.camAuto && F.cplan && !SPOT){ const w = camAt(F.t); if (w !== F.cam) F.camWant = w; } syncBar(); }
       else if (q.dataset.snd){ SND.on = !SND.on; try { localStorage.setItem('ftrFlySnd', SND.on ? 'on' : 'off'); } catch (e2){} sndInit(); }
