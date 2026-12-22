@@ -1,4 +1,7 @@
 /* Fly the Route — 3-D view and Fly the route. v0.1 (10-Dec-2026, prototype).
+   v1.44 (22-Dec-2026, Wayne; from Fly the Approach's view3d.js v1.93, iPhone: flutter while loading, then "3-D view unavailable"): the
+   obstacles arriving while the view loads join that load instead of starting it over; a graphics context that comes back dead
+   (memory short) is asked for again; one lost later rebuilds the view once; else a Try again button. Play is a plain ► (iPhone drew an emoji).
    v1.43 (21-Dec-2026, Wayne): Auto camera Pilot shots at most 5 s on screen (at most a third of their slot; the arrival's Pilot is its last 5 s).
    v1.42 (21-Dec-2026, Wayne, preview: a "surge" on the Mac Neo on the SFRA): the computer patch's grid spacing doubles with its width (same triangle count as before); a slow frame advances the flight at most 1/20 s.
    v1.41 (21-Dec-2026, Wayne, preview, iPhone stutter): the sharp patch's tiles are drawn 8 a frame and its surface in a frame of its own; phones draw it at most 1,536 px a side.
@@ -101,7 +104,29 @@
   document.addEventListener('keydown', e => { if (S && S.alive && S.space) S.space(e, false); if (S && S.alive && S.keyA) S.keyA(e, false); });   // Space = pause / resume while flying; A = Spotlight (held)
   document.addEventListener('keyup', e => { if (S && S.alive && S.space) S.space(e, true); if (S && S.alive && S.keyA) S.keyA(e, true); });
 
-  async function open(box, D){
+  let lostAt = 0;
+  function freeRenderer(r){ try { r.dispose(); } catch (e){} try { r.forceContextLoss(); } catch (e){} try { r.domElement.width = r.domElement.height = 0; } catch (e){} }
+  // v1.44: a renderer whose context works; an iPhone short of graphics memory hands back a dead one, and has usually freed the old one a moment later
+  async function makeRenderer(my, status){
+    for (let k = 0; ; k++){
+      let r = null, err = null;
+      try { r = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true }); if (r.getContext().isContextLost()) throw new Error('context lost'); return r; }
+      catch (e){ err = e; if (r) freeRenderer(r); }
+      if (k >= 3) throw err;
+      status('Waiting for graphics memory…'); await new Promise(ok => setTimeout(ok, [500, 1200, 2500][k]));
+      if (!my.alive) return null;
+    }
+  }
+  function fail(my, err){
+    const el = my.box.querySelector('.v3-load'); if (!el) return; const gfx = !err || /context|precision|WebGL/i.test(err.message || String(err)), txt = document.createElement('div');
+    txt.textContent = gfx ? 'This device ran short of graphics memory for the 3-D view.' : 'The 3-D view could not load: ' + (err && err.message || err);
+    el.hidden = false; el.innerHTML = `<div><button type="button" class="v3-again">Try again</button>${gfx ? '<br><small>If it keeps happening, close the app fully and open it again.</small>' : ''}</div>`; el.firstChild.prepend(txt);
+    el.querySelector('.v3-again').addEventListener('click', e => { e.stopPropagation(); const b = my.box, d = my.D; close(true); open1(b, d); });
+  }
+  // v1.44: the same area still loading: the newest data joins the load under way
+  const areaKey = D => JSON.stringify([D.bbox, D.imgZ || 11]);
+  function open(box, D){ if (S && S.alive && S.loading && S.box === box && areaKey(D) === areaKey(S.D)){ S.D = D; return S.p; } return open1(box, D); }
+  async function open1(box, D){
     const keepBig = big3, pend = S ? { wantFly: S.wantFly, wantPick: S.wantPick, wantGoto: S.wantGoto } : {}; close(true);   // v0.56: a rebuild (obstacles arriving) keeps a pending Fly / pick
     box.innerHTML = `<div class="v3-load">Loading 3-D…</div><div class="v3-cau"><b>Advisory only</b> · not for navigation</div>
       <div class="v3-ctl"><div class="v3-grp" role="group" aria-label="3-D view"><button data-v="dep" aria-pressed="true">Departure</button><button data-v="route" aria-pressed="false">Route</button><button data-v="arr">Arrival</button></div>
@@ -112,28 +137,36 @@
     { const bb = box.querySelector('.v3-big'); bb.addEventListener('click', e => { e.stopPropagation(); setBig3(box, !big3); }); setBig3(box, keepBig);
       box.querySelector('.v3-flybtn').addEventListener('click', e => { e.stopPropagation(); flyPanel(); }); }
     const status = t => { const el = box.querySelector('.v3-load'); if (el){ el.hidden = !t; el.textContent = t || ''; } };
-    const my = S = { box, alive: true, wantFly: pend.wantFly, wantPick: pend.wantPick, wantGoto: pend.wantGoto };
+    const my = S = { box, alive: true, wantFly: pend.wantFly, wantPick: pend.wantPick, wantGoto: pend.wantGoto, D, loading: true };
+    let done_, rdr = null, img = null; my.p = new Promise(ok => done_ = ok); const t00 = Date.now();
     try {
       status('Loading the 3-D library…'); await libs();
-      const img = await imagery(D.bbox, D.imgZ || 11, (d, n) => my.alive && status(`Loading imagery… ${d} of ${n}`));
+      img = await imagery(D.bbox, D.imgZ || 11, (d, n) => my.alive && status(`Loading imagery… ${d} of ${n}`));
       if (!my.alive) return;
       // v1.30 (Wayne: runways on the ground as in Fly the Approach): finer terrain (zoom 13, ~15–20 m) under each runway for its profile
       status('Loading runway terrain…');
-      await Promise.all((D.rws || []).map(async rw => { if (rw.elevM) return; try { const n = Math.max(rw.A[0], rw.B[0]) + .01, s0 = Math.min(rw.A[0], rw.B[0]) - .01, dl = .01 / Math.cos(rw.A[0] * Math.PI / 180);
+      const rwTerr = D => Promise.all((D.rws || []).map(async rw => { if (rw.elevM) return; try { const n = Math.max(rw.A[0], rw.B[0]) + .01, s0 = Math.min(rw.A[0], rw.B[0]) - .01, dl = .01 / Math.cos(rw.A[0] * Math.PI / 180);
         const T = await RC.terrain({ n, s: s0, w: Math.min(rw.A[1], rw.B[1]) - dl, e: Math.max(rw.A[1], rw.B[1]) + dl }, 13); if (!T.missing) rw.elevM = T.elevM; } catch (e){} }));
+      let got = null; while (my.alive && got !== my.D){ got = my.D; await rwTerr(got); }
+      if (my.alive && my.D.ready){ const left = 4000 - (Date.now() - t00); if (left > 0) await Promise.race([Promise.resolve().then(() => my.D.ready()).catch(() => {}), new Promise(ok => setTimeout(ok, left))]); }   // the obstacles, 4 s at most, so the view is built once
+      while (my.alive && got !== my.D){ got = my.D; await rwTerr(got); }
       if (!my.alive) return;
       status('Building the terrain and airspace…');
       await new Promise(r => setTimeout(r, 30));
-      build(my, D, img);
+      rdr = await makeRenderer(my, status); if (!my.alive || !rdr){ if (rdr) freeRenderer(rdr); return; }
+      rdr.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); if (!my.alive || S !== my) return;
+        const d = my.D, again = Date.now() - lostAt > 60000; lostAt = Date.now();
+        if (again){ close(true); open1(box, d); } else fail(my, null); });
+      my.loading = false; build(my, my.D, img, rdr);
       status('');
     } catch(err){
-      if (my.alive) status('3-D view unavailable: ' + (err && err.message || err) + '. Close it and try again.');
-    }
+      if (rdr && !my.dispose) freeRenderer(rdr);
+      if (my.alive) fail(my, err);
+    } finally { if (!my.dispose && img && img.cv) img.cv.width = img.cv.height = 0; my.loading = false; done_(); }
   }
 
-  function build(my, D, img){
+  function build(my, D, img, renderer){
     const { box } = my, path = D.path, P = path.P, Sm = path.S;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     box.prepend(renderer.domElement);
     const xfEl = document.createElement('canvas'); xfEl.className = 'v3-xf'; renderer.domElement.after(xfEl);   // v1.10: Auto's cross-dissolve over the ground rolls (last frame before the cut, fading out)
@@ -1349,7 +1382,7 @@
       r.title = m.length ? 'Red outlines: inside airspace shown' : '';
     }
     function syncBar(){
-      const pp = bar.querySelector('.pp'); if (!pp) return; pp.textContent = F.play ? '❚❚' : '▶';
+      const pp = bar.querySelector('.pp'); if (!pp) return; pp.textContent = F.play ? '❚❚' : '►';
       bar.querySelector('.v3-ft').textContent = fmtT(F.t) + ' / ' + fmtT(path.T) + (FP.rate ? '' : ' · ' + Math.round(F.rate || 1) + '×') + (REC.on ? ' · ● REC ' + fmtT((performance.now() - REC.t0 - REC.pausedMs) / 1000) : '');
       const r = bar.querySelector('input[type=range]'); if (!F.drag) r.value = Math.round(F.t / path.T * 1000);
       bar.querySelectorAll('[data-rate]').forEach(q => q.setAttribute('aria-pressed', String(+q.dataset.rate === FP.rate)));
@@ -1808,7 +1841,7 @@
       if (REC.on) recFrame(now || performance.now()); raf = requestAnimationFrame(loop); };
     loop();
     my.dispose = () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); try { SND.ctx && SND.ctx.close(); } catch (e){}
-      scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e){} };
+      scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); freeRenderer(renderer); };
   }
 
   function close(keepBig){ if (!keepBig && big3 && S) setBig3(S.box, false); if (!S) return; try { S.flyEnd && S.flyEnd(); } catch (e){}   // v0.59: a rebuild ends any flight cleanly (sound, classes, page profile)
