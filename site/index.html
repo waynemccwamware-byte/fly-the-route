@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Fly the Route v1.44 (21-Dec-2026, Wayne): also runs full screen under the Control Panel's own address (App Conventions 4-FS), for people who open the Control Panel from a Home Screen icon or as an installed app. Nothing changes in a browser tab. -->
 <!-- Fly the Route v1.42 (21-Dec-2026, Wayne, preview): the computer patch keeps the same triangle count as before (coarser grid for its double width); a slow frame advances the flight at most 1/20 s, so hitches don't surge (route3d.js v1.42). -->
 <!-- Fly the Route v1.41 (21-Dec-2026, Wayne, preview): the sharp patch is built over several frames, and on phones drawn at most 1,536 px a side (iPhone stutter) (route3d.js v1.41). -->
 <!-- Fly the Route v1.40 (21-Dec-2026, Wayne, preview): imagery decoded off the main thread before each sharp patch is drawn (iPhone stutter); phones prefetch 2 at a time (route3d.js v1.40). -->
@@ -106,6 +107,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<script>
+// Under the Control Panel's address (full screen from a Home Screen icon or installed app; App Conventions 4-FS):
+// this app's own address, and its name for the counts
+(function () {
+  var under = /(^|--)geezer-geek-pilot-control-panel\.netlify\.app$/.test(location.hostname);
+  window.APP_ORIGIN = under ? 'https://fly-the-route.netlify.app' : location.origin;
+  if (under) window.ggpSite = 'fly-the-route';
+})();
+</script>
 <title>Fly the Route — thru 3D Airspace</title>
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -759,7 +769,7 @@
   </div>
   <div class="title-row">
     <h1>Fly the Route — thru 3D Airspace</h1>
-    <span class="ver mono">v1.43</span>
+    <span class="ver mono">v1.44</span>
   </div>
   <p class="purpose-line"><span class="purpose-label">Purpose:</span> Enter a route and its altitudes, and see it against the FAA's Class B, C and D airspace, the Prohibited and Restricted areas, and the MOAs, Warning and Alert areas: on a map, in a vertical profile that shows where the path is inside each one, and in 3-D, where you can fly it.</p>
   <p class="web-note"><b>Web app: plan on the ground.</b> For pre-trip planning, not for use in flight or for navigation. It needs an internet connection: the FAA and openAIP data, terrain and imagery are loaded live for each route, and nothing is kept for offline use. TFRs are not shown: check NOTAMs, TFRs and airspace hours in your briefing.</p>
@@ -1500,11 +1510,12 @@
     try {
       let vid = '', fresh = 0;
       try {
-        vid = localStorage.getItem('ggp-vid') || '';
+        const VK = window.ggpSite ? 'ggp-vid.' + window.ggpSite : 'ggp-vid';   // an app under the Control Panel's address keeps its own id
+        vid = localStorage.getItem(VK) || '';
         if (!/^[0-9a-f]{16}$/.test(vid)) {
           vid = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
-          localStorage.setItem('ggp-vid', vid);
-          fresh = !evName && localStorage.getItem('ggp-vid') === vid ? 1 : 0;
+          localStorage.setItem(VK, vid);
+          fresh = !evName && localStorage.getItem(VK) === vid ? 1 : 0;
         }
       } catch (e) { vid = ''; }
       const ua = navigator.userAgent || '';
@@ -1513,7 +1524,7 @@
       const hs = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone ? 1 : 0;
       let ref = '';
       try { ref = document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) {}
-      const body = JSON.stringify({ app: location.hostname.split('.')[0].replace(/^[a-z0-9-]+--/, ''), ev: evName, vid, fresh, dev, hs, ref,
+      const body = JSON.stringify({ app: window.ggpSite || location.hostname.split('.')[0].replace(/^[a-z0-9-]+--/, ''), ev: evName, vid, fresh, dev, hs, ref,
         es: window.ggpLang && window.ggpLang.es ? 1 : 0 });
       const url = (test ? location.origin + '/' : 'https://geezer-geek-pilot-control-panel.netlify.app/') + 'api/hit';
       // text/plain body, so no CORS preflight; sendBeacon also survives the page closing or the mail app taking over
@@ -1723,6 +1734,7 @@
 })();
 </script>
 <script src="https://geezer-geek-pilot-control-panel.netlify.app/ggp-nav.js" defer></script>
+<script src="https://geezer-geek-pilot-control-panel.netlify.app/ggp-fullscreen.js" defer></script>
 <!-- GGP-FOOTER-JS END -->
 </body>
 </html>

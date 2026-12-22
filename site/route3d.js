@@ -513,7 +513,7 @@
         const LL = [P.toLL(a.x - HS, a.z - HS), P.toLL(a.x + HS, a.z - HS), P.toLL(a.x - HS, a.z + HS), P.toLL(a.x + HS, a.z + HS)];
         const bb = { n: Math.max(...LL.map(q => q[0])), s: Math.min(...LL.map(q => q[0])), w: Math.min(...LL.map(q => q[1])), e: Math.max(...LL.map(q => q[1])) };
         RC.tileRange(bb, z).list.forEach(([x, y]) => { const k = 'i' + z + '/' + x + '/' + y; if (!seen.has(k)){ seen.add(k); L.push({ s: sv, u: `${ESRI}${z}/${y}/${x}` }); } });
-        const zt = Math.max(10, z - 2); RC.tileRange(bb, zt).list.forEach(([x, y]) => { const k = 't' + zt + '/' + x + '/' + y; if (!seen.has(k)){ seen.add(k); L.push({ s: sv, u: `/.netlify/functions/terrain?z=${zt}&x=${x}&y=${y}` }); } });
+        const zt = Math.max(10, z - 2); RC.tileRange(bb, zt).list.forEach(([x, y]) => { const k = 't' + zt + '/' + x + '/' + y; if (!seen.has(k)){ seen.add(k); L.push({ s: sv, u: `.netlify/functions/terrain?z=${zt}&x=${x}&y=${y}` }); } });
       }
       return L;
     }
@@ -607,7 +607,7 @@
     (async () => {
       const spots = [Sm[0], Sm.find(p => p.s >= path.sThr) || Sm[Sm.length - 1]].filter(Boolean);
       const osmAt = new Set();
-      const getBc = (fn, c) => fetch(`/.netlify/functions/${fn}?lat=${c.lat.toFixed(4)}&lon=${c.lon.toFixed(4)}`).then(r => r.ok ? r.json() : null).catch(() => null);
+      const getBc = (fn, c) => fetch(`.netlify/functions/${fn}?lat=${c.lat.toFixed(4)}&lon=${c.lon.toFixed(4)}`).then(r => r.ok ? r.json() : null).catch(() => null);
       for (const c of spots){ if (!my.alive) return;
         // v1.24: nearby first, at both airports — FEMA within ~2.8 km (1.5 NM), capped at 12,000 (the box shrinks in dense areas;
         // KSMO had ~37,000 within 1.5 NM), with Microsoft's estimated heights joined on where FEMA has none
@@ -617,7 +617,7 @@
         // v0.79 (Wayne): outside FEMA's US coverage (Mexico, Canada): OpenStreetMap buildings within about 2 km, through the app's
         // osmbld function (a week's CDN cache per airport); heights from OSM's height / building:levels tags, otherwise stylized by use
         // v0.83 (Wayne): Microsoft's machine-detected footprints asked too (msbld); whichever source has more buildings is drawn
-        const getB = fn => fetch(`/.netlify/functions/${fn}?lat=${c.lat.toFixed(4)}&lon=${c.lon.toFixed(4)}`).then(r => r.ok ? r.json() : null).catch(() => null);
+        const getB = fn => fetch(`.netlify/functions/${fn}?lat=${c.lat.toFixed(4)}&lon=${c.lon.toFixed(4)}`).then(r => r.ok ? r.json() : null).catch(() => null);
         const [o, m] = await Promise.all([getB('osmbld'), getB('msbld')]); if (!my.alive) return;
         const a = (o && o.features) || [], b = (m && m.features) || [];
         if (a.length || b.length){ addBuildings(b.length > a.length ? b : a, (b.length > a.length ? 'ms ' : 'osm ') + c.lat.toFixed(3)); osmAt.add(c); } }

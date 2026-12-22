@@ -38,7 +38,7 @@
       if (k){ try { window.RC.onBusy && window.RC.onBusy(k + 1, ADDS_TRIES); } catch (e){} await new Promise(ok => setTimeout(ok, Math.max(wait, ADDS_WAIT[k]) + Math.random() * 800)); }
       wait = 0; await addsSlot();
       try {
-        let r; try { r = await tfetch('/.netlify/functions/adds?svc=' + svc + '&' + qs, 25000); }
+        let r; try { r = await tfetch('.netlify/functions/adds?svc=' + svc + '&' + qs, 25000); }
         catch (e){ r = null; }
         if (!r || (r.status >= 500 && r.status !== 503 && r.status !== 504)) r = await tfetch(ADDS + svc + '/FeatureServer/0/query?' + qs, 20000);   // the pass-through itself failed
         if (r.status === 429 || r.status === 503){ wait = (+r.headers.get('Retry-After') || 0) * 1000; last = new Error('FAA data (' + svc + '): too many requests'); continue; }
@@ -73,7 +73,7 @@
 
   // ---------- v0.78 (Wayne): Canada from openAIP's daily files (community data, CC BY-NC 4.0), through the app's own function ----------
   async function oaip(params){
-    const r = await tfetch('/.netlify/functions/openaip?' + new URLSearchParams(params).toString(), 25000);
+    const r = await tfetch('.netlify/functions/openaip?' + new URLSearchParams(params).toString(), 25000);
     if (!r.ok) throw new Error('openAIP data answered ' + r.status);
     return r.json();
   }
@@ -86,7 +86,7 @@
   // private US airstrips (0CA3) and Mexican airports (MMLT). US, Canada and Mexico only, the area the app has airspace for.
   const OA_CTRY = { US: 'UNITED STATES', CA: 'CANADA', MX: 'MEXICO' };
   async function oa(params){
-    const r = await tfetch('/.netlify/functions/ourairports?' + new URLSearchParams(Object.assign({ v: 2 }, params)).toString(), 25000);
+    const r = await tfetch('.netlify/functions/ourairports?' + new URLSearchParams(Object.assign({ v: 2 }, params)).toString(), 25000);
     if (!r.ok) throw new Error('OurAirports answered ' + r.status);
     return r.json();
   }
@@ -197,7 +197,7 @@
     let oApt = [], oNav = [], nFix = [];
     // v0.94 (Wayne): VFR waypoints (VPLSR …) and any other fix ADDS lacks, from the FAA's NASR FIX data (netlify/functions/nasrfix.js)
     const nasr = miss.filter(i => /^[A-Z0-9]{3,5}$/.test(i)).length
-      ? tfetch('/.netlify/functions/nasrfix?ids=' + encodeURIComponent(miss.join(','))).then(r => r.ok ? r.json() : { fixes: [] }).then(j => j.fixes || []).catch(() => []) : Promise.resolve([]);
+      ? tfetch('.netlify/functions/nasrfix?ids=' + encodeURIComponent(miss.join(','))).then(r => r.ok ? r.json() : { fixes: [] }).then(j => j.fixes || []).catch(() => []) : Promise.resolve([]);
     if (miss.length){ try { [oApt, oNav, nFix] = await Promise.all([oaip({ f: 'ca_apt', ids: miss.join(',') }).then(j => j.features).catch(() => []), oaip({ f: 'ca_nav', ids: miss.join(',') }).then(j => j.features).catch(() => []), nasr]); } catch (e){} }
     // v1.12: the first and last points (airports) that neither the FAA nor openAIP has, from OurAirports
     const ends = [toks[0], toks[toks.length - 1]].filter(t => t && !t.ll && !t.bad && /^[A-Z0-9]{3,4}$/.test(t.id) && !apt.some(f => f.properties.ICAO_ID === t.id || f.properties.IDENT === t.id) && !oApt.some(f => f.properties.icaoCode === t.id));
@@ -526,7 +526,7 @@
   function terrainTile(z, x, y){
     const k = z + '/' + x + '/' + y; if (TT.has(k)) return TT.get(k);
     const p = (async () => {
-      const res = await tfetch(`/.netlify/functions/terrain?z=${z}&x=${x}&y=${y}`, 30000);
+      const res = await tfetch(`.netlify/functions/terrain?z=${z}&x=${x}&y=${y}`, 30000);
       if (!res.ok) throw new Error('terrain ' + res.status);
       const bmp = await createImageBitmap(await res.blob());
       const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
